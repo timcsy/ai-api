@@ -21,6 +21,9 @@ dependencies = [
     # joserfc: transitive via authlib; floored for CVE-2026-119283 (HIGH, DoS via
     # unbounded recipient count in JWE), fixed in 1.7.5.
     "joserfc>=1.7.5",
+    # dnspython: transitive via email-validator; floored for CVE-2026-128089
+    # (HIGH), fixed in 2.9.2.
+    "dnspython>=2.9.2",
     "argon2-cffi>=23.1.0",
     "itsdangerous>=2.2.0",
     "email-validator>=2.2.0",
