@@ -6,6 +6,18 @@ metadata:
     {{- include "ai-api.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  # In-place rollout (no surge pod): the single-core node runs near its CPU-request
+  # ceiling, so a maxSurge pod can't be scheduled ("Insufficient cpu") and the
+  # rollout stalls. Replace one pod at a time instead. Override via values.strategy.
+  strategy:
+    {{- if .Values.strategy }}
+    {{- toYaml .Values.strategy | nindent 4 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    {{- end }}
   selector:
     matchLabels:
       {{- include "ai-api.selectorLabels" . | nindent 6 }}
