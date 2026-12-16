@@ -72,6 +72,29 @@ async def _resolve_credential(
     raise ProviderUnavailableError(provider)
 
 
+async def resolve_credential_for_model(
+    session: AsyncSession, model_row: Any, provider: str, settings: Any
+) -> ResolvedCredential:
+    """Resolve the credential a catalog model should use, honouring its pin.
+
+    If the model row pins a specific credential (`provider_credential_id`), route
+    there (the resource that hosts its deployment); otherwise round-robin across
+    the provider's active credentials (with Azure env fallback). Raises
+    ProviderUnavailableError when a pin is set but unusable (disabled/deleted/
+    different provider) or no credential is available — so the admin test paths
+    surface the same routing as the live proxy instead of round-robining onto a
+    resource that lacks the deployment (→ 404 DeploymentNotFound).
+    """
+    service = ProviderCredentialService(session)
+    pinned_id = getattr(model_row, "provider_credential_id", None) if model_row else None
+    if pinned_id:
+        resolved = await service.resolve_active_by_id(pinned_id)
+        if resolved is None or resolved.provider != provider:
+            raise ProviderUnavailableError(provider)
+        return resolved
+    return await _resolve_credential(service, provider, settings)
+
+
 async def run_preflight(
     session: AsyncSession,
     *,

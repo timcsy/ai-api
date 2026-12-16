@@ -648,11 +648,8 @@ async def admin_test_responses(
 
     from ai_api.proxy import upstream
     from ai_api.proxy.allowlist import parse_provider
-    from ai_api.proxy.preflight import _resolve_credential
-    from ai_api.services.provider_credentials import (
-        ProviderCredentialService,
-        ProviderUnavailableError,
-    )
+    from ai_api.proxy.preflight import resolve_credential_for_model
+    from ai_api.services.provider_credentials import ProviderUnavailableError
 
     m = await session.get(ModelCatalog, slug)
     if m is None:
@@ -661,7 +658,9 @@ async def admin_test_responses(
     provider, _ = parse_provider(slug)
     settings = get_settings()
     try:
-        resolved = await _resolve_credential(ProviderCredentialService(session), provider, settings)
+        # Honour the model's credential pin (same routing as the live proxy), so a
+        # pinned model isn't round-robined onto a resource that lacks its deployment.
+        resolved = await resolve_credential_for_model(session, m, provider, settings)
     except ProviderUnavailableError:
         return {
             "ok": False,
@@ -762,13 +761,10 @@ async def admin_test_model(
     import time
 
     from ai_api.proxy.allowlist import parse_provider
-    from ai_api.proxy.preflight import _resolve_credential
+    from ai_api.proxy.preflight import resolve_credential_for_model
     from ai_api.services.model_kind import model_kind
     from ai_api.services.model_test import RECIPES
-    from ai_api.services.provider_credentials import (
-        ProviderCredentialService,
-        ProviderUnavailableError,
-    )
+    from ai_api.services.provider_credentials import ProviderUnavailableError
 
     m = await session.get(ModelCatalog, slug)
     if m is None:
@@ -802,7 +798,8 @@ async def admin_test_model(
 
     provider, _ = parse_provider(slug)
     try:
-        resolved = await _resolve_credential(ProviderCredentialService(session), provider, get_settings())
+        # Honour the model's credential pin (same routing as the live proxy).
+        resolved = await resolve_credential_for_model(session, m, provider, get_settings())
     except ProviderUnavailableError:
         await _audit(False, error_type="provider_unavailable")
         return {

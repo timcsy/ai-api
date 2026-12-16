@@ -53,6 +53,51 @@ async def _support(slug: str) -> dict:
 
 @pytest.mark.integration
 @pytest.mark.asyncio
+async def test_test_responses_honours_credential_pin(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """The admin 'test responses' must route to the model's PINNED credential, not
+    round-robin — else a model pinned to the resource that hosts it gets tested
+    against the other resource and 404s (DeploymentNotFound)."""
+    await _seed(MODEL, ["chat"])
+    r1 = await app_client.post(
+        "/admin/providers", headers=admin_headers,
+        json={"provider": "azure", "label": "resA", "api_key": "az-A-12345678",
+              "base_url": "https://a.openai.azure.com"},
+    )
+    assert r1.status_code in (200, 201), r1.text
+    r2 = await app_client.post(
+        "/admin/providers", headers=admin_headers,
+        json={"provider": "azure", "label": "resB", "api_key": "az-B-12345678",
+              "base_url": "https://b.openai.azure.com"},
+    )
+    assert r2.status_code in (200, 201), r2.text
+    cred_b = r2.json()["id"]
+    rp = await app_client.patch(
+        f"/admin/catalog/models/{MODEL}", headers=admin_headers,
+        json={"provider_credential_id": cred_b},
+    )
+    assert rp.status_code == 200, rp.text
+
+    seen_bases: list[str | None] = []
+
+    async def fake(**kwargs: object) -> dict:
+        seen_bases.append(kwargs.get("api_base"))  # type: ignore[arg-type]
+        return _stub()
+
+    with patch("ai_api.proxy.upstream.aresponses", new=AsyncMock(side_effect=fake)):
+        for _ in range(3):
+            r = await app_client.post(
+                f"/admin/catalog/models/{MODEL}/test-responses", headers=admin_headers
+            )
+            assert r.status_code == 200, r.text
+            assert r.json()["ok"] is True
+    # every test call used the pinned resource B — never round-robined to A
+    assert seen_bases == ["https://b.openai.azure.com"] * 3
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
 async def test_test_responses_pass_marks_tested(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
