@@ -126,6 +126,50 @@ async def test_responses_upstream_4xx_passthrough_not_502(
 
 
 @pytest.mark.asyncio
+async def test_responses_too_many_images_trims_oldest_and_retries(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """On Azure 'Exceeded maximum number of images (N)', the gateway drops the
+    oldest images to fit N and retries ONCE — turning the failure into a success,
+    and the retried call carries the trimmed input (placeholders for old images)."""
+    await _seed_catalog(RESP_MODEL, ["responses"])
+    await _seed_azure_provider(app_client, admin_headers)
+    alloc = await _make_allocation(app_client, admin_headers)
+
+    class _TooManyImages(Exception):
+        status_code = 400
+
+    content = [{"type": "input_text", "text": "look"}]
+    for i in range(52):
+        content.append({"type": "input_image", "image_url": f"img{i}"})
+    big_input = [{"type": "message", "role": "user", "content": content}]
+
+    calls: list[dict] = []
+
+    async def fake(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise _TooManyImages(
+                "AzureException BadRequestError - Exceeded maximum number of "
+                "images (50) allowed in the request."
+            )
+        return _stub_response()
+
+    with patch("ai_api.proxy.upstream.aresponses", new=AsyncMock(side_effect=fake)):
+        r = await app_client.post(
+            "/v1/responses",
+            headers={"Authorization": f"Bearer {alloc['token']}"},
+            json={"model": RESP_MODEL, "input": big_input},
+        )
+    assert r.status_code == 200, r.text
+    assert len(calls) == 2  # original + one trimmed retry
+    retry_images = [
+        p for p in calls[1]["input"][0]["content"] if p.get("type") == "input_image"
+    ]
+    assert len(retry_images) == 50  # trimmed to the cap
+
+
+@pytest.mark.asyncio
 async def test_responses_upstream_401_stays_502(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:

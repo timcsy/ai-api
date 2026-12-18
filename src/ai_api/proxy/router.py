@@ -17,7 +17,7 @@ from ai_api.db import get_sessionmaker
 from ai_api.models import Allocation, CallOutcome
 from ai_api.observability.logging import redact_string
 from ai_api.observability.request_id import current_request_id
-from ai_api.proxy import upstream
+from ai_api.proxy import image_trim, upstream
 from ai_api.proxy.auth import parse_bearer_token
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.services.pricing import calculate_cost, lookup_price_for_call
@@ -189,6 +189,8 @@ async def proxy_chat_completions(
         exactly the param named in the 400, so it terminates.
         """
         droppable = dict(passthrough)
+        msgs = messages
+        image_trimmed = False
         while True:
             extra: dict[str, Any] = {"drop_params": True, **droppable}
             if stream:
@@ -197,7 +199,7 @@ async def proxy_chat_completions(
             try:
                 return await upstream.acompletion(
                     model=result.upstream_model,
-                    messages=messages,
+                    messages=msgs,
                     api_key=api_key,
                     api_base=api_base,
                     api_version=api_version,
@@ -209,6 +211,20 @@ async def proxy_chat_completions(
                     logger.info("upstream rejected param %r; dropping and retrying", param)
                     droppable.pop(param)
                     continue
+                # Provider per-request image cap (e.g. Azure "too many images (N)"):
+                # drop oldest images to fit and retry once (reactive; see image_trim).
+                if not image_trimmed and settings.image_trim_enabled:
+                    cap = image_trim.image_cap_from_error(e)
+                    if cap is not None:
+                        new_msgs, dropped = image_trim.trim_chat_messages(msgs, cap)
+                        if dropped > 0:
+                            logger.warning(
+                                "image-trim(chat): dropped %d oldest image(s) to fit "
+                                "cap=%d (request_id=%s)", dropped, cap, request_id,
+                            )
+                            msgs = new_msgs
+                            image_trimmed = True
+                            continue
                 raise
 
     # Plain values captured for the streaming generator (must NOT touch the

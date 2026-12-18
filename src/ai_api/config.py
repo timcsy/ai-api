@@ -99,6 +99,13 @@ class Settings(BaseSettings):
     # truth is the Helm value `requestBodyLimitMB`.
     request_body_limit_mb: int = Field(default=100, alias="REQUEST_BODY_LIMIT_MB")
 
+    # Image-count mitigation: when a provider rejects a request for exceeding its
+    # per-request image cap (e.g. Azure "Exceeded maximum number of images (50)"),
+    # drop the OLDEST images down to that cap (keep the most recent N, replace the
+    # rest with a text placeholder) and retry ONCE. Reactive: requests under the cap
+    # are never touched. Off ⇒ the provider 4xx passes through unchanged.
+    image_trim_enabled: bool = Field(default=True, alias="IMAGE_TRIM_ENABLED")
+
     # OAuth (first-party Authorization Code + PKCE): comma-separated redirect_uri
     # prefixes an app may be handed a code back to. Empty ⇒ the authorize step is
     # refused (fail-closed) — this allowlist is the critical anti-open-redirect

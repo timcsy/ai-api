@@ -24,7 +24,7 @@ from ai_api.db import get_sessionmaker
 from ai_api.models import CallOutcome
 from ai_api.observability.logging import redact_string
 from ai_api.observability.request_id import current_request_id
-from ai_api.proxy import upstream
+from ai_api.proxy import image_trim, upstream
 from ai_api.proxy.auth import parse_bearer_token
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.proxy.router import _error_payload, _outcome_for_code, classify_upstream_exc
@@ -35,6 +35,39 @@ from ai_api.services.stored_responses import StoredResponseService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+async def _aresponses_with_image_trim(
+    *,
+    model_input: Any,
+    call_kwargs: dict[str, Any],
+    enabled: bool,
+    request_id: str,
+    subject: str | None,
+) -> Any:
+    """Call upstream.aresponses; on a provider 'too many images (N)' 4xx, drop the
+    oldest images down to N and retry ONCE. Any other error propagates unchanged.
+
+    The too-many-images 4xx is raised before any stream bytes flow, so this works
+    for both streaming and non-streaming calls. A trim that drops nothing (images
+    not in our body — e.g. a previous_response_id conversation) re-raises so the
+    original 4xx surfaces normally.
+    """
+    try:
+        return await upstream.aresponses(input=model_input, **call_kwargs)
+    except Exception as e:
+        cap = image_trim.image_cap_from_error(e) if enabled else None
+        if cap is None:
+            raise
+        trimmed, dropped = image_trim.trim_responses_input(model_input, cap)
+        if dropped <= 0:
+            raise
+        logger.warning(
+            "image-trim(responses): dropped %d oldest image(s) to fit cap=%d "
+            "(request_id=%s subject=%s)",
+            dropped, cap, request_id, subject,
+        )
+        return await upstream.aresponses(input=trimmed, **call_kwargs)
 
 # Request fields forwarded verbatim to the upstream Responses API.
 _PASSTHROUGH_FIELDS = (
@@ -310,14 +343,19 @@ async def proxy_responses(
     # 6a. Streaming
     if stream:
         try:
-            stream_iter = await upstream.aresponses(
-                model=result.upstream_model,
-                input=model_input,
-                api_key=api_key,
-                api_base=api_base,
-                api_version=api_version,
-                stream=True,
-                **passthrough,
+            stream_iter = await _aresponses_with_image_trim(
+                model_input=model_input,
+                call_kwargs=dict(
+                    model=result.upstream_model,
+                    api_key=api_key,
+                    api_base=api_base,
+                    api_version=api_version,
+                    stream=True,
+                    **passthrough,
+                ),
+                enabled=settings.image_trim_enabled,
+                request_id=request_id,
+                subject=alloc_subject,
             )
         except Exception as e:
             logger.exception("upstream responses (stream) failed")
@@ -462,13 +500,18 @@ async def proxy_responses(
 
     # 6b. Non-streaming
     try:
-        upstream_result = await upstream.aresponses(
-            model=result.upstream_model,
-            input=model_input,
-            api_key=api_key,
-            api_base=api_base,
-            api_version=api_version,
-            **passthrough,
+        upstream_result = await _aresponses_with_image_trim(
+            model_input=model_input,
+            call_kwargs=dict(
+                model=result.upstream_model,
+                api_key=api_key,
+                api_base=api_base,
+                api_version=api_version,
+                **passthrough,
+            ),
+            enabled=settings.image_trim_enabled,
+            request_id=request_id,
+            subject=alloc_subject,
         )
     except Exception as e:
         logger.exception("upstream responses failed")
