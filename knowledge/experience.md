@@ -109,8 +109,29 @@
   `chunking_strategy`（缺的要 inject）——同一枚硬幣兩面。litellm `drop_params` 依賴內建模型表，對自訂 Azure
   deployment 名（任意別名）**無效**。
 - **教訓**：真正 provider-agnostic 的作法是 catch 上游 400 → 從錯誤訊息 regex 出 param → drop/inject 該參數 →
-  重試（每次一個、有界終止）；降級要保證不重複計費（只在成功後記帳、失敗路徑無 token 不寫 record）。
-- **來源**：`proxy/chat.py`、`concepts/gateway轉發任意參數就要有drop和inject兩條降級路徑.md`；Arc 8。
+  重試（每次一個、有界終止）；降級要保證不重複計費（只在成功後記帳、失敗路徑無 token 不寫 record）。**同一招有
+  第三條路徑：改寫「內容」**——client 送的對話本身撞 provider 硬限時,catch 特定 4xx → 改寫 `input`/`messages`
+  → 重試一次,**只在撞到才動**（保真）：圖超限丟最舊的圖、`invalid_encrypted_content` 丟 reasoning 並剝加密。
+  並要**分辨誰的錯**：`404 DeploymentNotFound`/401/403 是我方/基建,不可透傳成 client 4xx,維持 502。
+- **來源**：`proxy/chat.py`、`proxy/image_trim.py`、`concepts/gateway轉發任意參數就要有drop和inject兩條降級路徑.md`；Arc 8/9。
+
+### 多把同 provider 憑證可能是「不同資源」；靠模型釘定路由,別盲目輪詢
+- **實際發生**：ccsh 加第二把 azure（不同 endpoint、deployment 不重疊）後,round-robin 把模型派到沒有該 deployment
+  的資源 → 間歇 `404 DeploymentNotFound`（「重試就好」）。推翻「多把 key＝負載分散」的舊假設。
+- **教訓**：把「同 provider 多把憑證」當**可能是不同資源**,用 `model_catalog.provider_credential_id` 把模型釘到
+  擁有它的那把（未釘才 round-robin；正式與**後台測試端點都要**尊重 pin）。「哪資源有哪 deployment」**實查 Azure
+  `/deployments`、別臆測**。副作用要吞：跨資源切模型時 Responses 的加密 reasoning 解不開（反應式剝除緩解）。
+- **來源**：`concepts/同一provider的多把憑證可能是不同資源要靠模型釘定路由.md`、`history/011-*`；Arc 9。
+
+### LLM gateway 的容器資源要按「最大 payload 解析尖峰」抓;單核 node 的 rollout 要 maxSurge=0
+- **實際發生**：長上下文/多模態 Responses payload（實見 ~34 萬 prompt tokens、數 MB JSON）解析時記憶體爆衝,
+  512Mi limit 在併發大請求下把**每顆** pod OOMKilled → crash-loop → 全體 502（前端另一組 pod 還活著,首頁 200
+  易誤判為正常）。另:單核 node 的 CPU requests 近滿,預設 rollout 的 maxSurge 要多起一顆排不上 → rollout 卡住
+  （舊 pod 續跑不中斷,但新版上不去）。
+- **教訓**：gateway 的記憶體 limit 按**最壞 payload 的解析尖峰**抓、別按閒置量（512Mi→2Gi）;`exit 137` 先查
+  OOMKilled 而非「算力不足」。資源吃緊的單核 node,Deployment 設 **maxSurge=0/maxUnavailable=1** 就地替換,
+  否則每次部署都卡。把這些預設寫進 helm values,別只靠 `--set`（不帶 `--reuse-values` 會打回預設）。
+- **來源**：`deploy/helm/ai-api/values.yaml`、`templates/deployment.yaml`；Arc 9。
 
 ### 流程：feature 級（新表+migration+auth+安全）動工前先走 speckit；auth 上 production 前停下 review
 - **實際發生**：OAuth 在「做完」目標下直接做、被維護者抓到沒走 spec；補救＝回填 spec/plan/tasks（那份 spec 同時
@@ -130,5 +151,7 @@
 | 早期工具坑（TS/Vitest/ESLint/tz/httpx） | `history/lessons-archive.md` |
 | SQLite vs Postgres 差異 | `history/lessons-archive.md`、`history/006-*.md` |
 | 三軸 / responses / overload | `concepts/模型資訊的三軸要正交不可overload一個欄位.md` |
-| 反應式參數協商 | `concepts/gateway轉發任意參數就要有drop和inject兩條降級路徑.md` |
+| 反應式參數協商 / 圖超限 / 加密內容 / 降級重試 | `concepts/gateway轉發任意參數就要有drop和inject兩條降級路徑.md` |
+| 多 provider 憑證 / 不同資源 / DeploymentNotFound / 模型釘定 / 切模型 | `concepts/同一provider的多把憑證可能是不同資源要靠模型釘定路由.md`、`history/011-*` |
+| gateway 記憶體 / OOM / exit 137 / rollout 卡 / maxSurge | experience「容器資源按最大 payload 尖峰」；`deploy/helm/ai-api/`（單核 node） |
 | 治理設定 / env→DB / 單一真理 | `concepts/env設定搬DB單例用lazy-seed保首次零行為變更.md` |
