@@ -170,6 +170,48 @@ async def test_responses_too_many_images_trims_oldest_and_retries(
 
 
 @pytest.mark.asyncio
+async def test_responses_cross_model_encrypted_content_strips_and_retries(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """Switching model mid-conversation sends the prior model's encrypted reasoning
+    to a different deployment → invalid_encrypted_content. The gateway drops the
+    reasoning/encrypted items and retries ONCE, so the turn succeeds."""
+    await _seed_catalog(RESP_MODEL, ["responses"])
+    await _seed_azure_provider(app_client, admin_headers)
+    alloc = await _make_allocation(app_client, admin_headers)
+
+    class _EncErr(Exception):
+        status_code = 400
+
+    conv = [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+        {"type": "reasoning", "id": "rs_1", "encrypted_content": "BLOB", "summary": []},
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "more"}]},
+    ]
+    calls: list[dict] = []
+
+    async def fake(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise _EncErr(
+                "AzureException - The encrypted content for item rs_1 could not be "
+                "verified. ... code invalid_encrypted_content"
+            )
+        return _stub_response()
+
+    with patch("ai_api.proxy.upstream.aresponses", new=AsyncMock(side_effect=fake)):
+        r = await app_client.post(
+            "/v1/responses",
+            headers={"Authorization": f"Bearer {alloc['token']}"},
+            json={"model": RESP_MODEL, "input": conv},
+        )
+    assert r.status_code == 200, r.text
+    assert len(calls) == 2
+    retry_types = [i.get("type") for i in calls[1]["input"]]
+    assert "reasoning" not in retry_types  # the offending item was dropped
+
+
+@pytest.mark.asyncio
 async def test_responses_upstream_401_stays_502(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:

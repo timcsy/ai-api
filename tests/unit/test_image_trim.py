@@ -95,3 +95,40 @@ def test_trim_chat_messages_string_content_noop() -> None:
     msgs = [{"role": "user", "content": "plain text"}]
     new, dropped = it.trim_chat_messages(msgs, 50)
     assert dropped == 0 and new is msgs
+
+
+# --- cross-model encrypted content ---
+
+def test_is_encrypted_content_error() -> None:
+    e = Exception(
+        'AzureException - {"error": {"message": "The encrypted content for item '
+        'rs_abc could not be verified.", "code": "invalid_encrypted_content"}}'
+    )
+    assert it.is_encrypted_content_error(e) is True
+    assert it.is_encrypted_content_error(Exception("rate limit")) is False
+
+
+def test_strip_encrypted_items_drops_reasoning_and_strips_field() -> None:
+    inp = [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+        {"type": "reasoning", "id": "rs_1", "encrypted_content": "BLOB", "summary": []},
+        {"type": "message", "role": "assistant", "id": "cmp_1",
+         "encrypted_content": "BLOB2",
+         "content": [{"type": "output_text", "text": "answer"}]},
+    ]
+    new, changes = it.strip_encrypted_items_responses(inp)
+    assert changes == 2  # 1 reasoning dropped + 1 encrypted_content stripped
+    types = [i.get("type") for i in new]
+    assert "reasoning" not in types
+    # assistant turn kept, but its encrypted_content gone; visible text intact
+    assistant = next(i for i in new if i.get("role") == "assistant")
+    assert "encrypted_content" not in assistant
+    assert assistant["content"][0]["text"] == "answer"
+    # original untouched
+    assert any(i.get("type") == "reasoning" for i in inp)
+
+
+def test_strip_encrypted_items_noop_when_clean() -> None:
+    inp = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]}]
+    new, changes = it.strip_encrypted_items_responses(inp)
+    assert changes == 0 and new is inp

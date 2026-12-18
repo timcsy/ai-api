@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-async def _aresponses_with_image_trim(
+async def _aresponses_with_recovery(
     *,
     model_input: Any,
     call_kwargs: dict[str, Any],
@@ -45,29 +45,48 @@ async def _aresponses_with_image_trim(
     request_id: str,
     subject: str | None,
 ) -> Any:
-    """Call upstream.aresponses; on a provider 'too many images (N)' 4xx, drop the
-    oldest images down to N and retry ONCE. Any other error propagates unchanged.
+    """Call upstream.aresponses, reactively recovering from two recoverable 4xx:
 
-    The too-many-images 4xx is raised before any stream bytes flow, so this works
-    for both streaming and non-streaming calls. A trim that drops nothing (images
-    not in our body — e.g. a previous_response_id conversation) re-raises so the
-    original 4xx surfaces normally.
+    - too many images (N) → drop oldest images to fit N (see image_trim), and
+    - invalid_encrypted_content → a mid-conversation model switch sent the prior
+      model's encrypted reasoning to a different deployment; drop reasoning items
+      and strip encrypted_content.
+
+    Each fix is applied at most once, then the call is retried. Both 4xx are raised
+    before any stream bytes flow, so this works for streaming and non-streaming.
+    If no fix applies (or a fix changes nothing), the original error propagates.
     """
-    try:
+    if not enabled:
         return await upstream.aresponses(input=model_input, **call_kwargs)
-    except Exception as e:
-        cap = image_trim.image_cap_from_error(e) if enabled else None
-        if cap is None:
+    current = model_input
+    fixed_images = False
+    fixed_encrypted = False
+    while True:
+        try:
+            return await upstream.aresponses(input=current, **call_kwargs)
+        except Exception as e:
+            cap = image_trim.image_cap_from_error(e)
+            if cap is not None and not fixed_images:
+                trimmed, dropped = image_trim.trim_responses_input(current, cap)
+                if dropped > 0:
+                    logger.warning(
+                        "image-trim(responses): dropped %d oldest image(s) to fit "
+                        "cap=%d (request_id=%s subject=%s)",
+                        dropped, cap, request_id, subject,
+                    )
+                    current, fixed_images = trimmed, True
+                    continue
+            if image_trim.is_encrypted_content_error(e) and not fixed_encrypted:
+                stripped, changes = image_trim.strip_encrypted_items_responses(current)
+                if changes > 0:
+                    logger.warning(
+                        "encrypted-strip(responses): removed %d reasoning/encrypted "
+                        "item(s) after a cross-model switch (request_id=%s subject=%s)",
+                        changes, request_id, subject,
+                    )
+                    current, fixed_encrypted = stripped, True
+                    continue
             raise
-        trimmed, dropped = image_trim.trim_responses_input(model_input, cap)
-        if dropped <= 0:
-            raise
-        logger.warning(
-            "image-trim(responses): dropped %d oldest image(s) to fit cap=%d "
-            "(request_id=%s subject=%s)",
-            dropped, cap, request_id, subject,
-        )
-        return await upstream.aresponses(input=trimmed, **call_kwargs)
 
 # Request fields forwarded verbatim to the upstream Responses API.
 _PASSTHROUGH_FIELDS = (
@@ -343,7 +362,7 @@ async def proxy_responses(
     # 6a. Streaming
     if stream:
         try:
-            stream_iter = await _aresponses_with_image_trim(
+            stream_iter = await _aresponses_with_recovery(
                 model_input=model_input,
                 call_kwargs=dict(
                     model=result.upstream_model,
@@ -500,7 +519,7 @@ async def proxy_responses(
 
     # 6b. Non-streaming
     try:
-        upstream_result = await _aresponses_with_image_trim(
+        upstream_result = await _aresponses_with_recovery(
             model_input=model_input,
             call_kwargs=dict(
                 model=result.upstream_model,

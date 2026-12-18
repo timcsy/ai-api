@@ -1,18 +1,24 @@
-"""Gateway-side mitigation for a provider's per-request image cap.
+"""Gateway-side, reactive fix-ups for provider request rejections.
 
-Some providers (Azure OpenAI) reject a request that carries more than N images
-across the WHOLE conversation, e.g. ``Exceeded maximum number of images (50)
-allowed in the request``. Codex-style clients resend the full conversation in
-``input``/``messages`` every turn, so a long multimodal thread accumulates images
-and then every turn fails (~hundreds/day here).
+Codex-style clients resend the full conversation in ``input``/``messages`` every
+turn, so two provider rejections recur. Both are handled reactively — only when
+the specific 4xx comes back do we transform the request and retry ONCE, so working
+requests are never touched:
 
-This module is used reactively: only when that specific 4xx comes back do we drop
-the OLDEST images down to the cap (keep the most recent N), replacing each dropped
-image part with a short text placeholder so the omission is visible to the model
-(and in logs), never silent. Requests under the cap are never touched, so nothing
-is lost in the common case.
+1. Per-request IMAGE CAP. Azure rejects >N images across the whole conversation
+   (``Exceeded maximum number of images (50) allowed in the request``). We drop the
+   OLDEST images down to N (keep the most recent N), replacing each with a short
+   text placeholder so the omission is visible (not silent).
 
-Two wire shapes are supported:
+2. Cross-model ENCRYPTED CONTENT. Responses-API reasoning/items carry encrypted
+   content tied to the deployment/org that produced it (``invalid_encrypted_content``:
+   "The encrypted content for item rs_… could not be verified"). When a member
+   switches model mid-conversation and the new model is pinned to a DIFFERENT Azure
+   resource, that resource can't decrypt the prior model's content and the whole
+   turn 400s (a new conversation works — no prior encrypted items). We drop reasoning
+   items and strip every ``encrypted_content`` field, keeping the visible turns.
+
+Image wire shapes:
 - Responses API ``input``: a list of items whose ``content`` is a list of parts;
   image parts are ``{"type": "input_image", ...}`` → placeholder ``input_text``.
 - Chat Completions ``messages``: each message ``content`` may be a list of parts;
@@ -27,6 +33,11 @@ from typing import Any
 
 # Matches the Azure/OpenAI phrasing and captures the cap, e.g. "... images (50) ...".
 _IMAGE_CAP_RE = re.compile(r"maximum number of images \((\d+)\)", re.IGNORECASE)
+
+# The cross-model encrypted-content rejection (code `invalid_encrypted_content`).
+_ENCRYPTED_RE = re.compile(
+    r"invalid_encrypted_content|encrypted content for item", re.IGNORECASE
+)
 
 PLACEHOLDER_TEXT = (
     "[earlier image omitted by the gateway to fit the provider's "
@@ -117,3 +128,45 @@ def trim_chat_messages(messages: Any, cap: int) -> tuple[Any, int]:
         cap,
     )
     return (new, dropped) if dropped else (messages, 0)
+
+
+def is_encrypted_content_error(exc: BaseException) -> bool:
+    """True if ``exc`` is the cross-model/deployment ``invalid_encrypted_content`` 4xx."""
+    return bool(_ENCRYPTED_RE.search(str(exc)))
+
+
+def _strip_encrypted_content(obj: Any) -> int:
+    """Recursively delete every ``encrypted_content`` key in place. Returns count."""
+    removed = 0
+    if isinstance(obj, dict):
+        if "encrypted_content" in obj:
+            del obj["encrypted_content"]
+            removed += 1
+        for v in obj.values():
+            removed += _strip_encrypted_content(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            removed += _strip_encrypted_content(v)
+    return removed
+
+
+def strip_encrypted_items_responses(input_val: Any) -> tuple[Any, int]:
+    """Make a Responses ``input`` safe to send to a different deployment/model.
+
+    Drops standalone ``reasoning`` items (they only carry now-undecryptable
+    encrypted content) and strips every remaining ``encrypted_content`` field,
+    keeping the visible turns. Returns (possibly-new input, changes). On a no-op the
+    original object is returned unchanged.
+    """
+    if not isinstance(input_val, list):
+        return input_val, 0
+    new = copy.deepcopy(input_val)
+    kept = [
+        item
+        for item in new
+        if not (isinstance(item, dict) and item.get("type") == "reasoning")
+    ]
+    dropped_reasoning = len(new) - len(kept)
+    stripped = _strip_encrypted_content(kept)
+    changes = dropped_reasoning + stripped
+    return (kept, changes) if changes else (input_val, 0)
