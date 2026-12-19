@@ -86,11 +86,9 @@ async def test_install_script_no_decouple_strategy(app_client: AsyncClient, path
     """US3: merge-style default provider + websockets off; never readonly/wrapper."""
     body = (await app_client.get(path)).text
     assert 'model_provider = "ccsh"' in body  # default provider survives /model switch
-    # Built-in openai provider redirected here too, so a pre-switch (openai-pinned)
-    # chat doesn't hit api.openai.com and 401 (leaking our key to OpenAI).
-    assert "openai_base_url" in body
-    assert get_settings().base_url.rstrip("/") in body
     assert "supports_websockets = false" in body
+    # NOTE: do NOT add openai_base_url here — a real Codex rejected the config.toml
+    # and wouldn't open (unverified key, shipped without a test machine). Reverted.
     # Must NOT rely on read-only config or a wrapper/alias.
     low = body.lower()
     assert "chmod a-w" not in low
