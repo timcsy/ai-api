@@ -133,6 +133,17 @@
   否則每次部署都卡。把這些預設寫進 helm values,別只靠 `--set`（不帶 `--reuse-values` 會打回預設）。
 - **來源**：`deploy/helm/ai-api/values.yaml`、`templates/deployment.yaml`；Arc 9。
 
+### 給非技術使用者的安裝腳本:產生的設定檔守 ASCII;未驗證改動先在一台真機驗再上
+- **實際發生**:在安裝腳本寫的 `config.toml` 加一行 `openai_base_url`(讓舊對話導回本平台),註解裡放了**非 ASCII
+  破折號「—」**;PowerShell `Set-Content` 預設非 UTF-8,在中文 Windows 把它寫成壞位元組 → 檔案不是合法 UTF-8 →
+  **Codex 整個打不開**(非技術使用者直接被鎖死、無自救能力)。而我是**沒在真機驗證就把它上到主要安裝路徑**。
+- **教訓**:① **凡是程式產生、要給別的程式載入的設定檔,內容守 ASCII**(或確保 UTF-8 無 BOM);一個藏在註解裡的
+  非 ASCII 字元就能讓整個檔案報廢——別假設寫檔 API 是 UTF-8(`Set-Content` 不是)。② **會落到非技術使用者「主要
+  安裝路徑」的未驗證改動,先在一台真機確認「不只跑得過、而且 app 打得開」再上**;壞掉時他們沒有自救能力,代價比
+  一般回歸高一個量級——這跟「安全設定啟動時 fail-fast」同精神:誤觸範圍要壓到最小。設定鍵本身是對的(`openai_base_url`
+  是官方頂層鍵),坑在**編碼**與**流程**,不在功能。
+- **來源**:`install/codex.ps1.tmpl`/`codex.sh.tmpl`(ASCII 維護註記 + 測試斷言)、`draft/2026-12-18-arc9…`;Arc 9。
+
 ### 流程：feature 級（新表+migration+auth+安全）動工前先走 speckit；auth 上 production 前停下 review
 - **實際發生**：OAuth 在「做完」目標下直接做、被維護者抓到沒走 spec；補救＝回填 spec/plan/tasks（那份 spec 同時
   當 auth review 文件），並在 review gate 停下等核准才合併。使用者說「亂」時先分辨是哪種亂（概念/找不到/缺結構/
@@ -154,4 +165,5 @@
 | 反應式參數協商 / 圖超限 / 加密內容 / 降級重試 | `concepts/gateway轉發任意參數就要有drop和inject兩條降級路徑.md` |
 | 多 provider 憑證 / 不同資源 / DeploymentNotFound / 模型釘定 / 切模型 | `concepts/同一provider的多把憑證可能是不同資源要靠模型釘定路由.md`、`history/011-*` |
 | gateway 記憶體 / OOM / exit 137 / rollout 卡 / maxSurge | experience「容器資源按最大 payload 尖峰」；`deploy/helm/ai-api/`（單核 node） |
+| 安裝腳本 / 產生 config / 非 ASCII / 編碼 / Set-Content / 舊對話 openai_base_url | experience「給非技術使用者的安裝腳本」；`install/codex.*.tmpl` |
 | 治理設定 / env→DB / 單一真理 | `concepts/env設定搬DB單例用lazy-seed保首次零行為變更.md` |
