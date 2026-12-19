@@ -92,6 +92,12 @@ command -v codex >/dev/null 2>&1 || CODEX_CLI=0
 # ---------------------------------------------------------------------------
 cat > "$CONFIG" <<EOF
 model_provider = "ccsh"
+# Redirect Codex's BUILT-IN openai provider to this platform too. New chats use
+# 'ccsh' above; but a chat created before switching (or if Codex falls back to the
+# openai provider) is pinned to 'openai' and would otherwise hit api.openai.com and
+# 401 (our key sent to OpenAI). Pointing openai_base_url here keeps those on this
+# platform — no re-tagging, no leaking the key to OpenAI.
+openai_base_url = "$CCSH_BASE"
 
 [model_providers.ccsh]
 name = "CCSH"
@@ -100,7 +106,7 @@ wire_api = "responses"
 requires_openai_auth = true
 supports_websockets = false
 EOF
-say "Wrote $CONFIG (clean platform config; provider 'ccsh' -> $CCSH_BASE)"
+say "Wrote $CONFIG (clean platform config; provider 'ccsh' + openai_base_url -> $CCSH_BASE)"
 
 # ---------------------------------------------------------------------------
 # 3. Device-flow: authorize in the browser, no token copy-paste.
