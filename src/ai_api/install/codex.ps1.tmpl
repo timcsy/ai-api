@@ -67,8 +67,14 @@ if (Get-Command codex -ErrorAction SilentlyContinue) {
 #    silently breaking the connection. /model switch still keeps 'ccsh'; no
 #    read-only config, no wrapper/alias.
 # ---------------------------------------------------------------------------
+# NOTE: keep this config block ASCII-only. Set-Content's default encoding can
+# write a non-ASCII char (e.g. an em-dash in a comment) as bytes that are not
+# valid UTF-8, which makes Codex fail to load config.toml ("cannot load toml").
 $block = @"
 model_provider = "ccsh"
+# Also route pre-switch (openai-pinned) chats here, not api.openai.com, so our
+# key is never sent to OpenAI and old conversations keep working.
+openai_base_url = "$CcshBase"
 
 [model_providers.ccsh]
 name = "CCSH"
@@ -78,7 +84,7 @@ requires_openai_auth = true
 supports_websockets = false
 "@
 Set-Content -Path $Config -Value $block
-Write-Host "Wrote $Config (clean platform config; provider 'ccsh' -> $CcshBase)"
+Write-Host "Wrote $Config (clean platform config; provider 'ccsh' + openai_base_url -> $CcshBase)"
 
 # ---------------------------------------------------------------------------
 # 3. Device-flow: authorize in the browser, no token copy-paste.

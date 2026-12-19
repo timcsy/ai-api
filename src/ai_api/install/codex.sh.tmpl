@@ -90,8 +90,14 @@ command -v codex >/dev/null 2>&1 || CODEX_CLI=0
 #    silently breaking the connection. /model switch still keeps 'ccsh'; no
 #    read-only config, no wrapper/alias.
 # ---------------------------------------------------------------------------
+# NOTE: keep this config block ASCII-only. config.toml must be valid UTF-8; a
+# non-ASCII char (e.g. an em-dash in a comment) can be written in the wrong
+# encoding and make Codex fail to load the config ("cannot load toml").
 cat > "$CONFIG" <<EOF
 model_provider = "ccsh"
+# Also route pre-switch (openai-pinned) chats here, not api.openai.com, so our
+# key is never sent to OpenAI and old conversations keep working.
+openai_base_url = "$CCSH_BASE"
 
 [model_providers.ccsh]
 name = "CCSH"
@@ -100,7 +106,7 @@ wire_api = "responses"
 requires_openai_auth = true
 supports_websockets = false
 EOF
-say "Wrote $CONFIG (clean platform config; provider 'ccsh' -> $CCSH_BASE)"
+say "Wrote $CONFIG (clean platform config; provider 'ccsh' + openai_base_url -> $CCSH_BASE)"
 
 # ---------------------------------------------------------------------------
 # 3. Device-flow: authorize in the browser, no token copy-paste.
