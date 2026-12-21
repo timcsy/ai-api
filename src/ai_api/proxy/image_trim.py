@@ -152,38 +152,78 @@ def is_encrypted_content_error(exc: BaseException) -> bool:
     return "encrypted_content" in sl and "missing" in sl and "required" in sl
 
 
-def _strip_encrypted_content(obj: Any) -> int:
-    """Recursively delete every ``encrypted_content`` key in place. Returns count."""
-    removed = 0
+def _contains_encrypted_content(obj: Any) -> bool:
+    """True if ``obj`` has an ``encrypted_content`` key anywhere within it."""
     if isinstance(obj, dict):
         if "encrypted_content" in obj:
-            del obj["encrypted_content"]
-            removed += 1
-        for v in obj.values():
-            removed += _strip_encrypted_content(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            removed += _strip_encrypted_content(v)
-    return removed
+            return True
+        return any(_contains_encrypted_content(v) for v in obj.values())
+    if isinstance(obj, list):
+        return any(_contains_encrypted_content(v) for v in obj)
+    return False
 
 
 def strip_encrypted_items_responses(input_val: Any) -> tuple[Any, int]:
     """Make a Responses ``input`` safe to send to a different deployment/model.
 
-    Drops standalone ``reasoning`` items (they only carry now-undecryptable
-    encrypted content) and strips every remaining ``encrypted_content`` field,
-    keeping the visible turns. Returns (possibly-new input, changes). On a no-op the
-    original object is returned unchanged.
+    DROPS WHOLE ITEMS — never just blanks the field. An item is removed when it is a
+    standalone ``reasoning`` item, OR it carries an ``encrypted_content`` anywhere
+    inside it. The encrypted content is tied to the deployment/org that produced it, so
+    it can't be re-sent to a different resource; and blanking the field is wrong because
+    Azure then rejects the item for a MISSING required ``encrypted_content`` (that was
+    the first, failed attempt — it only moved the 400 to the next index). Removing the
+    whole item is the only transform that leaves an acceptable request. Returns
+    (possibly-new input, items_dropped); on a no-op the original object is returned.
     """
     if not isinstance(input_val, list):
         return input_val, 0
-    new = copy.deepcopy(input_val)
     kept = [
         item
-        for item in new
-        if not (isinstance(item, dict) and item.get("type") == "reasoning")
+        for item in input_val
+        if not (
+            isinstance(item, dict)
+            and (item.get("type") == "reasoning" or _contains_encrypted_content(item))
+        )
     ]
-    dropped_reasoning = len(new) - len(kept)
-    stripped = _strip_encrypted_content(kept)
-    changes = dropped_reasoning + stripped
-    return (kept, changes) if changes else (input_val, 0)
+    dropped = len(input_val) - len(kept)
+    if not dropped:
+        return input_val, 0
+    return copy.deepcopy(kept), dropped
+
+
+# Azure names the offending item: "Missing required parameter: 'input[42].encrypted_content'".
+_MISSING_ENC_INDEX_RE = re.compile(r"input\[(\d+)\][.'\"]*\s*encrypted_content", re.IGNORECASE)
+
+
+def missing_encrypted_index(exc: BaseException) -> int | None:
+    """Return N from an ``input[N].encrypted_content`` missing/invalid complaint, else None."""
+    m = _MISSING_ENC_INDEX_RE.search(str(exc))
+    return int(m.group(1)) if m else None
+
+
+def drop_input_index(input_val: Any, idx: int) -> tuple[Any, bool]:
+    """Drop ``input_val[idx]`` (a Responses input list). Returns (new_or_same, dropped?)."""
+    if not isinstance(input_val, list) or not (0 <= idx < len(input_val)):
+        return input_val, False
+    new = copy.deepcopy(input_val)
+    del new[idx]
+    return new, True
+
+
+def summarize_responses_input(input_val: Any) -> str:
+    """A compact, PII-free histogram for diagnostics: per-type count and how many of each
+    carry encrypted_content. No message text or ids are included.
+    """
+    if not isinstance(input_val, list):
+        return f"input is {type(input_val).__name__} (not a list)"
+    by_type: dict[str, int] = {}
+    enc_by_type: dict[str, int] = {}
+    for item in input_val:
+        t = item.get("type", "?") if isinstance(item, dict) else type(item).__name__
+        by_type[t] = by_type.get(t, 0) + 1
+        if isinstance(item, dict) and _contains_encrypted_content(item):
+            enc_by_type[t] = enc_by_type.get(t, 0) + 1
+    parts = [
+        f"{t}={by_type[t]}(enc={enc_by_type.get(t, 0)})" for t in sorted(by_type)
+    ]
+    return f"n={len(input_val)} " + " ".join(parts)

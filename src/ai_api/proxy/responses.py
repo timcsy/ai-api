@@ -62,7 +62,9 @@ async def _aresponses_with_recovery(
         return await upstream.aresponses(input=model_input, **call_kwargs)
     current = model_input
     fixed_images = False
-    fixed_encrypted = False
+    fixed_encrypted_bulk = False
+    index_drops = 0
+    max_index_drops = 24
     while True:
         try:
             return await upstream.aresponses(input=current, **call_kwargs)
@@ -78,16 +80,41 @@ async def _aresponses_with_recovery(
                     )
                     current, fixed_images = trimmed, True
                     continue
-            if image_trim.is_encrypted_content_error(e) and not fixed_encrypted:
-                stripped, changes = image_trim.strip_encrypted_items_responses(current)
-                if changes > 0:
+            if image_trim.is_encrypted_content_error(e):
+                # One-time bulk pass: drop EVERY item carrying (or requiring) encrypted
+                # content — the whole item, not just the field (blanking it only moved
+                # the 400 to the next index).
+                if not fixed_encrypted_bulk:
                     logger.warning(
-                        "encrypted-strip(responses): removed %d reasoning/encrypted "
-                        "item(s) after a cross-model switch (request_id=%s subject=%s)",
-                        changes, request_id, subject,
+                        "encrypted-strip(responses): input before strip: %s "
+                        "(request_id=%s subject=%s)",
+                        image_trim.summarize_responses_input(current),
+                        request_id, subject,
                     )
-                    current, fixed_encrypted = stripped, True
-                    continue
+                    stripped, dropped = image_trim.strip_encrypted_items_responses(current)
+                    fixed_encrypted_bulk = True
+                    if dropped > 0:
+                        logger.warning(
+                            "encrypted-strip(responses): dropped %d encrypted/reasoning "
+                            "item(s) after a cross-model switch (request_id=%s subject=%s)",
+                            dropped, request_id, subject,
+                        )
+                        current = stripped
+                        continue
+                # Fallback: Azure names the offending item (input[N]); drop exactly it,
+                # bounded, since each retry surfaces the next one.
+                idx = image_trim.missing_encrypted_index(e)
+                if idx is not None and index_drops < max_index_drops:
+                    dropped_input, ok = image_trim.drop_input_index(current, idx)
+                    if ok:
+                        index_drops += 1
+                        logger.warning(
+                            "encrypted-strip(responses): dropped offending input[%d] "
+                            "(drop #%d, request_id=%s subject=%s)",
+                            idx, index_drops, request_id, subject,
+                        )
+                        current = dropped_input
+                        continue
             raise
 
 # Request fields forwarded verbatim to the upstream Responses API.

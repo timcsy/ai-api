@@ -126,7 +126,7 @@ def test_is_encrypted_content_error_missing_required_variant() -> None:
     )
 
 
-def test_strip_encrypted_items_drops_reasoning_and_strips_field() -> None:
+def test_strip_encrypted_items_drops_whole_items() -> None:
     inp = [
         {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
         {"type": "reasoning", "id": "rs_1", "encrypted_content": "BLOB", "summary": []},
@@ -134,19 +134,49 @@ def test_strip_encrypted_items_drops_reasoning_and_strips_field() -> None:
          "encrypted_content": "BLOB2",
          "content": [{"type": "output_text", "text": "answer"}]},
     ]
-    new, changes = it.strip_encrypted_items_responses(inp)
-    assert changes == 2  # 1 reasoning dropped + 1 encrypted_content stripped
-    types = [i.get("type") for i in new]
-    assert "reasoning" not in types
-    # assistant turn kept, but its encrypted_content gone; visible text intact
-    assistant = next(i for i in new if i.get("role") == "assistant")
-    assert "encrypted_content" not in assistant
-    assert assistant["content"][0]["text"] == "answer"
+    new, dropped = it.strip_encrypted_items_responses(inp)
+    # BOTH the reasoning item AND the encrypted-bearing assistant item are removed whole
+    # (blanking the field would make Azure reject it as a MISSING required field).
+    assert dropped == 2
+    assert len(new) == 1
+    assert new[0]["role"] == "user"
+    # no encrypted_content survives anywhere
+    assert not any(it._contains_encrypted_content(i) for i in new)
     # original untouched
-    assert any(i.get("type") == "reasoning" for i in inp)
+    assert len(inp) == 3 and any(i.get("type") == "reasoning" for i in inp)
 
 
 def test_strip_encrypted_items_noop_when_clean() -> None:
     inp = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]}]
     new, changes = it.strip_encrypted_items_responses(inp)
     assert changes == 0 and new is inp
+
+
+def test_missing_encrypted_index_parses_offending_item() -> None:
+    e = Exception(
+        "AzureException BadRequestError - Missing required parameter: "
+        "'input[42].encrypted_content'."
+    )
+    assert it.missing_encrypted_index(e) == 42
+    assert it.missing_encrypted_index(Exception("some other error")) is None
+
+
+def test_drop_input_index() -> None:
+    inp = [{"type": "a"}, {"type": "b"}, {"type": "c"}]
+    new, ok = it.drop_input_index(inp, 1)
+    assert ok and [i["type"] for i in new] == ["a", "c"]
+    # original untouched; out-of-range is a no-op
+    assert len(inp) == 3
+    same, ok2 = it.drop_input_index(inp, 9)
+    assert ok2 is False and same is inp
+
+
+def test_summarize_responses_input_is_pii_free_histogram() -> None:
+    inp = [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "secret"}]},
+        {"type": "reasoning", "encrypted_content": "BLOB"},
+        {"type": "message", "role": "assistant", "encrypted_content": "BLOB2"},
+    ]
+    s = it.summarize_responses_input(inp)
+    assert "n=3" in s and "secret" not in s and "BLOB" not in s
+    assert "reasoning=1(enc=1)" in s
