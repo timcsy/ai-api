@@ -63,6 +63,7 @@ async def _aresponses_with_recovery(
     current = model_input
     fixed_images = False
     fixed_encrypted_bulk = False
+    fixed_orphans = False
     index_drops = 0
     max_index_drops = 24
     while True:
@@ -115,6 +116,17 @@ async def _aresponses_with_recovery(
                         )
                         current = dropped_input
                         continue
+            if image_trim.is_orphan_tool_call_error(e) and not fixed_orphans:
+                pruned, dropped = image_trim.prune_orphan_tool_calls(current)
+                fixed_orphans = True
+                if dropped > 0:
+                    logger.warning(
+                        "tool-pair-prune(responses): dropped %d orphaned tool item(s) "
+                        "(request_id=%s subject=%s)",
+                        dropped, request_id, subject,
+                    )
+                    current = pruned
+                    continue
             raise
 
 # Request fields forwarded verbatim to the upstream Responses API.

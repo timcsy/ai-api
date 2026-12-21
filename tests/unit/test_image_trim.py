@@ -152,6 +152,43 @@ def test_strip_encrypted_items_noop_when_clean() -> None:
     assert changes == 0 and new is inp
 
 
+def test_strip_encrypted_items_prunes_orphaned_tool_output() -> None:
+    # Dropping an encrypted function_call must also drop its now-orphaned output.
+    inp = [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "q"}]},
+        {"type": "function_call", "call_id": "c1", "name": "f", "arguments": "{}",
+         "encrypted_content": "BLOB"},
+        {"type": "function_call_output", "call_id": "c1", "output": "result"},
+    ]
+    new, dropped = it.strip_encrypted_items_responses(inp)
+    assert dropped == 2  # encrypted call dropped + its orphaned output pruned
+    assert [i.get("type") for i in new] == ["message"]
+
+
+def test_prune_orphan_tool_calls_both_directions() -> None:
+    inp = [
+        {"type": "function_call", "call_id": "paired", "name": "f", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "paired", "output": "ok"},
+        {"type": "function_call_output", "call_id": "lonely_out", "output": "x"},
+        {"type": "function_call", "call_id": "lonely_call", "name": "g", "arguments": "{}"},
+        {"type": "message", "role": "user", "content": []},
+    ]
+    new, dropped = it.prune_orphan_tool_calls(inp)
+    assert dropped == 2  # lonely_out + lonely_call
+    kept_ids = {i.get("call_id") for i in new if "call_id" in i}
+    assert kept_ids == {"paired"}
+    assert any(i.get("type") == "message" for i in new)
+
+
+def test_is_orphan_tool_call_error() -> None:
+    e = Exception(
+        "AzureException BadRequestError - No tool call found for function call "
+        "output with call_id call_abc."
+    )
+    assert it.is_orphan_tool_call_error(e) is True
+    assert it.is_orphan_tool_call_error(Exception("rate limit")) is False
+
+
 def test_missing_encrypted_index_parses_offending_item() -> None:
     e = Exception(
         "AzureException BadRequestError - Missing required parameter: "

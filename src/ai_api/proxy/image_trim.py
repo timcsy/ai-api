@@ -163,6 +163,52 @@ def _contains_encrypted_content(obj: Any) -> bool:
     return False
 
 
+def _tool_call_id(item: Any) -> tuple[str | None, str | None]:
+    """For a tool item, return (role, call_id) where role is "call" | "output" | None.
+
+    Covers any Responses tool family by suffix: ``*_call`` (e.g. function_call,
+    custom_tool_call, local_shell_call) and ``*_call_output``.
+    """
+    if not isinstance(item, dict):
+        return None, None
+    t = item.get("type")
+    cid = item.get("call_id")
+    if not isinstance(t, str) or cid is None:
+        return None, None
+    if t.endswith("_call_output"):
+        return "output", cid
+    if t.endswith("_call"):
+        return "call", cid
+    return None, None
+
+
+def prune_orphan_tool_calls(input_val: Any) -> tuple[Any, int]:
+    """Drop tool items whose pair is missing: a ``*_call_output`` with no matching
+    ``*_call`` (Azure: "No tool call found for function call output"), and a ``*_call``
+    with no matching output (its answer is gone). Keeps a tool item only when BOTH
+    halves of its ``call_id`` survive. Returns (new_or_same, dropped).
+    """
+    if not isinstance(input_val, list):
+        return input_val, 0
+    calls: set[str] = set()
+    outputs: set[str] = set()
+    for item in input_val:
+        role, cid = _tool_call_id(item)
+        if role == "call" and cid is not None:
+            calls.add(cid)
+        elif role == "output" and cid is not None:
+            outputs.add(cid)
+    valid = calls & outputs
+    kept = []
+    for item in input_val:
+        role, cid = _tool_call_id(item)
+        if role is not None and cid not in valid:
+            continue
+        kept.append(item)
+    dropped = len(input_val) - len(kept)
+    return (kept, dropped) if dropped else (input_val, 0)
+
+
 def strip_encrypted_items_responses(input_val: Any) -> tuple[Any, int]:
     """Make a Responses ``input`` safe to send to a different deployment/model.
 
@@ -172,8 +218,12 @@ def strip_encrypted_items_responses(input_val: Any) -> tuple[Any, int]:
     it can't be re-sent to a different resource; and blanking the field is wrong because
     Azure then rejects the item for a MISSING required ``encrypted_content`` (that was
     the first, failed attempt — it only moved the 400 to the next index). Removing the
-    whole item is the only transform that leaves an acceptable request. Returns
-    (possibly-new input, items_dropped); on a no-op the original object is returned.
+    whole item is the only transform that leaves an acceptable request.
+
+    Dropping an encrypted ``function_call`` orphans its clean ``function_call_output``
+    (Azure: "No tool call found ..."), so we then prune orphaned tool pairs in the same
+    pass. Returns (possibly-new input, items_dropped); on a no-op the original is
+    returned unchanged.
     """
     if not isinstance(input_val, list):
         return input_val, 0
@@ -185,10 +235,11 @@ def strip_encrypted_items_responses(input_val: Any) -> tuple[Any, int]:
             and (item.get("type") == "reasoning" or _contains_encrypted_content(item))
         )
     ]
-    dropped = len(input_val) - len(kept)
+    pruned, _ = prune_orphan_tool_calls(kept)
+    dropped = len(input_val) - len(pruned)
     if not dropped:
         return input_val, 0
-    return copy.deepcopy(kept), dropped
+    return copy.deepcopy(pruned), dropped
 
 
 # Azure names the offending item: "Missing required parameter: 'input[42].encrypted_content'".
@@ -199,6 +250,20 @@ def missing_encrypted_index(exc: BaseException) -> int | None:
     """Return N from an ``input[N].encrypted_content`` missing/invalid complaint, else None."""
     m = _MISSING_ENC_INDEX_RE.search(str(exc))
     return int(m.group(1)) if m else None
+
+
+_ORPHAN_TOOL_RE = re.compile(
+    r"no tool call found|tool call output with call_id|"
+    r"no (?:function|tool) call .*(?:output|call_id)",
+    re.IGNORECASE,
+)
+
+
+def is_orphan_tool_call_error(exc: BaseException) -> bool:
+    """True if ``exc`` is Azure's orphaned tool-pair rejection ("No tool call found
+    for function call output with call_id …"), curable by ``prune_orphan_tool_calls``.
+    """
+    return bool(_ORPHAN_TOOL_RE.search(str(exc)))
 
 
 def drop_input_index(input_val: Any, idx: int) -> tuple[Any, bool]:
