@@ -48,9 +48,11 @@ async def _aresponses_with_recovery(
     """Call upstream.aresponses, reactively recovering from two recoverable 4xx:
 
     - too many images (N) → drop oldest images to fit N (see image_trim), and
-    - invalid_encrypted_content → a mid-conversation model switch sent the prior
-      model's encrypted reasoning to a different deployment; drop reasoning items
-      and strip encrypted_content.
+    - encrypted-content mismatch → a mid-conversation model switch sent the prior
+      model's encrypted reasoning to a different deployment (invalid_encrypted_content),
+      or an old openai-provider chat continued through the gateway carries a reasoning
+      item WITHOUT its encrypted content (missing_required_parameter); either way drop
+      reasoning items and strip encrypted_content.
 
     Each fix is applied at most once, then the call is retried. Both 4xx are raised
     before any stream bytes flow, so this works for streaming and non-streaming.

@@ -108,6 +108,24 @@ def test_is_encrypted_content_error() -> None:
     assert it.is_encrypted_content_error(Exception("rate limit")) is False
 
 
+def test_is_encrypted_content_error_missing_required_variant() -> None:
+    # Azure's inverse: a reasoning item arrives WITHOUT its encrypted content.
+    e = Exception(
+        'AzureException BadRequestError - {"error": {"message": "Missing required '
+        "parameter: 'input[42].encrypted_content'.\", \"type\": "
+        '"invalid_request_error", "param": "input[42].encrypted_content", '
+        '"code": "missing_required_parameter"}}'
+    )
+    assert it.is_encrypted_content_error(e) is True
+    # A different missing-required-parameter error must NOT trigger the strip.
+    assert (
+        it.is_encrypted_content_error(
+            Exception("Missing required parameter: 'input[0].role'.")
+        )
+        is False
+    )
+
+
 def test_strip_encrypted_items_drops_reasoning_and_strips_field() -> None:
     inp = [
         {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},

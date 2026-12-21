@@ -15,8 +15,12 @@ requests are never touched:
    "The encrypted content for item rs_… could not be verified"). When a member
    switches model mid-conversation and the new model is pinned to a DIFFERENT Azure
    resource, that resource can't decrypt the prior model's content and the whole
-   turn 400s (a new conversation works — no prior encrypted items). We drop reasoning
-   items and strip every ``encrypted_content`` field, keeping the visible turns.
+   turn 400s (a new conversation works — no prior encrypted items). Azure also rejects
+   the INVERSE — a reasoning item that arrives WITHOUT its encrypted content
+   (``missing_required_parameter`` on ``input[N].encrypted_content``), e.g. after an
+   old ``openai``-provider conversation is continued through the gateway. Same cure:
+   we drop reasoning items and strip every ``encrypted_content`` field, keeping the
+   visible turns.
 
 Image wire shapes:
 - Responses API ``input``: a list of items whose ``content`` is a list of parts;
@@ -131,8 +135,21 @@ def trim_chat_messages(messages: Any, cap: int) -> tuple[Any, int]:
 
 
 def is_encrypted_content_error(exc: BaseException) -> bool:
-    """True if ``exc`` is the cross-model/deployment ``invalid_encrypted_content`` 4xx."""
-    return bool(_ENCRYPTED_RE.search(str(exc)))
+    """True for a reasoning/encrypted-content 4xx that dropping the reasoning items cures.
+
+    Two inverse shapes, same cure (``strip_encrypted_items_responses``):
+
+    - ``invalid_encrypted_content`` — the encrypted content is PRESENT but tied to a
+      different deployment/org ("encrypted content for item rs_… could not be verified").
+    - ``missing_required_parameter`` on an ``encrypted_content`` field — a reasoning item
+      arrived WITHOUT its encrypted content ("Missing required parameter:
+      'input[42].encrypted_content'"), which Azure also rejects.
+    """
+    s = str(exc)
+    if _ENCRYPTED_RE.search(s):
+        return True
+    sl = s.lower()
+    return "encrypted_content" in sl and "missing" in sl and "required" in sl
 
 
 def _strip_encrypted_content(obj: Any) -> int:
