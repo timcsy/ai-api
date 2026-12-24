@@ -48,11 +48,9 @@ async def _aresponses_with_recovery(
     """Call upstream.aresponses, reactively recovering from two recoverable 4xx:
 
     - too many images (N) → drop oldest images to fit N (see image_trim), and
-    - encrypted-content mismatch → a mid-conversation model switch sent the prior
-      model's encrypted reasoning to a different deployment (invalid_encrypted_content),
-      or an old openai-provider chat continued through the gateway carries a reasoning
-      item WITHOUT its encrypted content (missing_required_parameter); either way drop
-      reasoning items and strip encrypted_content.
+    - encrypted-content mismatch → the conversation moved to a deployment that can't
+      decrypt it; remove only what is undecryptable (see strip_encrypted_responses).
+      If Azure still names an offending input[N], drop that one item, bounded.
 
     Each fix is applied at most once, then the call is retried. Both 4xx are raised
     before any stream bytes flow, so this works for streaming and non-streaming.
@@ -65,7 +63,7 @@ async def _aresponses_with_recovery(
     fixed_encrypted_bulk = False
     fixed_orphans = False
     index_drops = 0
-    max_index_drops = 24
+    max_index_drops = 8
     while True:
         try:
             return await upstream.aresponses(input=current, **call_kwargs)
@@ -81,10 +79,13 @@ async def _aresponses_with_recovery(
                     )
                     current, fixed_images = trimmed, True
                     continue
+                logger.warning(
+                    "image-trim(responses): over cap=%d but nothing trimmable: %s "
+                    "(request_id=%s subject=%s)",
+                    cap, image_trim.summarize_responses_input(current),
+                    request_id, subject,
+                )
             if image_trim.is_encrypted_content_error(e):
-                # One-time bulk pass: drop EVERY item carrying (or requiring) encrypted
-                # content — the whole item, not just the field (blanking it only moved
-                # the 400 to the next index).
                 if not fixed_encrypted_bulk:
                     logger.warning(
                         "encrypted-strip(responses): input before strip: %s "
@@ -92,13 +93,12 @@ async def _aresponses_with_recovery(
                         image_trim.summarize_responses_input(current),
                         request_id, subject,
                     )
-                    stripped, dropped = image_trim.strip_encrypted_items_responses(current)
+                    stripped, counts = image_trim.strip_encrypted_responses(current)
                     fixed_encrypted_bulk = True
-                    if dropped > 0:
+                    if counts:
                         logger.warning(
-                            "encrypted-strip(responses): dropped %d encrypted/reasoning "
-                            "item(s) after a cross-model switch (request_id=%s subject=%s)",
-                            dropped, request_id, subject,
+                            "encrypted-strip(responses): %s (request_id=%s subject=%s)",
+                            counts, request_id, subject,
                         )
                         current = stripped
                         continue

@@ -126,43 +126,51 @@ def test_is_encrypted_content_error_missing_required_variant() -> None:
     )
 
 
-def test_strip_encrypted_items_drops_whole_items() -> None:
+def test_strip_encrypted_keeps_every_readable_turn() -> None:
     inp = [
-        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-        {"type": "reasoning", "id": "rs_1", "encrypted_content": "BLOB", "summary": []},
-        {"type": "message", "role": "assistant", "id": "cmp_1",
-         "encrypted_content": "BLOB2",
-         "content": [{"type": "output_text", "text": "answer"}]},
-    ]
-    new, dropped = it.strip_encrypted_items_responses(inp)
-    # BOTH the reasoning item AND the encrypted-bearing assistant item are removed whole
-    # (blanking the field would make Azure reject it as a MISSING required field).
-    assert dropped == 2
-    assert len(new) == 1
-    assert new[0]["role"] == "user"
-    # no encrypted_content survives anywhere
-    assert not any(it._contains_encrypted_content(i) for i in new)
-    # original untouched
-    assert len(inp) == 3 and any(i.get("type") == "reasoning" for i in inp)
-
-
-def test_strip_encrypted_items_noop_when_clean() -> None:
-    inp = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]}]
-    new, changes = it.strip_encrypted_items_responses(inp)
-    assert changes == 0 and new is inp
-
-
-def test_strip_encrypted_items_prunes_orphaned_tool_output() -> None:
-    # Dropping an encrypted function_call must also drop its now-orphaned output.
-    inp = [
+        {"type": "compaction", "encrypted_content": "SUMMARY"},
         {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "q"}]},
-        {"type": "function_call", "call_id": "c1", "name": "f", "arguments": "{}",
+        {"type": "reasoning", "id": "rs_1", "encrypted_content": "BLOB", "summary": []},
+        {"type": "custom_tool_call", "call_id": "c1", "name": "f", "input": "ls",
          "encrypted_content": "BLOB"},
-        {"type": "function_call_output", "call_id": "c1", "output": "result"},
+        {"type": "custom_tool_call_output", "call_id": "c1", "output": "result"},
+        {"type": "message", "role": "assistant", "encrypted_content": "BLOB",
+         "content": [{"type": "output_text", "text": "answer", "encrypted_content": "B"}]},
     ]
-    new, dropped = it.strip_encrypted_items_responses(inp)
-    assert dropped == 2  # encrypted call dropped + its orphaned output pruned
-    assert [i.get("type") for i in new] == ["message"]
+    new, counts = it.strip_encrypted_responses(inp)
+    assert counts == {"reasoning_dropped": 1, "compaction_replaced": 1, "fields_removed": 3}
+    assert [i["type"] for i in new] == [
+        "message", "message", "custom_tool_call", "custom_tool_call_output", "message",
+    ]
+    # The lost summary is announced, not silently removed.
+    assert new[0]["content"][0]["text"] == it.COMPACTION_NOTE
+    assert new[2]["input"] == "ls"
+    assert new[4]["content"][0]["text"] == "answer"
+    assert not it._contains_encrypted_content(new)
+    assert inp[3]["encrypted_content"] == "BLOB"  # original untouched
+
+
+def test_strip_encrypted_noop_when_clean() -> None:
+    inp = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]}]
+    new, counts = it.strip_encrypted_responses(inp)
+    assert counts == {} and new is inp
+
+
+def test_trim_responses_input_counts_images_in_tool_outputs() -> None:
+    def img(n: int) -> dict:
+        return {"type": "input_image", "image_url": f"u{n}"}
+
+    inp = [
+        {"type": "custom_tool_call_output", "call_id": "a", "output": [img(0), img(1)]},
+        {"type": "message", "role": "user", "content": [img(2)]},
+        {"type": "function_call_output", "call_id": "b", "output": [img(3)]},
+        {"type": "function_call_output", "call_id": "c", "output": "plain text"},
+    ]
+    new, dropped = it.trim_responses_input(inp, 2)
+    assert dropped == 2
+    assert all(p == {"type": "input_text", "text": it.PLACEHOLDER_TEXT} for p in new[0]["output"])
+    assert new[1]["content"] == [img(2)] and new[2]["output"] == [img(3)]
+    assert new[3]["output"] == "plain text"
 
 
 def test_prune_orphan_tool_calls_both_directions() -> None:
