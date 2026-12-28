@@ -48,6 +48,8 @@ export function familyLabel(s: string): string {
 
 // AuditEventType enum → plain-language 繁中. Unknown values returned as-is.
 const EVENT_LABELS: Record<string, string> = {
+  budget_config_updated: "更新年度預算",
+  budget_state_changed: "預算狀態改變",
   login_success: "登入成功",
   login_failure: "登入失敗",
   logout: "登出",

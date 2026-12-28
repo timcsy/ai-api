@@ -237,6 +237,7 @@ class MemberService:
             CallRecord,
             Credential,
             CredentialAllocation,
+            SpendingAlert,
         )
 
         member = await self.get(member_id)
@@ -302,6 +303,7 @@ class MemberService:
             await self._db.execute(
                 sa_delete(Allocation).where(Allocation.id.in_(alloc_ids))
             )
+        await self._db.execute(sa_delete(SpendingAlert).where(SpendingAlert.member_id == member_id))
         await self._db.delete(member)
         await self._db.flush()
 

@@ -5,14 +5,14 @@ member: the school-wide total is used for a whole-number share and discarded.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.models import CallOutcome, CallRecord, ModelCatalog
+from ai_api.models import CallOutcome, CallRecord, ModelCatalog, SpendingAlert
 from ai_api.services.usage import aggregate_usage, count_unpriced_calls
 
 # Taiwan has no daylight saving; a fixed offset needs no tz database in the image.
@@ -33,6 +33,29 @@ def local_month_start(now: datetime) -> datetime:
 
 def _percent(part: Decimal, whole: Decimal) -> int:
     return round(part * 100 / whole) if whole > 0 else 0
+
+
+async def _todays_alert(db: AsyncSession, member_id: str, day: date) -> dict[str, Any] | None:
+    row = (
+        await db.execute(
+            select(SpendingAlert, ModelCatalog.display_name)
+            .outerjoin(ModelCatalog, ModelCatalog.slug == SpendingAlert.suggested_model)
+            .where(SpendingAlert.member_id == member_id, SpendingAlert.day == day)
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    alert, name = row
+    return {
+        "reasons": alert.reasons,
+        "suggested_model": {
+            "slug": alert.suggested_model,
+            "display_name": name or alert.suggested_model,
+            "times_cheaper": float(alert.times_cheaper) if alert.times_cheaper else None,
+        }
+        if alert.suggested_model
+        else None,
+    }
 
 
 async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
@@ -82,4 +105,5 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
             }
             for i in sorted(items, key=lambda i: (-i.total_cost_usd, i.group_key))
         ],
+        "alert": await _todays_alert(db, member_id, local_day_start(now).date()),
     }

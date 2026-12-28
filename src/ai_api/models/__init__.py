@@ -10,6 +10,7 @@ from ai_api.models.access_control import (
 from ai_api.models.allocation import Allocation, AllocationOrigin, AllocationStatus
 from ai_api.models.anomaly_config import AnomalyConfig
 from ai_api.models.auth_audit import ActorType, AuditEventType, AuthAuditLog
+from ai_api.models.budget import BudgetConfig, BudgetDay, SpendingAlert
 from ai_api.models.call_record import CallOutcome, CallRecord
 from ai_api.models.credential import Credential
 from ai_api.models.credential_allocation import CredentialAllocation
@@ -48,6 +49,8 @@ __all__ = [
     "AuditEventType",
     "AuthAuditLog",
     "AutoRegisterRule",
+    "BudgetConfig",
+    "BudgetDay",
     "CallOutcome",
     "CallRecord",
     "Credential",
@@ -83,6 +86,7 @@ __all__ = [
     "Session",
     "SessionStatus",
     "SourceRestriction",
+    "SpendingAlert",
     "StoredResponse",
     "TagRule",
     "TagSource",

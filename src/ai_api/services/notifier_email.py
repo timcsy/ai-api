@@ -225,7 +225,39 @@ def _render_credential_invalid_email(event: NotificationEvent) -> tuple[str, str
     return subject, body
 
 
+_BUDGET_STATE_TEXT = {
+    "ample": ("充裕", "照目前的速度，本月用不完。不需要做任何事。"),
+    "tight": (
+        "偏緊",
+        "連續幾天的預測都接近或超過本月額度。可以先看花費集中在哪些人與模型，"
+        "或考慮提高總額、調整各月比重。",
+    ),
+    "saving": (
+        "省用",
+        "本月剩下的錢大約只夠大家用主力模型到月底。若確定是正當需求，請考慮提高總額。",
+    ),
+}
+
+
+def _render_budget_state_email(event: NotificationEvent) -> tuple[str, str]:
+    details = event.details or {}
+    name, advice = _BUDGET_STATE_TEXT.get(str(details.get("state")), ("未知", ""))
+    before = _BUDGET_STATE_TEXT.get(str(details.get("previous")), ("尚無紀錄", ""))[0]
+    body = (
+        "管理員您好，\n\n"
+        f"全校 AI 預算狀態由「{before}」變為「{name}」。\n\n"
+        f"  - {advice}\n"
+        f"  - 若已正式啟用，會受影響的人數：{details.get('would_affect', 0)}\n"
+        f"  - 時間：{_fmt_taipei(event.occurred_at)}\n\n"
+        "目前只計算與提醒，沒有限制任何人使用。\n\n"
+        f"詳細數字：\n{_public_base_url()}/admin/observability/budget\n\n"
+        "— AI API Manager\n"
+    )
+    return f"[AI API] 預算狀態：{name}", body
+
+
 _EVENT_RENDERERS = {
+    "budget_state_changed": _render_budget_state_email,
     "allocation_quarantined": _render_quarantine_email,
     "responses_upstream_error_burst": _render_upstream_burst_email,
     "provider_credential_auth_failed": _render_credential_invalid_email,
@@ -255,6 +287,39 @@ def _build_test_message(
         body=body,
     )
     return subject, body, msg
+
+
+async def send_member_email(db: AsyncSession, *, to: str, subject: str, body: str) -> bool:
+    """Best effort mail to one member through the admin-configured mailbox.
+
+    Not routed through EmailNotifier: that one writes to the admin list and merges
+    same-type events within five minutes, which would drop the second member.
+    """
+    config = (await db.execute(select(NotificationConfig).limit(1))).scalar_one_or_none()
+    if (
+        config is None
+        or not config.enabled
+        or config.status == NotificationConfigStatus.credentials_invalid
+    ):
+        return False
+    try:
+        rejected, _ = await _smtp_send(
+            message=_build_message(
+                sender_email=config.sender_email,
+                sender_name=config.sender_name,
+                recipients=[to],
+                subject=subject,
+                body=body,
+            ),
+            hostname=config.smtp_host,
+            port=config.smtp_port,
+            username=config.smtp_username or None,
+            password=decrypt_str(config.smtp_password_encrypted) or None,
+        )
+    except Exception as exc:
+        logger.warning("member email failed: %s", type(exc).__name__)
+        return False
+    return not rejected
 
 
 class EmailNotifier(Notifier):

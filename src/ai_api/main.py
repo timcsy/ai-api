@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from ai_api.api import (
     admin_access,
     admin_audit,
+    admin_budget,
     admin_catalog,
     admin_diagnose,
     admin_members,
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_audit.router, prefix="/admin", tags=["admin-audit"])
     app.include_router(admin_diagnose.router, prefix="/admin", tags=["admin-diagnose"])
     app.include_router(admin_access.router, prefix="/admin", tags=["admin-access"])
+    app.include_router(admin_budget.router, prefix="/admin", tags=["admin-budget"])
     app.include_router(admin_system.router, prefix="/admin", tags=["admin-system"])
     app.include_router(
         admin_notifications.router, prefix="/admin/notifications", tags=["admin-notifications"]

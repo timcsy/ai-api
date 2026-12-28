@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api-client";
 
@@ -8,6 +9,10 @@ interface Spending {
   month_usd: number;
   share_percent: number | null;
   has_unpriced: boolean;
+  alert?: {
+    reasons: string[];
+    suggested_model: { slug: string; display_name: string; times_cheaper: number | null } | null;
+  } | null;
   models: {
     model: string;
     display_name: string | null;
@@ -18,6 +23,33 @@ interface Spending {
 }
 
 const money = (n: number) => (n > 0 && n < 0.01 ? "不到 $0.01" : `$${n.toFixed(2)}`);
+
+/** Spec 059: today's spending is far above this member's usual. Shown only today. */
+function UnusualSpending({ alert }: { alert: NonNullable<Spending["alert"]> }) {
+  const m = alert.suggested_model;
+  const why: Record<string, string> = {
+    expensive_model:
+      "用的模型較貴。" +
+      (m
+        ? `日常工作可以換成主力模型 ${m.display_name}${m.times_cheaper ? `，同樣用量的花費相差約 ${m.times_cheaper} 倍` : ""}。重要、規則很多或不能出錯的工作，仍建議用進階模型。`
+        : ""),
+    long_context: "對話太長：每一步都會重讀整段對話。做完一件事就開新對話，可以省下很多。",
+    burst: "短時間大量使用：若不是你本人，請到「金鑰」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
+  };
+  const lines = alert.reasons.map((r) => why[r]).filter(Boolean);
+  return (
+    <Alert>
+      <AlertDescription className="space-y-1">
+        <p className="font-medium">今天花得比平常多，你仍可照常使用。</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {lines.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 /** Spec 058: what I spent today / this month and on which models. Own data only.
  * Supplementary, so it disappears quietly if the request fails. */
@@ -36,6 +68,7 @@ export function SpendingCard() {
         <CardDescription>依台灣時間計算，只有你看得到</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {s.alert && <UnusualSpending alert={s.alert} />}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <div className="text-xs text-muted-foreground">今天</div>

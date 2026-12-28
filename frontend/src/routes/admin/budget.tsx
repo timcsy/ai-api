@@ -1,0 +1,380 @@
+import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useToast } from "@/components/ui/use-toast";
+import { ApiError, api } from "@/lib/api-client";
+
+type State = "ample" | "tight" | "saving";
+
+interface Config {
+  total_amount: number | null;
+  currency: "TWD" | "USD";
+  twd_per_usd: number;
+  start_date: string;
+  end_date: string;
+  month_weights: number[];
+  reserve_percent: number;
+  borrow_percent: number;
+  member_daily_alert_usd: number | null;
+  member_alerts_enabled: boolean;
+}
+
+interface Overview {
+  phase: "not_started" | "active" | "ended";
+  state: State | null;
+  total_usd: number;
+  spent_usd: number;
+  reserve_usd: number;
+  month_allotment_usd: number;
+  month_spent_usd: number;
+  month_forecast_usd: number | null;
+  borrow_limit_usd: number;
+  everyday_reserve_usd: number | null;
+  would_affect: number;
+  runs_out_on: string | null;
+  enough_data: boolean;
+  everyday_configured: boolean;
+  unpriced_calls: number;
+  alert_threshold_usd: number;
+}
+
+interface BudgetDay {
+  day: string;
+  state: State;
+  allotment_usd: number;
+  spent_usd: number;
+  forecast_usd: number | null;
+  would_affect: number;
+  alerted_members: number;
+}
+
+interface BudgetResp {
+  config: Config | null;
+  suggested: Config;
+  overview: Overview | null;
+  days: BudgetDay[];
+}
+
+const STATE: Record<State, { label: string; text: string; variant: "secondary" | "default" | "destructive" }> = {
+  ample: { label: "充裕", text: "照目前的速度，本月用不完。", variant: "secondary" },
+  tight: { label: "偏緊", text: "連續幾天的預測都接近或超過本月額度。", variant: "default" },
+  saving: { label: "省用", text: "剩下的錢大約只夠大家用主力模型到月底。", variant: "destructive" },
+};
+
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const month = (ym: string) => `${ym.slice(0, 4)} 年 ${Number(ym.slice(5))} 月`;
+
+function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-xl font-bold tabular-nums">{value}</div>
+      {note && <div className="text-xs text-muted-foreground">{note}</div>}
+    </div>
+  );
+}
+
+function OverviewCard({ o, preview }: { o: Overview; preview: boolean }) {
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+          {preview ? "預覽（尚未儲存）" : "目前狀況"}
+          {o.state && <Badge variant={STATE[o.state].variant}>{STATE[o.state].label}</Badge>}
+        </CardTitle>
+        <CardDescription>
+          {o.phase === "not_started" && "預算期間還沒開始。"}
+          {o.phase === "ended" && "預算期間已經結束，請填新的年度。"}
+          {o.state && STATE[o.state].text}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <Figure label="年度總額" value={usd(o.total_usd)} note={`已用 ${usd(o.spent_usd)}`} />
+          {o.phase === "active" && (
+            <>
+              <Figure
+                label="本月額度"
+                value={usd(o.month_allotment_usd)}
+                note={`最多再向後面借 ${usd(o.borrow_limit_usd)}`}
+              />
+              <Figure label="本月已用" value={usd(o.month_spent_usd)} />
+              <Figure
+                label="預計月底"
+                value={o.month_forecast_usd === null ? "—" : usd(o.month_forecast_usd)}
+                note={o.enough_data ? "依近 7 天平均，誤差可能不小" : "資料太少，還不能預測"}
+              />
+            </>
+          )}
+        </div>
+        {o.phase === "active" && (
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            {o.enough_data && (
+              <li>
+                {o.runs_out_on
+                  ? `照最近的速度，大約 ${month(o.runs_out_on)}用完；使用人數增加會更早。`
+                  : "照最近的速度，可以用到年度結束；使用人數增加時要再看。"}
+              </li>
+            )}
+            <li>如果已經正式啟用，現在會受影響的人數：{o.would_affect} 人。</li>
+            {!o.everyday_configured && (
+              <li>還沒有設定主力模型，所以無法判斷「省用」。請到「模型」頁設定一個主力並勾選新安裝預設。</li>
+            )}
+            {o.unpriced_calls > 0 && <li>有 {o.unpriced_calls} 筆用量的模型還沒定價，花費被低估。</li>}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Text fields stay text while typing; converted once on preview / save.
+type Form = Omit<Config, "total_amount" | "twd_per_usd" | "month_weights" | "reserve_percent" | "borrow_percent" | "member_daily_alert_usd"> & {
+  total_amount: string;
+  twd_per_usd: string;
+  month_weights: string[];
+  reserve_percent: string;
+  borrow_percent: string;
+  member_daily_alert_usd: string;
+};
+
+const toForm = (c: Config): Form => ({
+  ...c,
+  total_amount: c.total_amount === null ? "" : String(c.total_amount),
+  twd_per_usd: String(c.twd_per_usd),
+  month_weights: c.month_weights.map(String),
+  reserve_percent: String(c.reserve_percent),
+  borrow_percent: String(c.borrow_percent),
+  member_daily_alert_usd: c.member_daily_alert_usd === null ? "" : String(c.member_daily_alert_usd),
+});
+
+function toConfig(f: Form): Config | null {
+  const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
+  const c: Config = {
+    ...f,
+    total_amount: num(f.total_amount),
+    twd_per_usd: num(f.twd_per_usd),
+    month_weights: f.month_weights.map(num),
+    reserve_percent: num(f.reserve_percent),
+    borrow_percent: num(f.borrow_percent),
+    member_daily_alert_usd: f.member_daily_alert_usd.trim() === "" ? null : num(f.member_daily_alert_usd),
+  };
+  const within = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
+  const ok =
+    Number(c.total_amount) > 0 &&
+    c.twd_per_usd > 0 &&
+    c.start_date !== "" &&
+    c.end_date > c.start_date &&
+    c.month_weights.every((w) => within(w, 0, 1000)) &&
+    c.month_weights.some((w) => w > 0) &&
+    within(c.reserve_percent, 0, 50) &&
+    within(c.borrow_percent, 0, 100) &&
+    (c.member_daily_alert_usd === null || c.member_daily_alert_usd > 0);
+  return ok ? c : null;
+}
+
+function BudgetForm({ data }: { data: BudgetResp }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [form, setForm] = React.useState<Form>(() => toForm(data.config ?? data.suggested));
+  const [preview, setPreview] = React.useState<Overview | null>(null);
+  const config = toConfig(form);
+
+  const set = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setPreview(null);
+  };
+  const fail = (title: string) => (e: ApiError) =>
+    toast({ title, description: e.message, variant: "destructive" });
+
+  const previewMut = useMutation<Overview, ApiError, Config>({
+    mutationFn: (c) => api("/admin/budget/preview", { method: "POST", body: JSON.stringify(c) }),
+    onSuccess: setPreview,
+    onError: fail("無法預覽"),
+  });
+  const saveMut = useMutation<BudgetResp, ApiError, Config>({
+    mutationFn: (c) => api("/admin/budget", { method: "PUT", body: JSON.stringify(c) }),
+    onSuccess: (r) => {
+      toast({ title: "預算已儲存" });
+      setPreview(null);
+      qc.setQueryData(["admin", "budget"], r);
+    },
+    onError: fail("儲存失敗"),
+  });
+
+  const shown = preview ?? data.overview;
+  const field = (id: keyof Form & string, label: string, type = "text", hint?: string) => (
+    <div className="space-y-1">
+      <Label htmlFor={`b-${id}`}>{label}</Label>
+      <Input
+        id={`b-${id}`}
+        type={type}
+        inputMode={type === "text" ? "decimal" : undefined}
+        value={form[id] as string}
+        onChange={(e) => set({ [id]: e.target.value })}
+      />
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+
+  return (
+    <>
+      {shown && <OverviewCard o={shown} preview={preview !== null} />}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">預算設定</CardTitle>
+          <CardDescription>只需要填總額與起訖日，其他都有建議值。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {field("total_amount", "年度總額")}
+            <div className="space-y-1">
+              <Label htmlFor="b-currency">幣別</Label>
+              <select
+                id="b-currency"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={form.currency}
+                onChange={(e) => set({ currency: e.target.value as Config["currency"] })}
+              >
+                <option value="TWD">台幣</option>
+                <option value="USD">美元</option>
+              </select>
+            </div>
+            {field("start_date", "開始日", "date")}
+            {field("end_date", "結束日", "date")}
+          </div>
+          <details className="rounded-md border p-3">
+            <summary className="cursor-pointer text-sm font-medium">進階設定（可以不改）</summary>
+            <div className="mt-4 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                {field("twd_per_usd", "匯率（1 美元＝幾台幣）")}
+                {field("reserve_percent", "預備金（%）", "text", "先留著不分配，最後兩個月自動釋出。")}
+                {field("borrow_percent", "本月最多向後面借（%）", "text", "借了，後面幾個月會變少。")}
+              </div>
+              <fieldset>
+                <legend className="text-sm font-medium">各月比重</legend>
+                <p className="text-xs text-muted-foreground">數字越大分到越多；寒暑假可以調低。</p>
+                <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-12">
+                  {form.month_weights.map((w, i) => (
+                    <div key={i}>
+                      <Label htmlFor={`b-w${i}`} className="text-xs">
+                        {i + 1} 月
+                      </Label>
+                      <Input
+                        id={`b-w${i}`}
+                        inputMode="numeric"
+                        value={w}
+                        onChange={(e) =>
+                          set({ month_weights: form.month_weights.map((x, j) => (j === i ? e.target.value : x)) })
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="b-alerts"
+                  checked={form.member_alerts_enabled}
+                  onCheckedChange={(v) => set({ member_alerts_enabled: v })}
+                />
+                <Label htmlFor="b-alerts">成員當天花費異常時提醒本人（儀表板與 email，每天最多一封）</Label>
+              </div>
+              <div className="sm:max-w-xs">
+                {field(
+                  "member_daily_alert_usd",
+                  "提醒門檻（美元／天）",
+                  "text",
+                  `空白＝自動${shown ? `，目前約 ${usd(shown.alert_threshold_usd)}` : ""}。還要達到本人平常的三倍才會提醒。`,
+                )}
+              </div>
+            </div>
+          </details>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={!config || previewMut.isPending}
+              onClick={() => config && previewMut.mutate(config)}
+            >
+              預覽
+            </Button>
+            <Button disabled={!config || saveMut.isPending} onClick={() => config && saveMut.mutate(config)}>
+              儲存
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+export function AdminBudgetPage() {
+  const q = useQuery<BudgetResp, ApiError>({
+    queryKey: ["admin", "budget"],
+    queryFn: () => api<BudgetResp>("/admin/budget"),
+  });
+  return (
+    <div className="container mx-auto space-y-6 py-8">
+      <div>
+        <h1 className="text-3xl font-bold">年度預算</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          目前只計算與提醒，不會限制任何人。花費只包含經過這個系統的用量。
+        </p>
+      </div>
+      {q.error && (
+        <Alert variant="destructive">
+          <AlertDescription>{q.error.message}</AlertDescription>
+        </Alert>
+      )}
+      {q.data && <BudgetForm data={q.data} />}
+      {q.data && q.data.days.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">每日紀錄</h2>
+          <Table className="responsive-table">
+            <TableHeader>
+              <TableRow>
+                <TableHead>日期</TableHead>
+                <TableHead>狀態</TableHead>
+                <TableHead className="text-right">本月額度</TableHead>
+                <TableHead className="text-right">本月已用</TableHead>
+                <TableHead className="text-right">預計月底</TableHead>
+                <TableHead className="text-right">若啟用會影響</TableHead>
+                <TableHead className="text-right">提醒人數</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data.days.map((d) => (
+                <TableRow key={d.day}>
+                  <TableCell data-label="日期">{d.day}</TableCell>
+                  <TableCell data-label="狀態">{STATE[d.state].label}</TableCell>
+                  <TableCell data-label="本月額度" className="text-right">{usd(d.allotment_usd)}</TableCell>
+                  <TableCell data-label="本月已用" className="text-right">{usd(d.spent_usd)}</TableCell>
+                  <TableCell data-label="預計月底" className="text-right">
+                    {d.forecast_usd === null ? "—" : usd(d.forecast_usd)}
+                  </TableCell>
+                  <TableCell data-label="若啟用會影響" className="text-right">{d.would_affect} 人</TableCell>
+                  <TableCell data-label="提醒人數" className="text-right">{d.alerted_members} 人</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      )}
+    </div>
+  );
+}

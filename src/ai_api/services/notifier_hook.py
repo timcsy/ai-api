@@ -29,6 +29,7 @@ DEFAULT_NOTIFY_EVENT_TYPES: frozenset[str] = frozenset({
     AuditEventType.allocation_quarantined.value,
     AuditEventType.responses_upstream_error_burst.value,
     AuditEventType.provider_credential_auth_failed.value,
+    AuditEventType.budget_state_changed.value,
 })
 
 

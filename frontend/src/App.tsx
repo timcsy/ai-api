@@ -23,6 +23,7 @@ import { AdminModelDetailPage } from "@/routes/admin/model-detail";
 import { AdminObservabilityPage } from "@/routes/admin/observability";
 import { AdminPricesPage } from "@/routes/admin/prices";
 import { AdminProvidersPage } from "@/routes/admin/providers";
+import { AdminBudgetPage } from "@/routes/admin/budget";
 import { AdminQuotaPoolPage } from "@/routes/admin/quota-pool";
 import { AdminTagDetailPage } from "@/routes/admin/tag-detail";
 import { AdminTagRulesPage } from "@/routes/admin/tag-rules";
@@ -107,6 +108,7 @@ export function App() {
                   <Route path="usage" element={<AdminUsagePage />} />
                   <Route path="records" element={<AdminRecordsPage />} />
                   <Route path="allocations" element={<AdminAllocationsPage />} />
+                  <Route path="budget" element={<AdminBudgetPage />} />
                   <Route path="quota" element={<AdminQuotaPoolPage />} />
                   <Route path="anomaly" element={<AdminAnomalyPage />} />
                   <Route path="rebalance" element={<AdminRebalanceLogListPage />} />

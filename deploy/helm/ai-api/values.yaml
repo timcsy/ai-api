@@ -166,6 +166,10 @@ upstreamBurstDetector:
   schedule: "* * * * *"   # every minute
   thresholdCalls: 10      # N upstream_error within windowMinutes triggers a burst alert
   windowMinutes: 5
+# Spec 059: annual budget (shadow mode). Does nothing until an admin fills in a budget.
+budgetCheck:
+  enabled: true
+  schedule: "15 * * * *"
 notificationCleanup:
   enabled: true
   schedule: "30 3 * * *"  # daily 03:30 UTC
@@ -177,7 +181,7 @@ pool:
 
 probes:
   readiness:
-    path: /healthz
+    path: /readyz
     initialDelaySeconds: 5
     periodSeconds: 5
     failureThreshold: 3

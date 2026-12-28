@@ -65,6 +65,9 @@ class AuditEventType(enum.StrEnum):
     pool_config_updated = "pool_config_updated"
     # Spec 054: admin edited the anomaly-detector config (switch / pause / thresholds)
     anomaly_config_updated = "anomaly_config_updated"
+    # Spec 059: annual budget settings; school-wide state changed (emails admins)
+    budget_config_updated = "budget_config_updated"
+    budget_state_changed = "budget_state_changed"
     # Phase 13: admin email notifications — event types that trigger admin emails
     responses_upstream_error_burst = "responses_upstream_error_burst"
     provider_credential_auth_failed = "provider_credential_auth_failed"
