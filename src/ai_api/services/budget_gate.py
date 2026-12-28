@@ -188,6 +188,18 @@ async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> st
     )
 
 
+async def governs(db: AsyncSession, allocation: Allocation) -> bool:
+    """Whether the personal budget limits this allocation right now."""
+    if allocation.is_service_allocation or allocation.member_id is None:
+        return False
+    try:
+        async with db.begin_nested():
+            return await _policy(db) is not None
+    except Exception:
+        logger.exception("budget policy unavailable; keeping the per-model quota")
+        return False
+
+
 async def check(db: AsyncSession, allocation: Allocation, model: str) -> str | None:
     """None to let the call through, otherwise the message to show the caller."""
     if allocation.is_service_allocation or allocation.member_id is None:

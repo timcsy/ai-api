@@ -16,11 +16,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.models import Allocation
+from ai_api.models import Allocation, Member, ModelCatalog
 from ai_api.proxy.allowlist import check_allowed, parse_provider
 from ai_api.proxy.guard import enforce_model_binding
 from ai_api.services import budget_gate
 from ai_api.services.allocations import AllocationService
+from ai_api.services.model_access import ModelAccessService
 from ai_api.services.provider_credentials import (
     ProviderCredentialService,
     ProviderUnavailableError,
@@ -96,6 +97,26 @@ async def resolve_credential_for_model(
     return await _resolve_credential(service, provider, settings)
 
 
+_SWITCH = "可以先在 Codex 用 /model 換別的模型；需要提高請聯絡管理員。"
+
+
+async def _how_to_get(session: AsyncSession, member_id: str, model: str) -> str:
+    """Where to add a model this key lacks. Never reveals a model the member may not see."""
+    member = await session.get(Member, member_id)
+    named = await session.execute(
+        select(ModelCatalog).where(
+            ModelCatalog.status == "active",
+            (ModelCatalog.slug == model) | ModelCatalog.slug.endswith(f"/{model}", autoescape=True),
+        )
+    )
+    candidates = list(named.scalars())
+    if member is None or not await ModelAccessService(session).visible_to_member(member, candidates):
+        return f"平台沒有提供 {model}，或沒有開放給你。"
+    return (
+        f"想用 {model}：先到網站「分配」領取（領過就跳過），再到「金鑰」編輯這把金鑰，把它加進可用模型。"
+    )
+
+
 async def run_preflight(
     session: AsyncSession,
     *,
@@ -126,6 +147,7 @@ async def run_preflight(
             msg = (
                 f"模型 '{requested_model}' 不在這把金鑰的範圍。"
                 f"可用的模型有 {picks}。在 Codex 用 /model 選其中之一。"
+                f"{await _how_to_get(session, credential.member_id, requested_model)}"
             )
         else:
             msg = f"model '{requested_model}' is not in this credential's scope"
@@ -160,13 +182,17 @@ async def run_preflight(
             "allocation_paused", "allocation is paused", 403, allocation
         )
 
-    # Monthly token quota.
-    if allocation.quota_tokens_per_month is not None:
+    # Monthly token quota. Steps aside once the personal budget is enforced: limits
+    # belong to the person, not to each model (history/017).
+    if allocation.quota_tokens_per_month is not None and not await budget_gate.governs(
+        session, allocation
+    ):
         usage = await current_month_usage(session, allocation.id)
         if is_over_quota(allocation, usage):
             return PreflightRejection(
                 "quota_exceeded",
-                f"monthly quota reached ({usage}/{allocation.quota_tokens_per_month} tokens)",
+                f"模型 {canonical_model} 本月的額度已用完"
+                f"（{usage:,}／{allocation.quota_tokens_per_month:,} tokens），下個月恢復。{_SWITCH}",
                 403,
                 allocation,
             )
@@ -179,7 +205,8 @@ async def run_preflight(
         if is_over_cost_quota(allocation, spent):
             return PreflightRejection(
                 "cost_quota_exceeded",
-                f"monthly cost cap reached (${spent} / ${allocation.quota_cost_usd_per_month})",
+                f"模型 {canonical_model} 本月的花費上限已用完"
+                f"（${spent:.2f}／${allocation.quota_cost_usd_per_month:.2f}），下個月恢復。{_SWITCH}",
                 403,
                 allocation,
             )
@@ -203,9 +230,6 @@ async def run_preflight(
         )
 
     # Model access policy (defensive secondary check; catalog filter is primary).
-    from ai_api.models import Member as MemberModel
-    from ai_api.models import ModelCatalog
-    from ai_api.services.model_access import ModelAccessService
 
     model_row = (
         await session.execute(
@@ -213,7 +237,7 @@ async def run_preflight(
         )
     ).scalar_one_or_none()
     if model_row is not None:
-        member_row = await session.get(MemberModel, allocation.member_id)
+        member_row = await session.get(Member, allocation.member_id)
         if member_row is not None and not await ModelAccessService(session).is_accessible(
             member_row, model_row
         ):

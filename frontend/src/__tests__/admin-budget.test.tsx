@@ -112,6 +112,7 @@ it("turning it on is explicit, warns about unpriced models, and shows top-ups", 
   expect(screen.getByText("科展資料分析")).toBeInTheDocument();
   expect(screen.queryByText(/azure\/new-model/)).toBeNull();
   fireEvent.click(sw);
+  expect(screen.getByText(/每個模型各自的 token 額度不再擋人/)).toBeInTheDocument();
   expect(screen.getByText(/azure\/new-model/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "儲存" }));
   await waitFor(() => expect(sent).toHaveLength(1));

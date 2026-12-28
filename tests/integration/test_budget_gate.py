@@ -147,6 +147,36 @@ async def test_preflight_uses_it(app_client: AsyncClient, admin_headers: dict[st
     assert isinstance(await go(), PreflightSuccess)
 
 
+async def test_personal_budget_replaces_old_per_model_token_quota(
+    app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any
+) -> None:
+    """Limits belong to the person, not to each model: nobody should have to ask an
+    admin to raise one model's token quota. An explicit USD cap still applies."""
+    ids = await _setup(app_client, admin_headers, make_member, **ON)
+    await _day()
+    r = await app_client.post(
+        "/admin/allocations", headers=admin_headers, json={"member_id": ids[B], "resource_model": "azure/big"})
+    alloc_id, token = r.json()["id"], r.json()["token"]
+
+    async def go(enforce: bool, **values: Any) -> Any:
+        async with get_sessionmaker()() as s:
+            await s.execute(update(BudgetConfig).values(enforce=enforce))
+            await s.execute(update(Allocation).where(Allocation.id == alloc_id).values(**values))
+            await s.commit()
+        budget_gate.reset_cache()
+        async with get_sessionmaker()() as s:
+            return await run_preflight(s, settings=get_settings(), token=token, requested_model="azure/big")
+
+    off = await go(False, quota_tokens_per_month=0)
+    assert isinstance(off, PreflightRejection) and off.code == "quota_exceeded"
+    assert "額度" in off.message and "/model" in off.message
+    assert isinstance(await go(True, quota_tokens_per_month=0), PreflightSuccess)
+    service = await go(True, is_service_allocation=True)  # exempt from the budget, so it keeps its quota
+    assert isinstance(service, PreflightRejection) and service.code == "quota_exceeded"
+    capped = await go(True, is_service_allocation=False, quota_cost_usd_per_month=Decimal(0))
+    assert isinstance(capped, PreflightRejection) and capped.code == "cost_quota_exceeded"
+
+
 async def test_hourly_job_shrinks_the_limit_when_tight(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **{**ON, "advanced_allowance_usd": Decimal(200)})
     days = [NOW - timedelta(days=d) for d in range(1, 9)]

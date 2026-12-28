@@ -152,3 +152,33 @@ async def test_ambiguous_bare_slug_is_refused(app_client: AsyncClient) -> None:
     )
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "model_mismatch"
+
+
+@pytest.mark.asyncio
+async def test_mismatch_says_how_to_get_the_model(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    r = await app_client.post("/admin/providers", headers=admin_headers, json={
+        "provider": "azure", "label": "t", "api_key": "fake-key-123", "base_url": "https://x.example"})
+    assert r.status_code == 201, r.text
+    for slug, access in (("azure/gpt-x", "open"), ("azure/gpt-secret", "restricted")):
+        r = await app_client.post("/admin/catalog/models", headers=admin_headers, json={
+            "slug": slug, "provider": "azure", "display_name": "X", "description": "d", "default_access": access})
+        assert r.status_code == 201, r.text
+    token = await _member_scoped(["azure/gpt-5.4"])
+
+    async def message(model: str) -> str:
+        r = await app_client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"model": model, "messages": [{"role": "user", "content": "hi"}]},
+        )
+        assert r.status_code == 403
+        return str(r.json()["error"]["message"])
+
+    for name in ("gpt-x", "azure/gpt-x"):
+        assert "分配" in await message(name) and "金鑰" in await message(name)
+    # A model the member may not see reads exactly like one that does not exist.
+    missing, hidden = await message("gpt-unknown"), await message("gpt-secret")
+    assert "沒有提供" in missing and "gpt-5.4" in missing and "領取" not in missing
+    assert hidden == missing.replace("gpt-unknown", "gpt-secret")

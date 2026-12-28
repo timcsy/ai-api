@@ -327,6 +327,7 @@ auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人�
                 <Label htmlFor="b-enforce">正式啟用（開始限制進階模型）</Label>
                 <p className="text-xs text-muted-foreground">
                   關閉時只計算。開啟後約一分鐘生效，隨時可以關掉。主力模型只受年度總額與每日安全上限限制。
+                  開啟期間，每個模型各自的 token 額度不再擋人；個別設定的美元上限與服務型帳號照舊。
                 </p>
               </div>
             </div>

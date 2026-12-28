@@ -79,6 +79,7 @@ ignore = ["E501", "S101", "B008", "S105", "N818"]  # B008/S105/N818: FastAPI Dep
 "tests/contract/test_catalog_api.py" = ["RUF001"]  # Chinese deprecation note contains fullwidth comma
 "src/ai_api/services/notifier_email.py" = ["RUF001"]  # Chinese user-facing email body
 "src/ai_api/services/spending_alerts.py" = ["RUF001"]  # Chinese user-facing email body
+"src/ai_api/proxy/preflight.py" = ["RUF001"]  # Chinese user-facing messages
 "src/ai_api/services/budget_gate.py" = ["RUF001"]  # Chinese user-facing messages
 "src/ai_api/services/notifications.py" = ["RUF001"]  # Chinese user-facing messages
 "src/ai_api/api/admin_notifications.py" = ["RUF001"]  # Chinese user-facing messages
