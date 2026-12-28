@@ -2,7 +2,7 @@
 
 用同一組題目比較候選模型能不能當「主力」（便宜、日常用）。15 題：程式 5、計算 4、資料整理 2、寫作與查證 4。
 
-1. `python build.py` 產生 `questions.json`。
+1. 題目在 `questions.json`，直接編輯即可；新增自動評分題時同步改 `grade.py`。
 2. 在後端 pod 內執行 `run.py`（使用平台憑證，金鑰不會離開 pod；**這些呼叫不會記到任何成員的用量**）：
    `kubectl exec -i <pod> -- python3 -c "$(cat run.py)" < job.json > answers.jsonl`，
    `job.json` 為 `{"models": [...], "runs": 3, "questions": <questions.json 內容>}`。

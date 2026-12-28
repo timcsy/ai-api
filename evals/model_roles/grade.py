@@ -1,17 +1,18 @@
 """Grades answers (JSONL on stdin). Runs model-written code: use a throwaway container
 with --network none. Writing questions (w*) are left for a human."""
+import ast
 import json
 import re
 import subprocess
 import sys
 
-M = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [10,11,12,13,14,15,16,17,34,18,19,20,21,22,35,23,24,25,26,27,28,29,32,30,31,33]))
+M = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", [10,11,12,13,14,15,16,17,34,18,19,20,21,22,35,23,24,25,26,27,28,29,32,30,31,33], strict=True))
 
 
 def mk(prefix: str) -> str:
     n = M[prefix[0]]
     ds = [n // 10, n % 10] + [int(x) for x in prefix[1:]]
-    return prefix + str(-sum(a * b for a, b in zip(ds, [1, 9, 8, 7, 6, 5, 4, 3, 2, 1])) % 10)
+    return prefix + str(-sum(a * b for a, b in zip(ds, [1, 9, 8, 7, 6, 5, 4, 3, 2, 1], strict=True)) % 10)
 
 
 good = [mk("A12345678"), mk("I20000001"), mk("Z19876543"), mk("O22222222")]
@@ -62,10 +63,10 @@ for line in sys.stdin:
         src = (m[0] if m else text) + HELP + "\nprint([" + ",".join(f"ok(lambda: {t})" for t in T[q]) + "])"
         try:
             p = subprocess.run([sys.executable, "-I", "-c", src], capture_output=True, text=True, timeout=20)
-            v = eval(p.stdout.strip().splitlines()[-1]) if p.returncode == 0 else []
+            v = ast.literal_eval(p.stdout.strip().splitlines()[-1]) if p.returncode == 0 else []
         except Exception:
             v = []
-        res = {"pass": bool(v) and all(v), "score": f"{sum(v)}/{len(T[q])}", "failed": [t[:90] for t, x in zip(T[q], v) if not x] or ([] if v else ["did not run"])}
+        res = {"pass": bool(v) and all(v), "score": f"{sum(v)}/{len(T[q])}", "failed": [t[:90] for t, x in zip(T[q], v, strict=False) if not x] or ([] if v else ["did not run"])}
     elif q in NUM:
         m = re.findall(r"答案[：:]\s*\**\s*\$?\\?\(?\s*(-?[\d.]+)", text)
         res = {"pass": bool(m) and abs(float(m[-1].rstrip(".")) - NUM[q]) < .006, "got": m[-1:]}
