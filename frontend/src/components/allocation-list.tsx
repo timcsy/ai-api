@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -119,6 +120,7 @@ export function AllocationList() {
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{m.display_name}</CardTitle>
                   <CardDescription className="font-mono text-xs">{m.slug}</CardDescription>
+                  <ModelRoleBadge slug={m.slug} className="w-fit" />
                 </CardHeader>
                 <CardContent className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-muted-foreground">
@@ -166,6 +168,8 @@ export function AllocationList() {
           </div>
         </div>
 
+        <ModelRoleHint />
+
         {query.isLoading && <p className="text-muted-foreground">載入中…</p>}
 
         {query.error && (
@@ -203,6 +207,7 @@ export function AllocationList() {
                       {statusLabel(a.status)}
                     </Badge>
                   </div>
+                  <ModelRoleBadge slug={a.resource_model} className="w-fit" />
                   <CardDescription className="space-y-0.5 text-xs">
                     <span className="block">
                       呼叫用模型名稱：<span className="font-mono text-foreground">{a.resource_model}</span>

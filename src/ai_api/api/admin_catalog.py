@@ -139,6 +139,8 @@ def _to_dict(m: ModelCatalog, price: dict[str, str] | None = None) -> dict[str, 
         "self_service_default_quota": m.self_service_default_quota,
         "litellm_sync": m.litellm_sync,  # Phase 23 provenance or null
         "provider_credential_id": m.provider_credential_id,  # pinned resource or null
+        "role": m.role,  # everyday | advanced | null (not classified)
+        "is_install_default": m.is_install_default,
         "price": price,  # current per-1K {input_per_1k, output_per_1k} or null
         "created_at": m.created_at.isoformat(),
         "updated_at": m.updated_at.isoformat(),

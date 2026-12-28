@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 
+import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
+import { useModelRoles } from "@/lib/model-roles";
 
 interface DeviceRequest {
   user_code: string;
@@ -37,7 +39,8 @@ export function DeviceAuthorizePage() {
   const { toast } = useToast();
   const [code, setCode] = React.useState(params.get("code") ?? "");
   const [submittedCode, setSubmittedCode] = React.useState(params.get("code") ?? "");
-  const [pick, setPick] = React.useState<Set<string>>(new Set());
+  // null = not touched yet → start from the default 主力 model (spec 058).
+  const [picked, setPicked] = React.useState<Set<string> | null>(null);
   const [done, setDone] = React.useState<"approved" | "denied" | null>(null);
 
   const reqQuery = useQuery<DeviceRequest, ApiError>({
@@ -53,6 +56,9 @@ export function DeviceAuthorizePage() {
     enabled: !!submittedCode,
   });
   const activeAllocs = (allocsQuery.data ?? []).filter((a) => a.status === "active");
+  const { installDefault } = useModelRoles();
+  const pick =
+    picked ?? new Set(activeAllocs.filter((a) => a.resource_model === installDefault).map((a) => a.id));
 
   const approveMut = useMutation({
     mutationFn: () =>
@@ -85,7 +91,7 @@ export function DeviceAuthorizePage() {
         <CardHeader>
           <CardTitle>授權安裝 Codex</CardTitle>
           <CardDescription>
-            確認終端機顯示的代碼、勾選這台裝置可用的模型，按授權後會在你的「我的應用金鑰」**新增一把**金鑰給它。
+            確認終端機顯示的代碼、勾選這台裝置可用的模型，按授權後會在你的「我的應用金鑰」<strong>新增一把</strong>金鑰給它。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -136,19 +142,19 @@ export function DeviceAuthorizePage() {
                         <label key={a.id} className="flex items-center gap-2 py-1 text-sm">
                           <Checkbox
                             checked={pick.has(a.id)}
-                            onCheckedChange={(v) =>
-                              setPick((s) => {
-                                const n = new Set(s);
-                                if (v) n.add(a.id);
-                                else n.delete(a.id);
-                                return n;
-                              })
-                            }
+                            onCheckedChange={(v) => {
+                              const n = new Set(pick);
+                              if (v) n.add(a.id);
+                              else n.delete(a.id);
+                              setPicked(n);
+                            }}
                           />
                           <span className="font-mono text-xs">{a.display_name ?? a.resource_model}</span>
+                          <ModelRoleBadge slug={a.resource_model} className="ml-auto" />
                         </label>
                       ))}
                     </div>
+                    <ModelRoleHint className="text-xs" />
                     {activeAllocs.length === 0 && allocsQuery.isSuccess && (
                       <p className="text-xs text-muted-foreground">
                         你還沒有可用的分配，請先到儀表板領取一個模型。

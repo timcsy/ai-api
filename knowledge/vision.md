@@ -38,7 +38,7 @@ helm rev 25**（tew 已於 2026-08-07 退役，舊敘述的 rev 數字是當時 
 （第一方 OAuth）、44（成員/分配批次+篩選）；另有一批**無 spec 直接動工**的維護與部署硬化
 （OCR 圖片 passthrough、chat/completions 串流、STT/diarize 修正、multipart、nginx `/v1` timeout、
 Dockerfile frozen-deps 慢拉治本、tew→ccsh 遷移）。**階段 35 供應鏈**（starlette/FastAPI major bump）
-仍規劃中——`.trivyignore` 暫掛兩個 starlette CVE，待 FastAPI 1.x 解鎖。逐階段細節見〈路線圖〉與
+規劃中的是階段 45（年度預算下的自動額度）。逐階段細節見〈路線圖〉與
 `history/completed-phases-detail.md`；因果轉移見 `history/NNN-*.md`；否決選項見 `history/tombstones.md`。
 
 ## 架構
@@ -195,8 +195,9 @@ Dockerfile frozen-deps 慢拉治本、tew→ccsh 遷移）。**階段 35 供應�
 ### 階段 34：「如何呼叫」可發現性重設計
 - [x] 完成（2026-06-27）— 金鑰為入口、應用為總站、model 下拉填 slug；`ApiUsageExample` 單一共用元件。
 
-### 階段 35：供應鏈 — starlette / FastAPI major bump（規劃中）
-- [ ] 完成 — `.trivyignore` 暫掛兩個 starlette CVE，待 FastAPI 1.x 解鎖後再升。
+### 階段 35：供應鏈 — starlette / FastAPI major bump
+- [x] 完成（2026-12-29，ccsh 上線）— FastAPI 0.169 起已支援 starlette 1.x，不必等 FastAPI 1.x；升版後 `.trivyignore` 清空，
+  且映像檔改為掃描通過才推送。
 
 ### 階段 36：OpenAI 相容 `/v1/models` + Copilot 上卡
 - [x] 完成（2026-06-28）— `GET /v1/models`（依金鑰 scope、id = 正規 slug 原樣可呼叫）+ Copilot 卡真機驗證 + 一鍵帶出設定。

@@ -41,10 +41,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { VisibilityDiagnose } from "@/components/visibility-diagnose";
 import { FieldSourceBadge, type FieldSource } from "@/components/field-source-badge";
+import { ModelRoleCard } from "@/components/model-role-card";
 import { LiteLLMRawPanel } from "@/components/litellm-raw-panel";
 import { LiteLLMUpdateDiff } from "@/components/litellm-update-diff";
 import { per1kToPer1m } from "@/lib/price-format";
 import { ApiError, api } from "@/lib/api-client";
+import type { ModelRole } from "@/lib/model-roles";
 
 interface ProviderCred {
   id: string;
@@ -88,6 +90,8 @@ interface CatalogModel {
   self_service_enabled: boolean;
   self_service_default_quota: number | null;
   provider_credential_id?: string | null;
+  role?: ModelRole | null;
+  is_install_default?: boolean;
   price: {
     input_per_1k: string;
     output_per_1k: string;
@@ -458,6 +462,12 @@ export function AdminModelDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      <ModelRoleCard
+        slug={model.slug}
+        role={model.role ?? null}
+        isInstallDefault={model.is_install_default ?? false}
+      />
 
       {/* 2. 存取規則 */}
       <Card>

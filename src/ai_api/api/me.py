@@ -203,6 +203,17 @@ async def get_my_usage(
     return result
 
 
+@router.get("/me/spending")
+async def get_my_spending(
+    member: Member = Depends(current_member),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Spec 058: this member's cost today / this month (Taiwan time), by model."""
+    from ai_api.services.spending import member_spending
+
+    return await member_spending(db, member.id)
+
+
 @router.get("/me/usage/timeseries")
 async def get_my_usage_timeseries(
     from_: datetime | None = Query(default=None, alias="from"),

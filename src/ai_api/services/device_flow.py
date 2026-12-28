@@ -25,7 +25,9 @@ from ai_api.models import (
     DeviceAuthorization,
     DeviceAuthStatus,
     Member,
+    ModelCatalog,
 )
+from ai_api.services import model_roles
 from ai_api.services.allocations import AllocationService
 from ai_api.services.crypto import decrypt_str, encrypt_str
 
@@ -236,7 +238,6 @@ class DeviceFlowService:
                 )
             ).scalar_one_or_none()
             if repr_model is not None:
-                bare = repr_model.split("/", 1)[-1]
                 scope = (
                     await self._s.execute(
                         select(CredentialAllocation.resource_model).where(
@@ -244,6 +245,14 @@ class DeviceFlowService:
                         )
                     )
                 ).scalars().all()
+                # Spec 058: an everyday model in scope wins over the first one ticked.
+                in_catalog = (
+                    await self._s.execute(select(ModelCatalog).where(ModelCatalog.slug.in_(scope)))
+                ).scalars().all()
+                preferred = model_roles.pick_for_install(in_catalog)
+                if preferred is not None:
+                    repr_model = preferred.slug
+                bare = repr_model.split("/", 1)[-1]
                 same_bare = [m for m in scope if m.split("/", 1)[-1] == bare]
                 model = bare if len(same_bare) == 1 else repr_model
         await self._s.flush()

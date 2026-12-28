@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -201,6 +202,7 @@ export function CatalogPage() {
       {/* Grid */}
       <section>
         <h1 className="text-2xl font-bold mb-4">模型目錄</h1>
+        <ModelRoleHint className="mb-4" />
         {modelsQuery.isLoading && <p className="text-muted-foreground">載入中…</p>}
         {modelsQuery.error && (
           <Alert variant="destructive">
@@ -225,6 +227,7 @@ export function CatalogPage() {
                       成本：{facetLabel(m.cost_tier)}
                     </Badge>
                   </div>
+                  <ModelRoleBadge slug={m.slug} className="mb-1 w-fit" />
                   <CardDescription className="text-xs break-words">
                     <Badge variant="secondary" className="mr-1">{familyLabel(m.family)}</Badge>
                     {m.modality_input.map(facetLabel).join(" / ")} → {m.modality_output.map(facetLabel).join(" / ")}

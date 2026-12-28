@@ -9,7 +9,18 @@ import enum
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Enum, Index, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Enum,
+    Index,
+    Integer,
+    String,
+    Text,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ai_api.db import Base
@@ -65,6 +76,13 @@ class ModelCatalog(Base):
     # credentials of the same provider — which otherwise 404s (DeploymentNotFound)
     # when multiple Azure resources host different deployments. NULL ⇒ round-robin.
     provider_credential_id: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
+
+    # Spec 058: "everyday" | "advanced" | NULL (not classified ⇒ advanced). Interpreted
+    # only by services.model_roles.
+    role: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
+    is_install_default: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
     __table_args__ = (
         Index("idx_model_catalog_status", "status"),

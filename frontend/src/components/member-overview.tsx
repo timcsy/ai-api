@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { CodexLogo } from "@/components/app-logos";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { UsageSummary } from "@/components/usage-summary";
+import { SpendingCard } from "@/components/spending-card";
 import { useAuth } from "@/contexts/auth";
 import { ApiError, api } from "@/lib/api-client";
 
@@ -22,8 +22,7 @@ interface ClaimableModel {
 }
 
 /**
- * Phase 22: the slim dashboard overview. Summary only — counts + this-month
- * usage + quick install + to-do nudges. Full management lives on 金鑰/分配/用量.
+ * Phase 22: the slim dashboard overview. Summary only — my spending + counts + quick install + to-do nudges. Full management lives on 金鑰/分配/用量.
  */
 export function MemberOverview() {
   const { member } = useAuth();
@@ -53,6 +52,15 @@ export function MemberOverview() {
       <section>
         <h1 className="text-3xl font-bold tracking-tight">我的儀表板</h1>
         <p className="text-muted-foreground mt-1">歡迎，{member?.email}</p>
+      </section>
+
+      <section>
+        <SpendingCard />
+        <div className="mt-2 text-right">
+          <Link to="/usage" className="text-sm text-muted-foreground underline underline-offset-4">
+            完整用量圖表 →
+          </Link>
+        </div>
       </section>
 
       {(hasNoKey || hasClaimable) && (
@@ -105,15 +113,6 @@ export function MemberOverview() {
             <CardContent className="text-sm text-muted-foreground">前往分配 →</CardContent>
           </Card>
         </Link>
-      </section>
-
-      <section>
-        <UsageSummary />
-        <div className="mt-2 text-right">
-          <Link to="/usage" className="text-sm text-muted-foreground underline underline-offset-4">
-            完整用量圖表 →
-          </Link>
-        </div>
       </section>
 
       <section className="space-y-2">

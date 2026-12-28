@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -153,6 +154,7 @@ export function CatalogDetailPage() {
         <h1 className="text-3xl font-bold">{m.display_name}</h1>
         <p className="text-muted-foreground font-mono text-sm break-all">{m.slug}</p>
         <div className="flex flex-wrap gap-2 mt-2">
+          <ModelRoleBadge slug={m.slug} />
           <Badge>成本：{facetLabel(m.cost_tier)}</Badge>
           <Badge variant="secondary">{familyLabel(m.family)}</Badge>
           <Badge variant="outline">上下文 {m.context_window.toLocaleString()} tokens</Badge>
@@ -174,6 +176,7 @@ export function CatalogDetailPage() {
             );
           })}
         </div>
+        <ModelRoleHint />
       </section>
 
       {/* A+C: your relationship to this model */}

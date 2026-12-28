@@ -40,6 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { LiteLLMModelPicker, type LitellmDraft } from "@/components/litellm-model-picker";
 import { ApiError, api } from "@/lib/api-client";
+import { ROLE_LABEL, type ModelRole } from "@/lib/model-roles";
 import { accessLabel, statusLabel } from "@/lib/status-label";
 import { facetLabel } from "@/lib/catalog-labels";
 
@@ -56,6 +57,8 @@ interface CatalogModel {
   default_access: "open" | "restricted";
   allowed_tags: string[];
   denied_tags: string[];
+  role?: ModelRole | null;
+  is_install_default?: boolean;
   visibility?: {
     provider_has_credential: boolean;
     visible_member_count: number;
@@ -273,7 +276,15 @@ export function AdminCatalogManagePage() {
                   {m.slug}
                 </Link>
               </TableCell>
-              <TableCell data-label="顯示名稱">{m.display_name}</TableCell>
+              <TableCell data-label="顯示名稱">
+                {m.display_name}
+                {m.role && (
+                  <Badge variant={m.role === "everyday" ? "default" : "outline"} className="ml-1">
+                    {ROLE_LABEL[m.role]}
+                    {m.is_install_default ? "・新安裝預設" : ""}
+                  </Badge>
+                )}
+              </TableCell>
               <TableCell data-label="供應商">{m.provider}</TableCell>
               <TableCell data-label="成本">
                 <Badge variant="outline">{facetLabel(m.cost_tier)}</Badge>

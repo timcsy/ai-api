@@ -14,6 +14,7 @@ from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.auth.audit import record as audit_record
 from ai_api.models import ActorType, AuditEventType, DefaultAccess, ModelCatalog
 from ai_api.services.member_tags import validate_tag
+from ai_api.services.model_roles import Role, RoleConflictError, set_role
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -76,3 +77,34 @@ async def patch_model_access(
         details=_snapshot(m),
     )
     return _snapshot(m)
+
+
+class RoleUpdate(BaseModel):
+    role: Role | None
+    install_default: bool = False
+
+
+@router.patch("/catalog/models/{slug:path}/role")
+async def patch_model_role(
+    slug: str,
+    payload: RoleUpdate = Body(...),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Spec 058: classify a model and optionally make it the default for new installs."""
+    m = await session.get(ModelCatalog, slug)
+    if m is None:
+        raise HTTPException(status_code=404, detail=_err("not_found", "model not found"))
+    try:
+        await set_role(session, m, payload.role, as_default=payload.install_default)
+    except RoleConflictError as exc:
+        raise HTTPException(status_code=409, detail=_err(exc.code, str(exc))) from exc
+    snapshot = {"slug": m.slug, "role": m.role, "is_install_default": m.is_install_default}
+    await audit_record(
+        session,
+        event_type=AuditEventType.model_access_policy_updated,
+        actor_type=ActorType.admin,
+        target_type="model_catalog",
+        target_id=slug,
+        details={"action": "role", **snapshot},
+    )
+    return snapshot
