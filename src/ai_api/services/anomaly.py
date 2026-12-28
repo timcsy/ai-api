@@ -22,6 +22,8 @@ from ai_api.models import (
 
 logger = logging.getLogger(__name__)
 
+MIN_CALLS_TO_SUGGEST = 100
+
 
 @dataclass(frozen=True)
 class QuarantineDecision:
@@ -68,6 +70,33 @@ async def get_anomaly_config(db: AsyncSession) -> AnomalyConfig:
         db.add(cfg)
         await db.flush()
     return cfg
+
+
+async def suggest_thresholds(db: AsyncSession) -> dict[str, int] | None:
+    """Twice the busiest clock hour any member had in 30 days: above normal use,
+    whatever "normal" is here. A suggestion only; None when use is too light to tell."""
+    hour = (
+        func.date_trunc("hour", CallRecord.started_at)
+        if db.get_bind().dialect.name == "postgresql"
+        else func.strftime("%Y-%m-%d %H", CallRecord.started_at)
+    )
+    per_hour = (
+        select(func.count().label("n"))
+        .select_from(CallRecord)
+        .join(Allocation, Allocation.id == CallRecord.allocation_id)
+        .where(
+            Allocation.is_service_allocation.is_(False),
+            CallRecord.outcome == CallOutcome.success,
+            CallRecord.started_at >= datetime.now(UTC) - timedelta(days=30),
+        )
+        .group_by(CallRecord.allocation_id, hour)
+        .subquery()
+    )
+    busiest = (await db.execute(select(func.max(per_hour.c.n)))).scalar_one_or_none()
+    if not busiest or busiest < MIN_CALLS_TO_SUGGEST:
+        return None
+    # Rounded up to a hundred, so the number does not change with every visit.
+    return {"busiest_hour_calls": int(busiest), "absolute_cold_start": -(-int(busiest) * 2 // 100) * 100}
 
 
 async def evaluate_allocation(

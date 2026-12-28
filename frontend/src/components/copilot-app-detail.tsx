@@ -140,7 +140,7 @@ export function CopilotAppDetail() {
           <CardTitle className="text-base">在 VS Code 設定 GitHub Copilot（自訂模型 / BYOK）</CardTitle>
           <CardDescription>
             VS Code 1.122+ 的 Copilot Chat 可加入「自訂 OpenAI 相容模型」；設定一次，模型就會出現在
-            Chat 的模型選單。以下為**已在真機驗證**的設定（不同版本標籤可能略有差異）。
+            Chat 的模型選單。以下為已在真機驗證的設定（不同版本標籤可能略有差異）。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">

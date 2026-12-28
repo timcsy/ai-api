@@ -21,6 +21,7 @@ interface AnomalyConfig {
     absolute_cold_start: number;
     baseline_min_calls: number;
   };
+  suggestion: { busiest_hour_calls: number; absolute_cold_start: number } | null;
   updated_at: string | null;
   updated_by: string | null;
 }
@@ -71,7 +72,7 @@ export function AdminAnomalyPage() {
     <div className="container mx-auto py-8 space-y-6">
       <h1 className="text-2xl font-bold">異常偵測</h1>
       <p className="text-sm text-muted-foreground">
-        系統會把短時間用量異常暴增的分配自動隔離（保護共用額度）。辦研習或已知高用量活動前，可在此**暫停或關閉**自動隔離；
+        系統會把短時間用量異常暴增的分配自動隔離（保護共用額度）。辦研習或已知高用量活動前，可在此暫停或關閉自動隔離；
         額度上限（token／花費）仍會照常保護，故暫停期間風險有限。
       </p>
 
@@ -147,6 +148,19 @@ export function AdminAnomalyPage() {
               <div>
                 <Label htmlFor="th-abs">絕對門檻（近1h 達此值一律隔離）</Label>
                 <Input id="th-abs" inputMode="numeric" value={th.abs} onChange={(e) => setTh({ ...th, abs: e.target.value })} />
+                {cfg.suggestion && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    近 30 天單一分配最忙的一小時是 {cfg.suggestion.busiest_hour_calls.toLocaleString("en-US")} 次，建議設為它的兩倍。
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => setTh({ ...th, abs: String(cfg.suggestion?.absolute_cold_start) })}
+                    >
+                      填入建議值 {cfg.suggestion.absolute_cold_start.toLocaleString("en-US")}
+                    </Button>
+                  </p>
+                )}
               </div>
               <div>
                 <Label htmlFor="th-base">baseline 最小可信樣本數</Label>

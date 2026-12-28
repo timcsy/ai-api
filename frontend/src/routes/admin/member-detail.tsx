@@ -169,7 +169,7 @@ export function AdminMemberDetailPage() {
               <span className="text-muted-foreground">管理員：</span>
               {member.is_admin ? <Badge>是</Badge> : <span className="text-muted-foreground">否</span>}
             </div>
-            <div className="col-span-3 text-xs text-muted-foreground">
+            <div className="sm:col-span-3 text-xs text-muted-foreground">
               建立於 {new Date(member.created_at).toLocaleString("zh-TW")}
             </div>
           </div>

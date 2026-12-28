@@ -323,12 +323,12 @@ export function AdminModelDetailPage() {
       {/* 1. 基本資訊 */}
       <Card>
         <CardHeader>
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="flex flex-col items-start justify-between gap-2 sm:flex-row">
+            <div className="min-w-0 break-words">
               <CardTitle className="text-xl">{model.display_name}</CardTitle>
               <CardDescription className="font-mono text-xs">{model.slug}</CardDescription>
             </div>
-            <div className="flex shrink-0 flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1 sm:shrink-0">
               <Button
                 variant="outline"
                 size="sm"
@@ -382,7 +382,7 @@ export function AdminModelDetailPage() {
               {model.capabilities.join(", ") || "—"}
               <FieldSourceBadge source={model.litellm_sync?.field_sources?.capabilities} />
             </div>
-            <div className="col-span-3">
+            <div className="sm:col-span-3">
               <span className="text-muted-foreground">價格：</span>
               {model.price?.price_unit && model.price.price_per_unit
                 ? <span className="font-mono">${model.price.price_per_unit} / {UNIT_LABEL[model.price.price_unit] ?? model.price.price_unit}</span>
@@ -391,7 +391,7 @@ export function AdminModelDetailPage() {
                 : <span className="text-amber-700">未定價</span>}
               <Link to="/admin/model/prices" className="ml-2 text-xs text-primary hover:underline">管理價目 →</Link>
             </div>
-            <div className="col-span-3"><span className="text-muted-foreground">說明：</span>{model.description || "—"}</div>
+            <div className="sm:col-span-3"><span className="text-muted-foreground">說明：</span>{model.description || "—"}</div>
           </div>
           <LiteLLMRawPanel raw={model.litellm_sync?.raw} />
         </CardContent>

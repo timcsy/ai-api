@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.auth import audit
 from ai_api.models import ActorType, AuditEventType
-from ai_api.services.anomaly import get_anomaly_config
+from ai_api.services.anomaly import get_anomaly_config, suggest_thresholds
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -36,7 +36,7 @@ class AnomalyConfigUpdate(BaseModel):
     baseline_min_calls: int | None = Field(default=None, ge=0)
 
 
-def _serialize(cfg: Any, now: datetime) -> dict[str, Any]:
+def _serialize(cfg: Any, now: datetime, suggestion: dict[str, int] | None) -> dict[str, Any]:
     return {
         "auto_quarantine_enabled": cfg.auto_quarantine_enabled,
         "pause_until": cfg.pause_until.isoformat() if cfg.pause_until else None,
@@ -48,6 +48,7 @@ def _serialize(cfg: Any, now: datetime) -> dict[str, Any]:
             "absolute_cold_start": cfg.absolute_cold_start,
             "baseline_min_calls": cfg.baseline_min_calls,
         },
+        "suggestion": suggestion,
         "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
         "updated_by": cfg.updated_by,
     }
@@ -58,7 +59,7 @@ async def get_config(
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
     cfg = await get_anomaly_config(session)
-    return _serialize(cfg, datetime.now(UTC))
+    return _serialize(cfg, datetime.now(UTC), await suggest_thresholds(session))
 
 
 @router.put("/anomaly/config")
@@ -105,4 +106,4 @@ async def update_config(
         details=changed,
     )
     await session.commit()
-    return _serialize(cfg, now)
+    return _serialize(cfg, now, await suggest_thresholds(session))

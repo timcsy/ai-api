@@ -17,6 +17,7 @@ const CONFIG = {
   thresholds: { threshold_multiplier: 10, min_calls: 100, absolute_cold_start: 10000, baseline_min_calls: 200 },
   updated_at: null,
   updated_by: null,
+  suggestion: { busiest_hour_calls: 1300, absolute_cold_start: 2600 },
 };
 
 function setup() {
@@ -48,6 +49,15 @@ describe("<AdminAnomalyPage /> (spec 054)", () => {
     expect(screen.getByRole("button", { name: "停用自動隔離" })).toBeInTheDocument();
     expect(screen.getByLabelText(/暫停到此時間/)).toBeInTheDocument();
     expect(screen.getByLabelText(/baseline 最小可信樣本數/)).toBeInTheDocument();
+  });
+
+  it("offers a threshold based on actual usage; the admin still has to save it", async () => {
+    const calls = setup();
+    const user = userEvent.setup();
+    expect(await screen.findByText(/最忙的一小時是 1,300 次/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "填入建議值 2,600" }));
+    expect(screen.getByLabelText(/絕對門檻/)).toHaveValue("2600");
+    expect(calls.some((c) => c.init?.method === "PUT")).toBe(false);
   });
 
   it("disabling auto-quarantine PUTs the switch", async () => {
