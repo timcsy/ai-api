@@ -40,6 +40,13 @@ _CHAT_PASSTHROUGH_FIELDS = (
 )
 
 
+# Sampling params a model refused, so later calls skip the doomed first attempt.
+# Per process, and per reasoning_effort: some models take them only without reasoning.
+# Only these two: refusing them means "default only", so leaving them out is safe.
+_SAMPLING_FIELDS = frozenset({"temperature", "top_p"})
+_default_only: set[tuple[str, str, str, str]] = set()
+
+
 def _error_payload(code: str, message: str) -> dict[str, Any]:
     return {
         "error": {
@@ -190,7 +197,12 @@ async def proxy_chat_completions(
         e.g. a reasoning model that only accepts temperature=1). Each retry drops
         exactly the param named in the 400, so it terminates.
         """
-        droppable = dict(passthrough)
+        effort = str(passthrough.get("reasoning_effort"))
+
+        def _key(field: str) -> tuple[str, str, str, str]:
+            return (str(api_base), result.upstream_model, effort, field)
+
+        droppable = {f: v for f, v in passthrough.items() if _key(f) not in _default_only}
         msgs = messages
         image_trimmed = False
         while True:
@@ -212,6 +224,8 @@ async def proxy_chat_completions(
                 if param and param in droppable:
                     logger.info("upstream rejected param %r; dropping and retrying", param)
                     droppable.pop(param)
+                    if param in _SAMPLING_FIELDS:
+                        _default_only.add(_key(param))
                     continue
                 # Provider per-request image cap (e.g. Azure "too many images (N)"):
                 # drop oldest images to fit and retry once (reactive; see image_trim).

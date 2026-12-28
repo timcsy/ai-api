@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from ai_api.db import get_sessionmaker
 from ai_api.models import CallOutcome, CallRecord
+from ai_api.proxy import router as proxy_router
 
 
 async def _make_allocation(
@@ -39,6 +40,11 @@ def _stub_litellm_response() -> dict:
         ],
         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
     }
+
+
+@pytest.fixture(autouse=True)
+def _forget_rejected_params() -> None:
+    proxy_router._default_only.clear()
 
 
 @pytest.mark.asyncio
@@ -154,6 +160,40 @@ async def test_proxy_chat_retries_dropping_rejected_param(
     assert r.status_code == 200, r.text
     assert len(calls) == 2  # first with temperature (rejected), retry without
     assert "temperature" in calls[0] and "temperature" not in calls[1]
+
+
+@pytest.mark.asyncio
+async def test_rejected_sampling_param_is_remembered_per_model_and_effort(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    """The second call skips the doomed attempt. Some models take temperature only
+    without reasoning, so another reasoning_effort must still be tried."""
+    alloc = await _make_allocation(app_client, admin_headers)
+    seen: list[bool] = []
+
+    async def _fake(*a, **k):
+        seen.append("temperature" in k)
+        if "temperature" in k and k.get("reasoning_effort") != "none":
+            raise RuntimeError("Unsupported parameter: 'temperature' is not supported with this model.")
+        return _stub_litellm_response()
+
+    async def call(**extra: object) -> None:
+        r = await app_client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {alloc['token']}"},
+            json={
+                "model": "gpt-4o-mini",
+                "messages": [{"role": "user", "content": "hi"}],
+                "temperature": 0.4, **extra,
+            },
+        )
+        assert r.status_code == 200, r.text
+
+    with patch("ai_api.proxy.upstream.acompletion", new=_fake):
+        await call()
+        await call()
+        await call(reasoning_effort="none")
+    assert seen == [True, False, False, True]
 
 
 # --- streaming (SSE) -------------------------------------------------------
