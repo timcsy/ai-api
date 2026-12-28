@@ -135,7 +135,7 @@ def test_deployment_has_health_probes() -> None:
     docs = _render()
     deploy = next(d for d in docs if d["kind"] == "Deployment")
     container = deploy["spec"]["template"]["spec"]["containers"][0]
-    assert container["readinessProbe"]["httpGet"]["path"] == "/healthz"
+    assert container["readinessProbe"]["httpGet"]["path"] == "/readyz"
     assert container["livenessProbe"]["httpGet"]["path"] == "/healthz"
 
 
