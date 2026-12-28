@@ -1,8 +1,8 @@
 """CLI entry point for the monthly quota-pool rebalance.
 
 Run from a Kubernetes CronJob; logs outcome to stdout. Exit codes:
-- 0: success or cron-dedup no-op
-- 1: known business failure (pool disabled/idle/exhausted)
+- 0: success, cron-dedup no-op, or pool disabled (T=0)
+- 1: known business failure (pool idle/exhausted)
 - 2: unexpected error
 """
 from __future__ import annotations
@@ -29,8 +29,12 @@ async def _main() -> int:
             try:
                 outcome = await apply_rebalance(s, trigger="cron")
                 await s.commit()
+            except PoolDisabledError as exc:
+                # Switched off on purpose (T=0) — a skip, not a failed Job every month.
+                await s.commit()  # preserve audit row
+                print(f"run_rebalance: skipped — {exc}")
+                return 0
             except (
-                PoolDisabledError,
                 PoolIdleError,
                 PoolExhaustedByReservedError,
             ) as exc:
