@@ -55,8 +55,8 @@
 ## Phase 6: Polish
 
 - [X] T021 全套後端測試、ruff、mypy、前端 vitest、tsc、eslint 全綠
-- [ ] T022 部署到 ccsh 並依 quickstart.md 驗證：migration、新端點、未設定角色時行為不變
-- [ ] T023 更新 knowledge/vision.md 階段 45 的第一步狀態與 knowledge/draft/2026-12-28-自動迭代進行中.md
+- [X] T022 部署到 ccsh 並依 quickstart.md 驗證：migration、新端點、未設定角色時行為不變
+- [X] T023 更新 knowledge/vision.md 階段 45 的第一步狀態與 knowledge/draft/2026-12-28-自動迭代進行中.md
 
 ## Dependencies
 

@@ -55,7 +55,7 @@ async def test_no_usage_is_zero_not_error(app_client: AsyncClient, admin_headers
     b = (await app_client.get("/me/spending")).json()
     assert b == {
         "today_usd": 0.0, "month_usd": 0.0, "month_start": "2026-03-01T00:00:00+08:00",
-        "share_percent": None, "has_unpriced": False, "models": [],
+        "share_percent": None, "has_unpriced": False, "models": [], "alert": None,
     }
 
 

@@ -39,6 +39,7 @@ describe("<SpendingCard />", () => {
     expect(screen.getByText("azure/tiny")).toBeInTheDocument();
     expect(screen.getByText("不到 $0.01")).toBeInTheDocument();
     expect(screen.queryByText(/花費為低估/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("handles no usage, tiny share and unpriced calls", async () => {
@@ -49,6 +50,23 @@ describe("<SpendingCard />", () => {
     renderCard({ ...BODY, share_percent: 0, has_unpriced: true });
     expect(await screen.findByText("占全校不到 1%")).toBeInTheDocument();
     expect(screen.getByText(/花費為低估/)).toBeInTheDocument();
+  });
+
+  it("explains an unusual day and what to do next", async () => {
+    renderCard({
+      ...BODY,
+      alert: {
+        reasons: ["expensive_model", "long_context", "burst"],
+        suggested_model: { slug: "azure/day", display_name: "Day", times_cheaper: 5.4 },
+      },
+    });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/今天花得比平常多/);
+    expect(alert).toHaveTextContent(/主力模型 Day.*5.4 倍/);
+    expect(alert).toHaveTextContent(/重要.*進階模型/);
+    expect(alert).toHaveTextContent(/開新對話/);
+    expect(alert).toHaveTextContent(/金鑰/);
+    expect(alert).not.toHaveTextContent(/一樣好/);
   });
 
   it("renders nothing when the request fails", async () => {
