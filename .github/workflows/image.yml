@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:  # build (no push) + Trivy scan to gate merges
+  pull_request:  # build + Trivy scan to gate merges; never pushes
   workflow_dispatch:
 
 permissions:
@@ -54,9 +54,8 @@ jobs:
         with:
           context: .
           file: deploy/docker/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
-          # On PRs we still need the image locally for Trivy; load it into Docker.
-          load: ${{ github.event_name == 'pull_request' }}
+          # Build locally only; the push step below runs after the Trivy gate.
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -90,6 +89,18 @@ jobs:
           name: sbom
           path: sbom.cdx.json
           retention-days: 90
+
+      # Reached only if the scan passed. Same builder, so every layer comes from
+      # the build above; nothing is rebuilt.
+      - name: Push image
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf  # v7.2.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   build-and-push-frontend:
     runs-on: ubuntu-latest
@@ -131,8 +142,7 @@ jobs:
         with:
           context: .
           file: deploy/docker/Dockerfile.frontend
-          push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
+          load: true  # pushed below, after the Trivy gate
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=frontend
@@ -163,3 +173,15 @@ jobs:
           name: sbom-frontend
           path: sbom-frontend.cdx.json
           retention-days: 90
+
+      # Reached only if the scan passed. Same builder, so every layer comes from
+      # the build above; nothing is rebuilt.
+      - name: Push image (frontend)
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf  # v7.2.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.frontend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
