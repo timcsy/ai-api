@@ -30,7 +30,6 @@ class Credential(Base):
         String(26),
         ForeignKey("members.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     token_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)

@@ -29,4 +29,7 @@ class PasswordAttempt(Base):
         Enum(AttemptOutcome, native_enum=False, length=32), nullable=False
     )
 
-    __table_args__ = (Index("idx_attempt_email_time", "email", "attempted_at"),)
+    __table_args__ = (
+        Index("idx_attempt_email_time", "email", "attempted_at"),
+        Index("idx_attempt_source_ip_time", "source_ip", "attempted_at"),
+    )

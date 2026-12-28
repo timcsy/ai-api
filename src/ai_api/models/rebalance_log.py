@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ai_api.db import Base
@@ -30,9 +30,13 @@ class RebalanceLog(Base):
     details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
     __table_args__ = (
-        # Postgres uses partial UNIQUE (see migration 0005); SQLite degrades to
-        # composite UNIQUE (period_yyyymm, triggered_by) — equivalent since
-        # 'cron' is the only string subject to dedup.
-        UniqueConstraint("period_yyyymm", "triggered_by", name="uq_rebalance_log_period_trigger"),
+        # Only the monthly cron run is limited to one per month (migration 0005).
+        Index(
+            "uq_rebalance_log_cron_month",
+            "period_yyyymm",
+            unique=True,
+            postgresql_where=text("triggered_by = 'cron'"),
+            sqlite_where=text("triggered_by = 'cron'"),
+        ),
         Index("idx_rebalance_log_started_desc", "started_at"),
     )

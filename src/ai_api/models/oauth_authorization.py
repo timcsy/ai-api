@@ -47,7 +47,7 @@ class OAuthAuthorization(Base):
     )
     # Set on approval.
     allocation_ids: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
-    code: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     credential_id: Mapped[str | None] = mapped_column(
         String(26), ForeignKey("credentials.id", ondelete="SET NULL"), nullable=True
     )
