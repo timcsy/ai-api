@@ -32,6 +32,8 @@ interface AdminMember {
 }
 interface CatalogModel {
   slug: string;
+  status: string;
+  price: unknown;
   visibility: {
     provider_has_credential: boolean;
     visible_member_count: number;
@@ -83,6 +85,7 @@ export function AdminHomePage() {
     activeProviders.length > 0 && totalModels > 0 && activeMembers.length > 0 && totalAllocs > 0;
   const hiddenModels =
     models.data?.filter((m) => m.visibility.visible_member_count === 0).length ?? 0;
+  const unpriced = models.data?.filter((m) => m.status === "active" && !m.price).map((m) => m.slug) ?? [];
   const totalAllocations = allocations.data?.length ?? 0;
 
   const checklist: Array<{
@@ -145,6 +148,7 @@ export function AdminHomePage() {
     return (
       <Dashboard
         hiddenModels={hiddenModels}
+        unpriced={unpriced}
         audit={audit.data?.rows ?? []}
         quarantinedCount={quarantinedCount}
         pausedCount={pausedCount}
@@ -228,9 +232,10 @@ export function AdminHomePage() {
 }
 
 function Dashboard({
-  hiddenModels, audit, quarantinedCount, pausedCount, systemInfo,
+  hiddenModels, unpriced, audit, quarantinedCount, pausedCount, systemInfo,
 }: {
   hiddenModels: number;
+  unpriced: string[];
   audit: AuditRow[];
   quarantinedCount: number;
   pausedCount: number;
@@ -286,6 +291,24 @@ function Dashboard({
           <CardContent>
             <Button asChild variant="outline" size="sm">
               <Link to="/admin/model">去模型檢查</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {unpriced.length > 0 && (
+        <Card className="border-amber-500">
+          <CardHeader>
+            <CardTitle className="text-base text-amber-900">
+              ⚠ {unpriced.length} 個模型還沒定價
+            </CardTitle>
+            <CardDescription className="break-words">
+              這些模型的花費會算成 0，用量與預算都會少算：{unpriced.join("、")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/admin/model">去補定價</Link>
             </Button>
           </CardContent>
         </Card>
