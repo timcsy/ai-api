@@ -14,7 +14,7 @@
 - **教訓**：工具的**形態**（lib/service/framework）與**我們採哪個形態**要在 specify 前明確定；決策前用 5 分鐘
   `inspect.signature`/`print(回傳)` 驗能力邊界，別憑臆測論證自寫。功能重疊 ≠ 該 adopt——判準是「領域第一公民同
   不同軸」（litellm 是 key/user/team，我們是「分配 = member×model」）；對已兌現價值的核心，門檻再升一級。
-- **來源**：`history/001-litellm形態從ProxyServer到library-only.md`、`concepts/功能重疊不等於該adopt判準是領域第一公民同不同軸.md`；Arc 1/4/5/6。
+- **來源**：`episodes/2026-06-12-realtime該build還是adopt.md`、`history/001-litellm形態從ProxyServer到library-only.md`、`concepts/功能重疊不等於該adopt判準是領域第一公民同不同軸.md`；Arc 1/4/5/6。
 
 ### 安全相關設定一律「啟動時 fail-fast」，誤觸範圍才是 0
 - **理論說**：設定缺失或不安全，等到第一次用到才壞就好（惰性檢查）。
@@ -29,7 +29,7 @@
   非 admin → 部署完成卻沒人進得了後台。
 - **教訓**：session-only 後台 + 不自動 seed 管理員的系統，首位 admin 佈建是部署一等公民（idempotent CLI +
   helm hook，排在 migrate 之後）。bootstrap token 退為 break-glass。
-- **來源**：`history/004-bootstrap-admin-token從主要保護降為break-glass.md`；Arc 1。
+- **來源**：`episodes/2026-05-27-部署上去後管理員會是誰.md`、`history/004-bootstrap-admin-token從主要保護降為break-glass.md`；Arc 1。
 
 ### 串流端點的副作用要綁在「資料已到且連線仍在」的事件點，別放 `finally`
 - **理論說**：計費/稽核放在 generator 的 `finally`，正常或斷線都會記到。
@@ -77,7 +77,7 @@
   混合 raw+litellm 雙路徑；「能不能測」與「怎麼測」兩處平行維護 → 靜默假成功「通過 0ms」。
 - **教訓**：同一概念在兩處呈現/兩處判斷，第一次就抽共用元件（`ApiUsageExample`）或讓能力查詢**從執行定義衍生**
   （`is_testable(k) := k in RECIPES`）；複製出的兩份必 drift 並累積隱性 bug。呼應原則 5。
-- **來源**：`components/api-usage-example.tsx`、`services/model_test.py`；Arc 3/5/6.
+- **來源**：`episodes/2026-05-26-auto-tag揭露全站錯誤封包bug.md`、`components/api-usage-example.tsx`、`services/model_test.py`；Arc 3/5/6.
 
 ### 新增對外連線/新上游行為要真機/真 cluster/真上游才暴露——CI mock 全測不出來
 - **實際發生**：SMTP 587 撞 NetworkPolicy egress（只放 443/5432/53）；`/v1/ocr` litellm 只認 `azure_ai/` 不認
@@ -88,7 +88,7 @@
   一次」（401 只證閘門在、不證閘門後路通）；**回的錯誤長什麼樣就能定位是哪一層**（nginx HTML ≠ 閘道 JSON，
   `server:` 標頭揭穿拓撲，別假設）；「我方塑形後交上游」的轉換要直接斷言塑形結果、不能只看 mock 回 200；
   本機測不出的類別（型別/溢位/locale/timeout）用**規則掃描當守門**。改前端 nginx = 重建前端 image。
-- **來源**：`proxy/upstream.py`、`deploy/docker/*`、chart egress；Arc 4/5/6/8。
+- **來源**：`episodes/2026-05-22-SSO-live驗證卡三輪.md`、`episodes/2026-06-08-Codex三平台真機三坑.md`、`proxy/upstream.py`、`deploy/docker/*`、chart egress；Arc 4/5/6/8。
 
 ### 別 overload 既有欄位——新增狀態先問「這是哪條軸」
 - **實際發生**：把 `responses`（gateway 端點可用性，軸③）從 litellm `mode` 推導、塞進「模型能力」（軸②，外部同步
@@ -102,7 +102,7 @@
 - **教訓**：`baseline_total < baseline_min_calls` 時不套比例、改絕對量門檻（但真離譜仍照抓）；「平時判斷別那麼嚴」
   的正解是補統計脆弱點，不是無腦調鬆（會放過真濫用）。保護型自動化要給 admin 一個暫停旋鈕（含到期自動恢復），
   因硬天花板（配額）本就存在、暫停風險有界。
-- **來源**：`services/anomaly.py`、`history/012-異常偵測從v1比例門檻到v2稀疏baseline退絕對.md`；Arc 7/8。
+- **來源**：`episodes/2026-07-02-研習誤隔離逼出異常偵測v2.md`、`episodes/2026-06-03-admin下班時段收到自動隔離email.md`、`services/anomaly.py`、`history/012-異常偵測從v1比例門檻到v2稀疏baseline退絕對.md`；Arc 7/8。
 
 ### gateway 轉發任意 client 參數給任意模型 → 反應式重試（drop / inject），別維護每模型參數表
 - **實際發生**：補 chat 參數 passthrough 後，推理模型只吃 `temperature=1`（多餘要 drop）、diarization 缺
@@ -131,7 +131,7 @@
 - **教訓**：gateway 的記憶體 limit 按**最壞 payload 的解析尖峰**抓、別按閒置量（512Mi→2Gi）;`exit 137` 先查
   OOMKilled 而非「算力不足」。資源吃緊的單核 node,Deployment 設 **maxSurge=0/maxUnavailable=1** 就地替換,
   否則每次部署都卡。把這些預設寫進 helm values,別只靠 `--set`（不帶 `--reuse-values` 會打回預設）。
-- **來源**：`deploy/helm/ai-api/values.yaml`、`templates/deployment.yaml`；Arc 9。
+- **來源**：`episodes/2026-06-29-ccsh高併發塞車事故.md`、`deploy/helm/ai-api/values.yaml`、`templates/deployment.yaml`；Arc 9。
 
 ### 給非技術使用者的安裝腳本:產生的設定檔守 ASCII;未驗證改動先在一台真機驗再上
 - **實際發生**:在安裝腳本寫的 `config.toml` 加一行 `openai_base_url`(讓舊對話導回本平台),註解裡放了**非 ASCII
@@ -144,13 +144,36 @@
   是官方頂層鍵),坑在**編碼**與**流程**,不在功能。
 - **來源**:`install/codex.ps1.tmpl`/`codex.sh.tmpl`(ASCII 維護註記 + 測試斷言)、`draft/2026-12-18-arc9…`;Arc 9。
 
+### 新版接流量的條件是「它需要的東西都到位了」，不是「程序活著」
+- **理論說**：部署前會先跑資料庫變更，健康檢查通過就能接流量。
+- **實際發生**：叢集保存的設定把資料庫變更關掉了，筆記有寫但漏看；新版讀不到新欄位，健康檢查照樣是綠的，約 37 秒內
+  25 次請求失敗。同一套升級指令還會悄悄略過 chart 新增的預設值（`--reuse-values`）。
+- **教訓**：靠人記得的前提，要改成程式自己檢查。就緒檢查要問「資料庫版本夠新嗎」，不夠新就不接流量、讓舊版繼續服務；
+  部署腳本固定帶必要的開關，並用 `--reset-then-reuse-values`。
+- **來源**：commit 0f2de03（`/readyz`、`tests/integration/test_readiness.py`）；2026-12-29 rev 47；Arc 10。
+
+### 會刪改使用者內容的補救，成功標準是「保留了多少」，不是「回了 200」
+- **理論說**：上游拒絕就改寫請求再試一次，通過就算修好。
+- **實際發生**：為了避開加密內容錯誤，把帶加密欄位的項目整項刪掉；請求都回 200，但線上結構統計顯示平均丟掉約九成項目，
+  使用者只覺得模型「鬼打牆」。
+- **教訓**：降級路徑要記錄並檢查刪了什麼、留了多少；能只刪欄位就不刪整項，必須刪時留下看得見的說明。
+- **來源**：commit aaa33bf、`proxy/image_trim.py`、`draft/2026-12-18-arc9…`；Arc 9。
+
+### 測試用的結構要來自真實來源；自己想像的，只會證明自己的想像
+- **理論說**：測試全綠代表行為正確。
+- **實際發生**：裁圖功能測試一直是綠的，線上卻從未生效，因為 Codex 的圖在工具結果裡，測試用的是另一種形狀。另外，測試
+  用程式定義建表、正式環境用 migration 建表，兩邊有五處索引與唯一限制不同，沒有人發現。
+- **教訓**：改寫別人送來的資料前，先取得線上的真實結構（去掉內容、只留形狀）當測試樣本；同一件事有兩份定義時，加一個
+  比對兩者的測試，而不是各測各的。
+- **來源**：commit aaa33bf、b133d6c（`tests/integration/test_schema_matches_models.py`）；Arc 9／10。
+
 ### 流程：feature 級（新表+migration+auth+安全）動工前先走 speckit；auth 上 production 前停下 review
 - **實際發生**：OAuth 在「做完」目標下直接做、被維護者抓到沒走 spec；補救＝回填 spec/plan/tasks（那份 spec 同時
   當 auth review 文件），並在 review gate 停下等核准才合併。使用者說「亂」時先分辨是哪種亂（概念/找不到/缺結構/
   流程），別預設要大改資料模型——帳號管理的痛其實是「一次撈全部一個個點」，通用解 = 篩選 × 全選 × 批次。
 - **教訓**：小改可直接動工，但 feature 級與安全相關一律先走 speckit + review gate；本機品質關卡逐字對齊 CI
   （範圍含 `tests/`、ruff **與** mypy、前端 vitest 全套 + tsc，別讓 pipe 吃掉退出碼，直推 main 時加倍重要）。
-- **來源**：`specs/057-*`、Arc 7/8 流程教訓。
+- **來源**：`episodes/2026-08-25-OAuth沒走speckit被抓.md`、`specs/057-*`、Arc 7/8 流程教訓。
 
 ## 關鍵延伸（主題觸發必讀）
 
@@ -159,6 +182,7 @@
 | litellm 形態 / build vs adopt / realtime | `history/001-litellm形態從ProxyServer到library-only.md` |
 | 首位 admin / fail-fast / 部署驗收 | `history/004-bootstrap-admin-token從主要保護降為break-glass.md` |
 | 串流計費 / CancelledError / usage chunk | `concepts/串流的事後記帳要綁在收到usage那一刻.md` |
+| 部署順序 / migration / readiness / `--reuse-values` | experience「新版接流量的條件」；`/readyz` |
 | 早期工具坑（TS/Vitest/ESLint/tz/httpx） | `history/lessons-archive.md` |
 | SQLite vs Postgres 差異 | `history/lessons-archive.md`、`history/006-*.md` |
 | 三軸 / responses / overload | `concepts/模型資訊的三軸要正交不可overload一個欄位.md` |
