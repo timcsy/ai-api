@@ -154,8 +154,9 @@ def test_runs_out_none_when_it_lasts_or_data_is_thin() -> None:
 
 # --- who would be affected ---
 
-@pytest.mark.parametrize(("money", "demands", "n"), [
-    (100, [1, 2, 3], 0), (12, [1, 2, 30], 1), (6, [5, 5, 5], 3), (0, [1, 0], 1), (10, [], 0),
+@pytest.mark.parametrize(("money", "demands", "level"), [
+    (100, [1, 2, 3], None), (12, [1, 2, 30], 9), (6, [5, 5, 5], 2), (0, [1, 0], 0), (10, [], None),
 ])
-def test_count_over_fair_share(money: int, demands: list[int], n: int) -> None:
-    assert bm.count_over_fair_share(D(money), [D(d) for d in demands]) == n
+def test_fair_share_level(money: int, demands: list[int], level: int | None) -> None:
+    """The cap that spends exactly `money`; None when everyone can have what they need."""
+    assert bm.fair_share_level(D(money), [D(d) for d in demands]) == level

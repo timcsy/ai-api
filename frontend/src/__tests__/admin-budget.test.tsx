@@ -9,18 +9,20 @@ const SUGGESTED = {
   total_amount: null, currency: "TWD", twd_per_usd: 32, start_date: "2026-01-01", end_date: "2026-12-31",
   month_weights: [100, 60, 100, 100, 100, 100, 50, 50, 100, 100, 100, 100],
   reserve_percent: 10, borrow_percent: 20, member_daily_alert_usd: null, member_alerts_enabled: true,
+  enforce: false, advanced_allowance_usd: null, topup_max_usd: null, topup_max_count: 2, topup_pool_percent: 15, member_daily_cap_usd: null,
 };
 const OVERVIEW = {
   phase: "active", state: "tight", total_usd: 1200, spent_usd: 300, reserve_usd: 120, month_allotment_usd: 100,
   month_spent_usd: 62, month_forecast_usd: 118, borrow_limit_usd: 20, everyday_reserve_usd: 9, would_affect: 2,
   runs_out_on: "2026-10", enough_data: true, everyday_configured: true, unpriced_calls: 0, alert_threshold_usd: 3.5,
+  advanced_limit_usd: 8, exhausted: false, in_force: { advanced_allowance_usd: 12, topup_max_usd: 12, member_daily_cap_usd: 35 },
 };
 let sent: { url: string; method: string; body: Record<string, unknown> }[];
 let current: unknown;
 
 beforeEach(() => {
   sent = [];
-  current = { config: null, suggested: SUGGESTED, overview: null, days: [] };
+  current = { config: null, suggested: SUGGESTED, overview: null, days: [], topups: [], unpriced_models: [] };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -29,7 +31,7 @@ beforeEach(() => {
       sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : {} });
       body = url.endsWith("/preview")
         ? OVERVIEW
-        : { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [] };
+        : { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], unpriced_models: [] };
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
   });
@@ -88,7 +90,7 @@ it("saves, then shows state, forecast and how many would be affected", async () 
 
 it("explains missing setup and too little data", async () => {
   current = {
-    config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [],
+    config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [], topups: [], unpriced_models: [],
     overview: { ...OVERVIEW, state: "ample", month_forecast_usd: null, runs_out_on: null, enough_data: false, everyday_configured: false, unpriced_calls: 4 },
   };
   show();
@@ -96,4 +98,22 @@ it("explains missing setup and too little data", async () => {
   expect(screen.getByText(/資料太少/)).toBeInTheDocument();
   expect(screen.getByText(/還沒有設定主力模型/)).toBeInTheDocument();
   expect(screen.getByText(/4 筆/)).toBeInTheDocument();
+});
+
+it("turning it on is explicit, warns about unpriced models, and shows top-ups", async () => {
+  current = {
+    config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [], overview: OVERVIEW,
+    topups: [{ member: "王老師", amount_usd: 4, purpose: "科展資料分析", created_at: "2026-03-01T00:00:00Z" }],
+    unpriced_models: ["azure/new-model"],
+  };
+  show();
+  const sw = await screen.findByRole("switch", { name: /正式啟用/ });
+  expect(sw).not.toBeChecked();
+  expect(screen.getByText("科展資料分析")).toBeInTheDocument();
+  expect(screen.queryByText(/azure\/new-model/)).toBeNull();
+  fireEvent.click(sw);
+  expect(screen.getByText(/azure\/new-model/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]?.body.enforce).toBe(true);
 });

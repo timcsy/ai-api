@@ -19,11 +19,13 @@ from ai_api.models import (
     BudgetDay,
     CallOutcome,
     CallRecord,
+    NotificationRecord,
     PriceList,
     SpendingAlert,
 )
 from ai_api.services import budget, spending, spending_alerts
 from ai_api.services.members import MemberService
+from ai_api.services.notifier_hook import drain_notifier_tasks
 
 NOW = datetime(2026, 3, 20, 4, 0, tzinfo=UTC)  # noon in Taiwan
 PRICES = {"azure/day": ("0.0001", "0.00001", "0.0005"), "azure/big": ("0.001", "0.0001", "0.005")}
@@ -89,7 +91,9 @@ async def _calls(alloc: str, model: str, rows: list[tuple[datetime, float]], pro
 
 async def _check() -> str:
     async with get_sessionmaker()() as s:
-        return await budget.run_check(s)
+        out = await budget.run_check(s)
+    await drain_notifier_tasks()
+    return out
 
 
 async def _count(model: Any, *where: Any) -> int:
@@ -122,6 +126,8 @@ async def test_state_change_notifies_once_and_records_the_day(app_client: AsyncC
         row = (await s.execute(select(BudgetDay))).scalar_one()
     assert (row.day, row.state, row.would_affect) == (date(2026, 3, 20), "tight", 1)
     assert row.spent_usd == pytest.approx(Decimal("64.8"))
+    async with get_sessionmaker()() as s:  # the admin notice went through the usual mail channel
+        assert (await s.execute(select(NotificationRecord.event_type))).scalars().all() == ["budget_state_changed"]
     # Next month starts fresh → one more notice, and one more daily row.
     monkeypatch.setattr(spending, "utcnow", lambda: NOW + timedelta(days=12))
     await _check()

@@ -36,7 +36,7 @@
 ## Phase 5: 收尾
 
 - [X] T020 全套測試、ruff、mypy、前端檢查；本機實看畫面（含 320px）
-- [ ] T021 合併、部署、依 quickstart.md 驗證
-- [ ] T022 更新 knowledge/vision.md 與進行中檔
+- [X] T021 合併、部署、依 quickstart.md 驗證
+- [X] T022 更新 knowledge/vision.md 與進行中檔
 
 依賴：Phase 1 → US1 → US2；US3 只依賴 Phase 1 與 T007。MVP：US1。

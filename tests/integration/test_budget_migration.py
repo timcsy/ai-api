@@ -36,6 +36,18 @@ def test_migration_0028_roundtrip(postgres_url: str) -> None:
         assert len(asyncio.run(run(tables))) == 3
         command.downgrade(cfg, "0027_model_role")
         assert asyncio.run(run(tables)) == []
+
+        # 0029 adds the enforcement columns; an existing budget stays switched off.
+        command.upgrade(cfg, "0028_annual_budget")
+        asyncio.run(run(
+            "INSERT INTO budget_config (id, total_amount, currency, twd_per_usd, start_date, end_date, "
+            "month_weights, reserve_percent, borrow_percent, member_alerts_enabled, updated_at) VALUES "
+            "(1, 1, 'USD', 32, '2026-01-01', '2026-12-31', '[]', 10, 20, true, now())"
+        ))
+        command.upgrade(cfg, "0029_budget_enforcement")
+        assert asyncio.run(run("SELECT enforce, topup_max_count, topup_pool_percent FROM budget_config")) == [(False, 2, 15)]
+        command.downgrade(cfg, "0028_annual_budget")
+        assert asyncio.run(run("SELECT id FROM budget_config")) == [(1,)]
     finally:
         asyncio.run(run(*wipe))
         get_settings.cache_clear()
