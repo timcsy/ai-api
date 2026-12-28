@@ -19,6 +19,7 @@ from ai_api.observability.logging import redact_string
 from ai_api.observability.request_id import current_request_id
 from ai_api.proxy import image_trim, upstream
 from ai_api.proxy.auth import parse_bearer_token
+from ai_api.proxy.detached import run_detached
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.services.pricing import calculate_cost, lookup_price_for_call
 from ai_api.services.records import RecordsService
@@ -300,8 +301,10 @@ async def proxy_chat_completions(
                             # Record NOW, while the client is still connected — a
                             # finally-only record loses the row if the client
                             # disconnects right after the usage chunk.
-                            await _record_fresh(usage)
+                            # Mark first: a cancel during the await must not make
+                            # `finally` bill the same call again.
                             persisted = True
+                            await run_detached(_record_fresh(usage))
                         if not client_wants_usage:
                             # Client didn't ask for usage — don't leak it. Some
                             # providers (Azure) attach usage to a choices-present
@@ -318,7 +321,7 @@ async def proxy_chat_completions(
                 # Fallback: stream ended without a usage chunk (provider emitted
                 # none / disconnect) — best-effort record so usage isn't lost.
                 if not persisted:
-                    await _record_fresh(captured_usage)
+                    await run_detached(_record_fresh(captured_usage))
 
         return StreamingResponse(event_gen(), media_type="text/event-stream")
 

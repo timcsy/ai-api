@@ -26,6 +26,7 @@ from ai_api.observability.logging import redact_string
 from ai_api.observability.request_id import current_request_id
 from ai_api.proxy import image_trim, upstream
 from ai_api.proxy.auth import parse_bearer_token
+from ai_api.proxy.detached import run_detached
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.proxy.router import _error_payload, _outcome_for_code, classify_upstream_exc
 from ai_api.services import responses_support
@@ -495,8 +496,10 @@ async def proxy_responses(
                         # it in `finally` loses the row when the client (e.g. Codex)
                         # disconnects right after `response.completed` and cancels
                         # the task mid-await.
-                        await _record_fresh(captured_usage, captured_resp_id)
+                        # Mark first: a cancel during the await must not make
+                        # `finally` bill the same call again.
                         persisted = True
+                        await run_detached(_record_fresh(captured_usage, captured_resp_id))
                     elif etype == "response.failed" and not persisted:
                         # Upstream protocol-level failure (content filter, model
                         # not found on deployment, capacity, etc.). Try several
@@ -536,8 +539,8 @@ async def proxy_responses(
                             requested_model, provider, alloc_id, err_code, err_msg,
                             json.dumps(diag, default=str)[:2000], extra_keys,
                         )
-                        await _record_failed_stream(f"{err_code}: {err_msg}")
                         persisted = True
+                        await run_detached(_record_failed_stream(f"{err_code}: {err_msg}"))
                     yield _sse(etype, data)
             except Exception as ex:
                 # litellm may raise mid-stream after a synthetic response.failed
@@ -548,13 +551,13 @@ async def proxy_responses(
                     requested_model, provider, alloc_id,
                 )
                 if not persisted:
-                    await _record_failed_stream(f"stream_exception: {ex}"[:500])
                     persisted = True
+                    await run_detached(_record_failed_stream(f"stream_exception: {ex}"[:500]))
             finally:
                 # Fallback: stream ended without a completed/failed event
                 # (cut/disconnect) — record best-effort so usage isn't silently dropped.
                 if not persisted:
-                    await _record_fresh(captured_usage, captured_resp_id)
+                    await run_detached(_record_fresh(captured_usage, captured_resp_id))
 
         return StreamingResponse(event_gen(), media_type="text/event-stream")
 
