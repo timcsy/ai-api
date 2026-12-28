@@ -10,44 +10,10 @@
 # Example:
 # CVE-2024-XXXXX  # not exploitable: only loaded in test env (#42)
 
-# ---- Phase 2.5 initial baseline (PR #3) ----
-# All three are unreachable at runtime; follow-up issue: clean builder leftovers + bump distroless.
-
-# libpython3.11-minimal DoS via http.client — we don't use http.client (httpx instead).
-# Fixed in 3.11.2-6+deb12u7; will pick up via next distroless `:nonroot` rebuild.
-CVE-2025-13836
-
-# jaraco.context — pulled in by setuptools as a transitive build-time dep; not invoked at runtime.
-CVE-2026-23949
-
-# wheel — pip/uv build-time dep; runtime never installs packages.
-CVE-2026-24049
-
-# ---- Phase 11 follow-up ----
-# krb5 (libgssapi-krb5-2 / libk5crypto3 / libkrb5-3 / libkrb5support0) DoS via
-# integer overflow. Comes from the distroless debian-12 base, NOT our deps.
-# Unreachable: this service uses no Kerberos/GSSAPI (Postgres = password auth,
-# providers = HTTPS). distroless has no apt to patch in place; fixed upstream in
-# 1.20.1-2+deb12u5 — will clear via the next distroless `:nonroot` rebuild.
-CVE-2026-40356
-
-# ---- 2026-06-01: frontend image ----
-# libxml2 (2.13.9-r0) DoS via crafted XML in nginx-unprivileged:1.27-alpine base.
-# Unreachable: the frontend nginx serves static SPA + reverse-proxies HTTP only,
-# never parses XML. libxml2 is a transitive Alpine base dep, not invoked at
-# runtime. apk upgrade --no-cache (already in Dockerfile.frontend) will pick up
-# the fix automatically once Alpine publishes 2.13.9-r1.
-CVE-2026-6732
-
-# ---- 2026-06-10: backend distroless base (PR #76) ----
-# libssl3 (openssl 3.0.x) — crafted PKCS#7 / S-MIME signed message parsing flaw.
-# Unreachable: this service uses libssl only as a TLS *client* (HTTPS to trusted
-# providers — Azure/OpenAI/Anthropic — and Postgres); it never parses
-# attacker-controlled PKCS#7 or S/MIME signed content, so the vulnerable path is
-# not exercised. Comes from the distroless debian-12 base, NOT our deps; no apt
-# to patch in place. Fixed upstream in 3.0.20-1~deb12u2 — clears via the next
-# distroless `:nonroot` rebuild.
-CVE-2026-45447
+# 2026-12-28: removed 11 stale entries (debian-12 base packages, pip/setuptools
+# leftovers, Alpine frontend packages, react-router). The backend moved to distroless
+# python3-debian13 without pip, and unignored scans of both images and both lockfiles
+# now report only the two starlette entries below.
 
 # ---- 2026-06-27: starlette (PR #92) ----
 # starlette 0.50.0 is PINNED by FastAPI 0.124.x (starlette<0.51); both CVEs are
@@ -64,37 +30,3 @@ CVE-2026-48818
 # major-bump blocker as above). Mitigated by being behind the frontend nginx +
 # NetworkPolicy; will clear when the starlette/FastAPI bump (階段 35) lands.
 CVE-2026-54283
-
-# ---- 2026-06-27: frontend image (PR #92) ----
-# libexpat (2.7.5-r0) DoS via crafted XML in nginx-unprivileged:1.27-alpine base.
-# Unreachable: the frontend nginx serves a static SPA + reverse-proxies HTTP only,
-# never parses XML; libexpat is a transitive Alpine base dep, not invoked at runtime
-# (same class as the libxml2 entry above). apk upgrade --no-cache (already in
-# Dockerfile.frontend) picks up the fix once Alpine publishes 2.8.1-r0.
-CVE-2026-45186
-
-# ---- 2026-08-03: react-router (frontend) ----
-# GHSA-qwww-vcr4-c8h2 — "React Router RSC Mode CSRF Bypass Allows Action Execution",
-# fixed only in react-router 8.3.0 (a v7→v8 MAJOR bump, breaking). NOT exploitable
-# here: this frontend is a client-side Vite SPA (<BrowserRouter>/<Routes>), it does
-# NOT use RSC mode / @react-router/node server-runtime / server actions — the CSRF
-# path requires RSC server actions we don't have. Deferred to a deliberate v8 major
-# bump (own task), not smuggled into an unrelated PR. (CVE-2026-55685 was the real
-# one and is already fixed by the 7.15.1→7.18.2 bump.)
-GHSA-qwww-vcr4-c8h2
-
-# ---- 2026-08-03: distroless python3-debian12 base (monthly Trivy DB drift) ----
-# All three are debian-12 base-OS packages in gcr.io/distroless/python3-debian12,
-# fixed in debian point-releases the distroless base hasn't rebuilt to yet;
-# distroless has no apt to patch in place — they clear on the next base rebuild
-# (階段 35 supply-chain pass). None reachable by this JSON API's runtime paths.
-#
-# CVE-2026-40355 — krb5/GSSAPI DoS (NULL deref). We use no Kerberos/GSSAPI auth;
-# libgssapi-krb5-2 is a transitive base lib, never invoked. Fixed 1.20.1-2+deb12u5.
-CVE-2026-40355
-# CVE-2026-4224 — cpython stack overflow parsing XML with deeply nested DTD. The
-# backend is a JSON API; it never parses untrusted XML. Fixed 3.11.2-6+deb12u8.
-CVE-2026-4224
-# CVE-2026-6100 — cpython (base debian 3.11) advisory, fixed 3.11.2-6+deb12u8. Base
-# interpreter package; clears on distroless base rebuild. Runs only our trusted code.
-CVE-2026-6100

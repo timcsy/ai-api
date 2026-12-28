@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # --- builder ---
-FROM python:3.11-slim AS builder
+FROM python:3.13-slim-trixie AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -23,29 +23,34 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
 #   2. cache-stable — this ~1GB layer's inputs are only pyproject.toml + uv.lock,
 #      so a code-only change does NOT rebuild it and cluster nodes reuse the
 #      already-pulled layer (no slow multi-minute re-pull → no helm hook timeout).
+# pip is removed afterwards: the runtime never installs anything, and pip's vendored
+# copies (urllib3, msgpack, setuptools) otherwise ship with their own CVEs.
 # The project code itself is NOT installed here; it ships as /app/src and runs
 # via PYTHONPATH in the runtime stage (a separate, tiny layer).
 COPY pyproject.toml uv.lock README.md ./
 RUN uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt && \
-    uv pip install --system --no-cache -r /tmp/requirements.txt
+    uv pip install --system --no-cache -r /tmp/requirements.txt && \
+    python -m pip uninstall -y --root-user-action=ignore pip
 
 # --- runtime: distroless ---
-# Pinned to a known-good digest. Bump via Renovate (PR + Trivy gate).
-FROM gcr.io/distroless/python3-debian12:nonroot AS runtime
+# Floating tag: every build picks up the latest base rebuild (Trivy gates it).
+# The Debian release fixes the Python minor version (13 -> 3.13), so the builder
+# above MUST use the same minor or compiled wheels will not load.
+FROM gcr.io/distroless/python3-debian13:nonroot AS runtime
 
 WORKDIR /app
 
 # Dependencies (stable layer — changes only when uv.lock changes).
-COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /usr/local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages
 COPY --from=builder /usr/local/bin/uvicorn /usr/local/bin/uvicorn
 COPY --from=builder /usr/local/bin/alembic /usr/local/bin/alembic
 
-# distroless `python3` lives at /usr/bin/python3.11 with sys.path NOT including
+# distroless `python3` lives at /usr/bin/python3.13 with sys.path NOT including
 # our paths by default. Put the project source (/app/src) FIRST so `ai_api` is
 # imported from the small code layer, then the deps in site-packages. Everything
 # is invoked as `python3 -m …` (uvicorn / alembic / ai_api.cli.*), so no reliance
 # on console-script shebangs.
-ENV PYTHONPATH=/app/src:/usr/local/lib/python3.11/site-packages \
+ENV PYTHONPATH=/app/src:/usr/local/lib/python3.13/site-packages \
     PATH=/usr/local/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
