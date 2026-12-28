@@ -234,6 +234,7 @@ class MemberService:
         from ai_api.models import (
             ActorType,
             AuditEventType,
+            BudgetTopup,
             CallRecord,
             Credential,
             CredentialAllocation,
@@ -303,6 +304,7 @@ class MemberService:
             await self._db.execute(
                 sa_delete(Allocation).where(Allocation.id.in_(alloc_ids))
             )
+        await self._db.execute(sa_delete(BudgetTopup).where(BudgetTopup.member_id == member_id))
         await self._db.execute(sa_delete(SpendingAlert).where(SpendingAlert.member_id == member_id))
         await self._db.delete(member)
         await self._db.flush()

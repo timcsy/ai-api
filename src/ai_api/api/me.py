@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -22,6 +23,7 @@ from ai_api.api.schemas import (
 from ai_api.auth import local
 from ai_api.config import get_settings
 from ai_api.models import Member, MemberProvider
+from ai_api.services import budget_gate
 from ai_api.services.allocations import AllocationService
 from ai_api.services.records import RecordsService
 
@@ -212,6 +214,28 @@ async def get_my_spending(
     from ai_api.services.spending import member_spending
 
     return await member_spending(db, member.id)
+
+
+class TopupIn(BaseModel):
+    amount_usd: float = Field(gt=0, lt=1e6)
+    purpose: str = Field(min_length=5, max_length=200)
+
+
+@router.post("/me/budget/topups", status_code=201, dependencies=[Depends(require_csrf)])
+async def add_my_topup(
+    body: TopupIn,
+    member: Member = Depends(current_member),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Spec 060: more advanced-model money for this month, no approval needed."""
+    try:
+        return await budget_gate.add_topup(
+            db, member.id, Decimal(str(body.amount_usd)), body.purpose.strip()
+        )
+    except budget_gate.TopupUnavailableError as exc:
+        raise HTTPException(
+            409, detail={"error": {"code": "topup_unavailable", "message": str(exc)}}
+        ) from exc
 
 
 @router.get("/me/usage/timeseries")

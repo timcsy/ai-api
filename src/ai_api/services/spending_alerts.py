@@ -109,7 +109,7 @@ def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None,
     lines = [f"  - {why[r]}" for r in reasons] or ["  - 用量比平常多，沒有其他明顯原因。"]
     return (
         "你好，\n\n"
-        f"你今天已使用約 ${today_usd:.2f} 美元，比平常多不少。這只是提醒，你仍可照常使用。\n\n"
+        f"你今天已使用約 ${today_usd:.2f} 美元，比平常多不少。這封信只是提醒。\n\n"
         + "\n".join(lines)
         + f"\n\n查看花費：\n{_public_base_url()}/dashboard\n\n— AI API Manager\n"
     )

@@ -170,11 +170,13 @@ def runs_out_month(plan: Plan, series: Series, today: date) -> str | None:
     return None
 
 
-def count_over_fair_share(money: Decimal, demands: Sequence[Decimal]) -> int:
-    """Share `money` from the smallest demand up; how many cannot be met in full."""
+def fair_share_level(money: Decimal, demands: Sequence[Decimal]) -> Decimal | None:
+    """Share `money` from the smallest demand up. The cap everybody else gets, or
+    None when all demands fit: light users are met first, heavy ones share the rest."""
     wanted = sorted(d for d in demands if d > 0)
     for i, d in enumerate(wanted):
-        if d > money / (len(wanted) - i):
-            return len(wanted) - i
+        share = money / (len(wanted) - i)
+        if d > share:
+            return share
         money -= d
-    return 0
+    return None

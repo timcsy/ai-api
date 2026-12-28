@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { AdvancedAllowance, type Allowance } from "@/components/advanced-allowance";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api-client";
@@ -13,6 +14,7 @@ interface Spending {
     reasons: string[];
     suggested_model: { slug: string; display_name: string; times_cheaper: number | null } | null;
   } | null;
+  allowance?: Allowance | null;
   models: {
     model: string;
     display_name: string | null;
@@ -25,7 +27,7 @@ interface Spending {
 const money = (n: number) => (n > 0 && n < 0.01 ? "不到 $0.01" : `$${n.toFixed(2)}`);
 
 /** Spec 059: today's spending is far above this member's usual. Shown only today. */
-function UnusualSpending({ alert }: { alert: NonNullable<Spending["alert"]> }) {
+function UnusualSpending({ alert, limited }: { alert: NonNullable<Spending["alert"]>; limited: boolean }) {
   const m = alert.suggested_model;
   const why: Record<string, string> = {
     expensive_model:
@@ -40,7 +42,7 @@ function UnusualSpending({ alert }: { alert: NonNullable<Spending["alert"]> }) {
   return (
     <Alert>
       <AlertDescription className="space-y-1">
-        <p className="font-medium">今天花得比平常多，你仍可照常使用。</p>
+        <p className="font-medium">今天花得比平常多。{!limited && "你仍可照常使用。"}</p>
         <ul className="list-disc space-y-1 pl-5">
           {lines.map((l) => (
             <li key={l}>{l}</li>
@@ -68,7 +70,7 @@ export function SpendingCard() {
         <CardDescription>依台灣時間計算，只有你看得到</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {s.alert && <UnusualSpending alert={s.alert} />}
+        {s.alert && <UnusualSpending alert={s.alert} limited={!!s.allowance} />}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <div className="text-xs text-muted-foreground">今天</div>
@@ -101,6 +103,7 @@ export function SpendingCard() {
             ))}
           </ul>
         )}
+        {s.allowance && <AdvancedAllowance allowance={s.allowance} />}
         {s.has_unpriced && (
           <p className="text-xs text-amber-700">⚠ 有些用量的模型還沒定價，花費為低估</p>
         )}

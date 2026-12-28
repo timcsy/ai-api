@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.auth import audit
 from ai_api.models import ActorType, AuditEventType, BudgetConfig
-from ai_api.services import budget, spending
+from ai_api.services import budget, budget_gate, spending
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -30,6 +30,12 @@ class BudgetIn(BaseModel):
     borrow_percent: int = Field(ge=0, le=100)
     member_daily_alert_usd: float | None = Field(default=None, gt=0, lt=1e6)
     member_alerts_enabled: bool
+    enforce: bool = False
+    advanced_allowance_usd: float | None = Field(default=None, gt=0, lt=1e6)
+    topup_max_usd: float | None = Field(default=None, gt=0, lt=1e6)
+    topup_max_count: int = Field(default=2, ge=0, le=20)
+    topup_pool_percent: int = Field(default=15, ge=0, le=100)
+    member_daily_cap_usd: float | None = Field(default=None, gt=0, lt=1e6)
 
     @model_validator(mode="after")
     def _check(self) -> BudgetIn:
@@ -67,6 +73,8 @@ async def _full(db: AsyncSession) -> dict[str, Any]:
         },
         "overview": await budget.overview(db, cfg) if cfg else None,
         "days": await budget.recent_days(db),
+        "topups": await budget_gate.month_topups(db),
+        "unpriced_models": await budget_gate.unpriced_models(db),
     }
 
 
@@ -105,6 +113,9 @@ async def put_budget(body: BudgetIn, db: AsyncSession = Depends(get_db_session))
     db.add(cfg)
     await _audit(db, body.model_dump(mode="json"))
     await db.commit()
+    # Enforcement reads the recorded day, so refresh it now instead of at the next hour.
+    await budget.record_day(db, cfg)
+    budget_gate.reset_cache()
     return await _full(db)
 
 

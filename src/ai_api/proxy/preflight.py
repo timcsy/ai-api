@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.models import Allocation
 from ai_api.proxy.allowlist import check_allowed, parse_provider
 from ai_api.proxy.guard import enforce_model_binding
+from ai_api.services import budget_gate
 from ai_api.services.allocations import AllocationService
 from ai_api.services.provider_credentials import (
     ProviderCredentialService,
@@ -182,6 +183,11 @@ async def run_preflight(
                 403,
                 allocation,
             )
+
+    # Annual budget (spec 060). Off unless an admin switched it on.
+    budget_message = await budget_gate.check(session, allocation, canonical_model)
+    if budget_message is not None:
+        return PreflightRejection("budget_limited", budget_message, 403, allocation)
 
     # Model binding.
     from fastapi import HTTPException

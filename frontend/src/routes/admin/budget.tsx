@@ -32,6 +32,12 @@ interface Config {
   borrow_percent: number;
   member_daily_alert_usd: number | null;
   member_alerts_enabled: boolean;
+  enforce: boolean;
+  advanced_allowance_usd: number | null;
+  topup_max_usd: number | null;
+  topup_max_count: number;
+  topup_pool_percent: number;
+  member_daily_cap_usd: number | null;
 }
 
 interface Overview {
@@ -51,6 +57,9 @@ interface Overview {
   everyday_configured: boolean;
   unpriced_calls: number;
   alert_threshold_usd: number;
+  advanced_limit_usd: number | null;
+  exhausted: boolean;
+  in_force: { advanced_allowance_usd: number; topup_max_usd: number; member_daily_cap_usd: number } | null;
 }
 
 interface BudgetDay {
@@ -68,6 +77,8 @@ interface BudgetResp {
   suggested: Config;
   overview: Overview | null;
   days: BudgetDay[];
+  topups: { member: string; amount_usd: number; purpose: string; created_at: string }[];
+  unpriced_models: string[];
 }
 
 const STATE: Record<State, { label: string; text: string; variant: "secondary" | "default" | "destructive" }> = {
@@ -89,7 +100,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   );
 }
 
-function OverviewCard({ o, preview }: { o: Overview; preview: boolean }) {
+function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; enforce: boolean }) {
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -131,7 +142,11 @@ function OverviewCard({ o, preview }: { o: Overview; preview: boolean }) {
                   : "照最近的速度，可以用到年度結束；使用人數增加時要再看。"}
               </li>
             )}
-            <li>如果已經正式啟用，現在會受影響的人數：{o.would_affect} 人。</li>
+            {o.exhausted && <li>年度總額已經用完{enforce && "，目前所有模型都暫停"}。</li>}
+            <li>
+              {enforce ? "目前" : "如果正式啟用，"}每人每月的進階額度是 {usd(o.advanced_limit_usd ?? 0)}
+              ，預計會受影響的人數：{o.would_affect} 人。
+            </li>
             {!o.everyday_configured && (
               <li>還沒有設定主力模型，所以無法判斷「省用」。請到「模型」頁設定一個主力並勾選新安裝預設。</li>
             )}
@@ -144,35 +159,31 @@ function OverviewCard({ o, preview }: { o: Overview; preview: boolean }) {
 }
 
 // Text fields stay text while typing; converted once on preview / save.
-type Form = Omit<Config, "total_amount" | "twd_per_usd" | "month_weights" | "reserve_percent" | "borrow_percent" | "member_daily_alert_usd"> & {
-  total_amount: string;
-  twd_per_usd: string;
-  month_weights: string[];
-  reserve_percent: string;
-  borrow_percent: string;
-  member_daily_alert_usd: string;
-};
+const PLAIN = ["twd_per_usd", "reserve_percent", "borrow_percent", "topup_max_count", "topup_pool_percent"] as const;
+// Blank means "work it out from usage".
+const AUTO = ["member_daily_alert_usd", "advanced_allowance_usd", "topup_max_usd", "member_daily_cap_usd"] as const;
+type TextKey = "total_amount" | (typeof PLAIN)[number] | (typeof AUTO)[number];
+type Form = Omit<Config, TextKey | "month_weights"> & Record<TextKey, string> & { month_weights: string[] };
 
-const toForm = (c: Config): Form => ({
-  ...c,
-  total_amount: c.total_amount === null ? "" : String(c.total_amount),
-  twd_per_usd: String(c.twd_per_usd),
-  month_weights: c.month_weights.map(String),
-  reserve_percent: String(c.reserve_percent),
-  borrow_percent: String(c.borrow_percent),
-  member_daily_alert_usd: c.member_daily_alert_usd === null ? "" : String(c.member_daily_alert_usd),
-});
+const text = (n: number | null) => (n === null ? "" : String(n));
+const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
+
+function toForm(c: Config): Form {
+  const texts = Object.fromEntries((["total_amount", ...PLAIN, ...AUTO] as const).map((k) => [k, text(c[k])]));
+  return { ...c, ...(texts as Record<TextKey, string>), month_weights: c.month_weights.map(String) };
+}
 
 function toConfig(f: Form): Config | null {
-  const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
+  const plain = Object.fromEntries(PLAIN.map((k) => [k, num(f[k])])) as Record<(typeof PLAIN)[number], number>;
+  const auto = Object.fromEntries(
+    AUTO.map((k) => [k, f[k].trim() === "" ? null : num(f[k])]),
+  ) as Record<(typeof AUTO)[number], number | null>;
   const c: Config = {
     ...f,
+    ...plain,
+    ...auto,
     total_amount: num(f.total_amount),
-    twd_per_usd: num(f.twd_per_usd),
     month_weights: f.month_weights.map(num),
-    reserve_percent: num(f.reserve_percent),
-    borrow_percent: num(f.borrow_percent),
-    member_daily_alert_usd: f.member_daily_alert_usd.trim() === "" ? null : num(f.member_daily_alert_usd),
   };
   const within = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
   const ok =
@@ -184,7 +195,9 @@ function toConfig(f: Form): Config | null {
     c.month_weights.some((w) => w > 0) &&
     within(c.reserve_percent, 0, 50) &&
     within(c.borrow_percent, 0, 100) &&
-    (c.member_daily_alert_usd === null || c.member_daily_alert_usd > 0);
+    within(c.topup_max_count, 0, 20) &&
+    within(c.topup_pool_percent, 0, 100) &&
+    AUTO.every((k) => c[k] === null || Number(c[k]) > 0);
   return ok ? c : null;
 }
 
@@ -218,14 +231,16 @@ function BudgetForm({ data }: { data: BudgetResp }) {
   });
 
   const shown = preview ?? data.overview;
-  const field = (id: keyof Form & string, label: string, type = "text", hint?: string) => (
+  const auto = (k: TextKey, now: number | null | undefined, more: string) =>
+    `${form[k].trim() === "" ? `空白＝自動${now ? `，目前約 ${usd(now)}` : ""}。` : ""}${more}`;
+  const field = (id: TextKey | "start_date" | "end_date", label: string, type = "text", hint?: string) => (
     <div className="space-y-1">
       <Label htmlFor={`b-${id}`}>{label}</Label>
       <Input
         id={`b-${id}`}
         type={type}
         inputMode={type === "text" ? "decimal" : undefined}
-        value={form[id] as string}
+        value={form[id]}
         onChange={(e) => set({ [id]: e.target.value })}
       />
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
@@ -234,7 +249,7 @@ function BudgetForm({ data }: { data: BudgetResp }) {
 
   return (
     <>
-      {shown && <OverviewCard o={shown} preview={preview !== null} />}
+      {shown && <OverviewCard o={shown} preview={preview !== null} enforce={form.enforce} />}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">預算設定</CardTitle>
@@ -300,11 +315,43 @@ function BudgetForm({ data }: { data: BudgetResp }) {
                   "member_daily_alert_usd",
                   "提醒門檻（美元／天）",
                   "text",
-                  `空白＝自動${shown ? `，目前約 ${usd(shown.alert_threshold_usd)}` : ""}。還要達到本人平常的三倍才會提醒。`,
+auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人平常的三倍才會提醒。"),
                 )}
               </div>
             </div>
           </details>
+          <div className="space-y-4 rounded-md border p-3">
+            <div className="flex items-start gap-2">
+              <Switch id="b-enforce" checked={form.enforce} onCheckedChange={(v) => set({ enforce: v })} />
+              <div>
+                <Label htmlFor="b-enforce">正式啟用（開始限制進階模型）</Label>
+                <p className="text-xs text-muted-foreground">
+                  關閉時只計算。開啟後約一分鐘生效，隨時可以關掉。主力模型只受年度總額與每日安全上限限制。
+                </p>
+              </div>
+            </div>
+            {form.enforce && data.unpriced_models.length > 0 && (
+              <p className="break-words text-sm text-amber-700">
+                ⚠ 這些模型還沒定價，啟用後會被拒絕，請先到「模型」頁補上：{data.unpriced_models.join("、")}
+              </p>
+            )}
+            {form.enforce && shown && !shown.everyday_configured && (
+              <p className="text-sm text-amber-700">⚠ 還沒有設定主力模型，啟用後所有模型都會算成進階。</p>
+            )}
+            <details>
+              <summary className="cursor-pointer text-sm font-medium">額度與加額（可以不改）</summary>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {field("advanced_allowance_usd", "每人每月進階額度（美元）", "text",
+                  auto("advanced_allowance_usd", shown?.in_force?.advanced_allowance_usd, "偏緊時會自動縮小。"))}
+                {field("topup_max_usd", "自助加額，單次最多（美元）", "text",
+                  auto("topup_max_usd", shown?.in_force?.topup_max_usd, ""))}
+                {field("topup_max_count", "自助加額，每人每月次數")}
+                {field("topup_pool_percent", "加額總量（本月額度的 %）")}
+                {field("member_daily_cap_usd", "個人每日安全上限（美元）", "text",
+                  auto("member_daily_cap_usd", shown?.in_force?.member_daily_cap_usd, "防止金鑰外流或程式失控。"))}
+              </div>
+            </details>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
@@ -333,7 +380,10 @@ export function AdminBudgetPage() {
       <div>
         <h1 className="text-3xl font-bold">年度預算</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          目前只計算與提醒，不會限制任何人。花費只包含經過這個系統的用量。
+          {q.data?.config?.enforce
+            ? "已正式啟用：狀態每小時更新一次，年度用完到開始暫停最多差一小時。"
+            : "目前只計算與提醒，不會限制任何人。"}
+          花費只包含經過這個系統的用量。
         </p>
       </div>
       {q.error && (
@@ -342,6 +392,31 @@ export function AdminBudgetPage() {
         </Alert>
       )}
       {q.data && <BudgetForm data={q.data} />}
+      {q.data && q.data.topups.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">本月自助加額</h2>
+          <Table className="responsive-table">
+            <TableHeader>
+              <TableRow>
+                <TableHead>成員</TableHead>
+                <TableHead className="text-right">金額</TableHead>
+                <TableHead>用途</TableHead>
+                <TableHead>時間</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data.topups.map((t) => (
+                <TableRow key={`${t.member}-${t.created_at}`}>
+                  <TableCell data-label="成員">{t.member}</TableCell>
+                  <TableCell data-label="金額" className="text-right">{usd(t.amount_usd)}</TableCell>
+                  <TableCell data-label="用途">{t.purpose}</TableCell>
+                  <TableCell data-label="時間">{new Date(t.created_at).toLocaleString("zh-TW")}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+      )}
       {q.data && q.data.days.length > 0 && (
         <section>
           <h2 className="mb-3 text-xl font-semibold">每日紀錄</h2>

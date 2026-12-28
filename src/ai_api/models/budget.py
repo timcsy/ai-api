@@ -11,6 +11,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -40,6 +41,13 @@ class BudgetConfig(Base):
     member_alerts_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Spec 060. Off: only computed and shown. NULL amounts → worked out from usage.
+    enforce: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    advanced_allowance_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    topup_max_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    topup_max_count: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    topup_pool_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
+    member_daily_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
 
     __table_args__ = (CheckConstraint("id = 1", name="ck_budget_config_singleton"),)
 
@@ -56,6 +64,11 @@ class BudgetDay(Base):
     forecast_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
     would_affect: Mapped[int] = mapped_column(Integer, nullable=False)
     alerted_members: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Spec 060: the limits in force (or that would have been). NULL on older rows.
+    advanced_limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
+    allowance_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
+    daily_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
+    exhausted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -77,3 +90,20 @@ class SpendingAlert(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (UniqueConstraint("member_id", "day", name="uq_spending_alert_member_day"),)
+
+
+class BudgetTopup(Base):
+    """Extra advanced-model money a member took for themselves; valid for that month."""
+
+    __tablename__ = "budget_topups"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    member_id: Mapped[str] = mapped_column(
+        String(26), ForeignKey("members.id", ondelete="CASCADE"), nullable=False
+    )
+    month: Mapped[date] = mapped_column(Date, nullable=False)  # first day of the month
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("ix_budget_topups_month_member", "month", "member_id"),)

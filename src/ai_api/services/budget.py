@@ -38,9 +38,17 @@ SUGGESTED: dict[str, Any] = {
     "borrow_percent": 20,
     "member_daily_alert_usd": None,
     "member_alerts_enabled": True,
+    "enforce": False,
+    "advanced_allowance_usd": None,
+    "topup_max_usd": None,
+    "topup_max_count": 2,
+    "topup_pool_percent": 15,
+    "member_daily_cap_usd": None,
 }
 USAGE_DAYS = 60
 MIN_ALERT_USD = Decimal(1)
+MIN_ALLOWANCE_USD = Decimal(5)
+DAILY_CAP_TIMES = 10  # runaway protection, far above any alert
 
 
 @dataclass(frozen=True)
@@ -135,35 +143,95 @@ async def member_usage(db: AsyncSession, now: datetime) -> MemberUsage:
     return out
 
 
+def _p95(values: list[Decimal], at_least: Decimal) -> Decimal:
+    """What only 1 in 20 exceeded. Stable whatever the prices are this year."""
+    values = sorted(v for v in values if v > 0)
+    top = values[int(len(values) * 0.95)] if values else at_least
+    return max(top, at_least).quantize(Decimal("0.01"))
+
+
 def alert_threshold(cfg: BudgetConfig, usage: MemberUsage, today: date) -> Decimal:
     """The admin's number, or what only 1 in 20 member-days exceeded recently."""
     if cfg.member_daily_alert_usd is not None:
         return Decimal(cfg.member_daily_alert_usd)
-    totals = sorted(
-        t for days in usage.values() for d, m in days.items() if d < today and (t := sum(m.values())) > 0
+    return _p95(
+        [sum(m.values(), bm.ZERO) for days in usage.values() for d, m in days.items() if d < today],
+        MIN_ALERT_USD,
     )
-    if not totals:
-        return MIN_ALERT_USD
-    return max(Decimal(totals[int(len(totals) * 0.95)]), MIN_ALERT_USD).quantize(Decimal("0.01"))
 
 
-def _would_affect(
-    state: bm.State, usage: MemberUsage, costs: ModelCosts, today: date, days_left: int, money: Decimal
-) -> int:
-    """How many people step 3 would have limited. A count, never a list."""
-    week = [today - timedelta(days=i) for i in range(1, bm.AVERAGE_DAYS + 1)]
-    if state == "tight":
-        demands = [
-            sum((sum(days[d].values(), bm.ZERO) for d in week if d in days), bm.ZERO) / len(week) * days_left
-            for days in usage.values()
-        ]
-        return bm.count_over_fair_share(money, demands)
-    if state == "saving":
-        return sum(
-            any(m not in costs.everyday for d in [*week, today] for m in days.get(d, {}))
-            for days in usage.values()
+def _advanced(
+    days: dict[date, dict[str, Decimal]], costs: ModelCosts, start: date, end: date
+) -> Decimal:
+    return sum(
+        (
+            cost
+            for d, by_model in days.items()
+            if start <= d <= end
+            for model, cost in by_model.items()
+            if model not in costs.everyday
+        ),
+        bm.ZERO,
+    )
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The numbers in force this hour, or that would be if enforcement were on."""
+
+    allowance: Decimal  # advanced models, per member per month
+    advanced: Decimal  # the same after the state is taken into account
+    daily_cap: Decimal
+    would_affect: int  # a count, never a list
+
+
+def _limits(
+    cfg: BudgetConfig,
+    state: bm.State,
+    usage: MemberUsage,
+    costs: ModelCosts,
+    today: date,
+    last: date,
+    allotment: Decimal,
+    series: bm.Series,
+) -> Limits:
+    yesterday = today - timedelta(days=1)
+    month, week = today.replace(day=1), today - timedelta(days=bm.AVERAGE_DAYS)
+    allowance = (
+        Decimal(cfg.advanced_allowance_usd)
+        if cfg.advanced_allowance_usd is not None
+        else _p95(
+            [_advanced(d, costs, today - timedelta(days=30), yesterday) for d in usage.values()],
+            MIN_ALLOWANCE_USD,
         )
-    return 0
+    )
+    days_left = (last - yesterday).days
+    spent = {m: _advanced(d, costs, month, today) for m, d in usage.items()}
+    recent = {m: _advanced(d, costs, week, yesterday) for m, d in usage.items()}
+    demands = [spent[m] + recent[m] / bm.AVERAGE_DAYS * days_left for m in usage]
+
+    limit = allowance
+    if state == "saving":
+        limit = bm.ZERO
+        affected = sum(1 for m in usage if spent[m] or recent[m])
+    else:
+        if state == "tight":
+            # What everything else (everyday models, service accounts) will need.
+            other = series.spent(month, today) - sum(spent.values(), bm.ZERO)
+            pace = series.spent(week, yesterday) - sum(recent.values(), bm.ZERO)
+            other += pace / bm.AVERAGE_DAYS * days_left
+            money = allotment * (100 - cfg.topup_pool_percent) / 100 - other
+            level = bm.fair_share_level(max(money, bm.ZERO), demands)
+            limit = allowance if level is None else min(allowance, level)
+        affected = sum(1 for d in demands if d > limit)
+    return Limits(
+        allowance=allowance,
+        advanced=limit.quantize(Decimal("0.01")),
+        daily_cap=Decimal(cfg.member_daily_cap_usd)
+        if cfg.member_daily_cap_usd is not None
+        else alert_threshold(cfg, usage, today) * DAILY_CAP_TIMES,
+        would_affect=affected,
+    )
 
 
 def _usd(v: Decimal | None) -> float | None:
@@ -223,6 +291,9 @@ async def overview(
         "everyday_configured": costs.default is not None,
         "unpriced_calls": int(unpriced or 0),
         "alert_threshold_usd": _usd(alert_threshold(cfg, usage, today)),
+        "advanced_limit_usd": None,
+        "exhausted": False,
+        "in_force": None,
     }
     if today < plan.start or today > plan.end:
         out["phase"] = "not_started" if today < plan.start else "ended"
@@ -236,6 +307,7 @@ async def overview(
     state = bm.current_state(plan, series, today, costs.default is not None)
     days_left = (last - yesterday).days
     today_spent = series.spent(today, today)
+    limits = _limits(cfg, state, usage, costs, today, last, allotment, series)
     out.update(
         state=state,
         reserve_usd=_usd(bm.reserve(plan, today)),
@@ -249,9 +321,16 @@ async def overview(
         everyday_reserve_usd=_usd(bm.everyday_reserve(plan, series, yesterday))
         if costs.default
         else None,
-        would_affect=_would_affect(
-            state, usage, costs, today, days_left, max(allotment - month_spent, bm.ZERO)
-        ),
+        would_affect=limits.would_affect,
+        advanced_limit_usd=_usd(limits.advanced),
+        exhausted=series.spent(plan.start, today) >= plan.total_usd,
+        in_force={
+            "advanced_allowance_usd": _usd(limits.allowance),
+            "topup_max_usd": _usd(
+                limits.allowance if cfg.topup_max_usd is None else Decimal(cfg.topup_max_usd)
+            ),
+            "member_daily_cap_usd": _usd(limits.daily_cap),
+        },
         runs_out_on=bm.runs_out_month(plan, series, today),
         enough_data=average is not None,
     )
@@ -269,25 +348,25 @@ async def recent_days(db: AsyncSession, limit: int = 60) -> list[dict[str, Any]]
             "forecast_usd": _usd(r.forecast_usd),
             "would_affect": r.would_affect,
             "alerted_members": r.alerted_members,
+            "advanced_limit_usd": _usd(r.advanced_limit_usd),
         }
         for r in rows
     ]
 
 
-async def run_check(db: AsyncSession) -> str:
-    """Hourly job: record the day, tell admins when the state changes, alert members."""
-    from ai_api.services import spending_alerts
+def _dec(v: float | None) -> Decimal | None:
+    return None if v is None else Decimal(str(v))
 
-    cfg = await get_config(db)
-    if cfg is None:
-        return "not configured"
+
+async def record_day(
+    db: AsyncSession, cfg: BudgetConfig, usage: MemberUsage | None = None
+) -> tuple[dict[str, Any], BudgetDay | None]:
+    """Compute now and keep it as today's record; admins hear about a changed state."""
     now = spending.utcnow()
     today = spending.local_day_start(now).date()
-    usage = await member_usage(db, now)
     o = await overview(db, cfg, usage)
     if o["phase"] != "active":
-        return str(o["phase"])
-
+        return o, None
     latest = (
         await db.execute(select(BudgetDay).order_by(BudgetDay.day.desc()).limit(1))
     ).scalar_one_or_none()
@@ -296,9 +375,11 @@ async def run_check(db: AsyncSession) -> str:
     row.state = o["state"]
     row.allotment_usd = Decimal(str(o["month_allotment_usd"]))
     row.spent_usd = Decimal(str(o["month_spent_usd"]))
-    row.forecast_usd = (
-        None if o["month_forecast_usd"] is None else Decimal(str(o["month_forecast_usd"]))
-    )
+    row.forecast_usd = _dec(o["month_forecast_usd"])
+    row.advanced_limit_usd = _dec(o["advanced_limit_usd"])
+    row.allowance_usd = _dec(o["in_force"]["advanced_allowance_usd"])
+    row.daily_cap_usd = _dec(o["in_force"]["member_daily_cap_usd"])
+    row.exhausted = o["exhausted"]
     row.would_affect = o["would_affect"]
     row.updated_at = now
     db.add(row)
@@ -312,7 +393,22 @@ async def run_check(db: AsyncSession) -> str:
             details={"previous": previous, "state": o["state"], "would_affect": o["would_affect"]},
         )
     await db.commit()
+    return o, row
 
+
+async def run_check(db: AsyncSession) -> str:
+    """Hourly job: record the day, then alert members who spend unusually much."""
+    from ai_api.services import spending_alerts
+
+    cfg = await get_config(db)
+    if cfg is None:
+        return "not configured"
+    now = spending.utcnow()
+    today = spending.local_day_start(now).date()
+    usage = await member_usage(db, now)
+    o, row = await record_day(db, cfg, usage)
+    if row is None:
+        return str(o["phase"])
     alerted = 0
     if cfg.member_alerts_enabled:
         alerted = await spending_alerts.alert_members(
