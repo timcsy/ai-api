@@ -37,8 +37,8 @@ helm rev 25**（tew 已於 2026-08-07 退役，舊敘述的 rev 數字是當時 
 近期以 **spec 編號**追蹤：階段 41=spec 055（帳號登入）、42=spec 056（逐筆記錄）、43=spec 057
 （第一方 OAuth）、44（成員/分配批次+篩選）；另有一批**無 spec 直接動工**的維護與部署硬化
 （OCR 圖片 passthrough、chat/completions 串流、STT/diarize 修正、multipart、nginx `/v1` timeout、
-Dockerfile frozen-deps 慢拉治本、tew→ccsh 遷移）。**階段 35 供應鏈**（starlette/FastAPI major bump）
-規劃中的是階段 45（年度預算下的自動額度）。逐階段細節見〈路線圖〉與
+Dockerfile frozen-deps 慢拉治本、tew→ccsh 遷移）。**階段 35 供應鏈**（starlette/FastAPI
+major bump）已於 2026-12-29 完成；規劃中的是階段 45（年度預算下的自動額度）。逐階段細節見〈路線圖〉與
 `history/completed-phases-detail.md`；因果轉移見 `history/NNN-*.md`；否決選項見 `history/tombstones.md`。
 
 ## 架構
