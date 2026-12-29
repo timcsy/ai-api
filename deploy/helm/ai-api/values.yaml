@@ -165,12 +165,12 @@ upstreamBurstDetector:
 budgetCheck:
   enabled: true
   schedule: "15 * * * *"
-# Spec 061: daily key and call-ownership housekeeping (19:45 UTC = 03:45 in Taiwan).
+# Spec 061: daily key and call-ownership housekeeping (01:00 UTC = 09:00 in Taiwan).
 keyUpkeep:
   enabled: true
-  schedule: "45 19 * * *"
-  # Switch off sign-ins unused for 90 days. Look at --dry-run before turning it on.
-  disableIdleKeys: false
+  schedule: "0 1 * * *"
+  # Mail people about sign-ins unused for 90 days. Nothing is switched off by itself.
+  remindIdleKeys: false
 notificationCleanup:
   enabled: true
   schedule: "30 3 * * *"  # daily 03:30 UTC

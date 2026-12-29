@@ -19,14 +19,17 @@ async def _main() -> int:
                 kinds = Counter(k.kind or "older" for k in await key_upkeep.idle_keys(session))
                 print(f"key_upkeep: would disable {sum(kinds.values())} {dict(kinds)}")
                 return 0
+            if "--disable-and-tell" in sys.argv:  # by hand, after the maintainer agreed
+                off, told, failed = await key_upkeep.disable_and_tell(session)
+                print(f"key_upkeep: disabled={off} owners_told={told} not_reached={failed}")
+                return 0
             owners = await key_upkeep.fill_call_owners(session)
-            # Off until the first list has been looked at (spec 061 FR-018).
-            disabled = (
-                await key_upkeep.disable_idle_keys(session)
-                if os.environ.get("DISABLE_IDLE_KEYS") == "true"
+            reminded = (
+                await key_upkeep.remind(session)
+                if os.environ.get("REMIND_IDLE_KEYS") == "true"
                 else "off"
             )
-            print(f"key_upkeep: owners_filled={owners} disabled={disabled}")
+            print(f"key_upkeep: owners_filled={owners} reminded={reminded}")
         return 0
     except Exception as exc:
         print(f"key_upkeep failed: {exc}", file=sys.stderr)

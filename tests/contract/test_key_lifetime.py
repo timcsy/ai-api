@@ -106,7 +106,7 @@ async def _keys(*specs: tuple[str, str | None, int, int | None]) -> str:
         await s.flush()
         for i, (name, kind, created, used) in enumerate(specs):
             s.add(Credential(
-                id=str(ULID()), member_id=m.id, name=name, kind=kind, token_fingerprint=f"{i:064d}", token_prefix="p",
+                id=str(ULID()), member_id=m.id, name=name, kind=kind, token_fingerprint=f"{m.id}{i}", token_prefix="p",
                 created_at=NOW - timedelta(days=created),
                 last_used_at=None if used is None else NOW - timedelta(days=used)))
         await s.commit()
@@ -189,3 +189,45 @@ async def test_reissuing_cannot_revive_a_stopped_key(
     await _edit(**change)
     key = (await app_client.get("/me/credentials")).json()[0]
     assert (await app_client.post(f"/me/credentials/{key['id']}/rotate", headers=csrf)).status_code == 409
+
+
+@pytest.fixture
+def mails(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
+    sent: list[tuple[str, str, str]] = []
+
+    async def fake(_db: Any, *, to: str, subject: str, body: str) -> bool:
+        sent.append((to, subject, body))
+        return True
+
+    monkeypatch.setattr(key_upkeep, "send_member_email", fake)
+    return sent
+
+
+async def test_switching_off_tells_the_owner_once(app_client: AsyncClient, mails: list[tuple[str, str, str]]) -> None:
+    await _keys(("old-a", "own_device", 200, 91), ("old-b", None, 91, None), ("fine", "own_device", 200, 1))
+    async with get_sessionmaker()() as s:
+        assert await key_upkeep.disable_and_tell(s) == (2, 1, [])
+        assert await key_upkeep.disable_and_tell(s) == (0, 0, [])
+    [(_to, subject, body)] = mails
+    assert "2 把" in subject and "old-a" in body and "old-b" in body and "fine" not in body
+    assert "http" in body
+
+
+async def test_later_only_a_reminder_once_per_idle_period(
+    app_client: AsyncClient, mails: list[tuple[str, str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _keys(("old-a", "own_device", 200, 91), ("script", "program", 200, 150))
+    async with get_sessionmaker()() as s:
+        assert await key_upkeep.remind(s) == (1, [])
+        assert await key_upkeep.remind(s) == (0, [])
+        assert "old-a" in mails[0][2] and "script" not in mails[0][2]
+        assert not (await s.scalars(select(Credential).where(Credential.disabled_at.is_not(None)))).all()
+
+        async def refuse(*a: Any, **k: Any) -> bool:
+            return False
+
+        monkeypatch.setattr(key_upkeep, "send_member_email", refuse)
+        await _keys(("old-c", "own_device", 200, 91))
+        count, failed = await key_upkeep.remind(s)  # not delivered: tried again tomorrow
+        assert (count, len(failed)) == (0, 1)
+        assert len((await key_upkeep.remind(s))[1]) == 1
