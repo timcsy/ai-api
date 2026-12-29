@@ -18,8 +18,8 @@
 
 ## Phase 4: Polish
 
-- [ ] T008 全套測試、quickstart、部署
-- [ ] T009 更新 knowledge 的 vision、history、進行中檔
+- [X] T008 全套測試、quickstart、部署
+- [X] T009 更新 knowledge 的 vision、history、進行中檔
 
 ## Dependencies
 
