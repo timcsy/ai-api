@@ -3,7 +3,7 @@
 `check()` is the only thing on the request path. It reads a policy cached for a
 minute, computed hourly by `budget.run_check`; while the switch is off it does
 nothing else. Any failure lets the call through: a missed limit costs a little
-money, a broken limiter would stop the whole school.
+money, a broken limiter would stop everybody.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ class TopupUnavailableError(ValueError):
 class Policy:
     state: str
     exhausted: bool
-    advanced_limit: Decimal | None  # None → no number known, do not limit
+    quota: Decimal | None  # per member this month; None → not known yet, do not limit
     daily_cap: Decimal | None
     topup_max: Decimal | None
     topup_max_count: int
@@ -79,40 +79,45 @@ async def unpriced_models(db: AsyncSession) -> list[str]:
     return sorted(await _unpriced(db, models))
 
 
-async def _load_policy(db: AsyncSession) -> Policy | None:
-    """None when the budget is not set, not enforced, or outside its period."""
-    cfg = await db.get(BudgetConfig, 1)
-    if cfg is None or not cfg.enforce:
-        return None
+def _in_period(cfg: BudgetConfig) -> bool:
+    return cfg.start_date <= spending.local_day_start(spending.utcnow()).date() <= cfg.end_date
+
+
+async def _build_policy(db: AsyncSession, cfg: BudgetConfig) -> Policy:
     now = spending.utcnow()
-    today = spending.local_day_start(now).date()
-    if not cfg.start_date <= today <= cfg.end_date:
-        return None
+    month = spending.local_month_start(now).date()
     day = (
         await db.execute(select(BudgetDay).order_by(BudgetDay.day.desc()).limit(1))
     ).scalar_one_or_none()
-    fresh = (
-        day is not None
-        and now - pricing._aware(day.updated_at) <= STALE_AFTER
-        and day.day.replace(day=1) == today.replace(day=1)
-    )
-    if day is not None and now - pricing._aware(day.updated_at) > STALE_AFTER:
+    fresh = day is not None and now - pricing._aware(day.updated_at) <= STALE_AFTER
+    if day is not None and not fresh:
         logger.error("budget check has not run since %s; not limiting by state", day.updated_at)
-    allowance = cfg.advanced_allowance_usd or (day.allowance_usd if day else None)
+    if day is not None and day.day.replace(day=1) != month:
+        day = None  # last month's numbers say nothing about this one
+    now_ok = day if fresh else None  # the state must be recent; the quota holds all month
+    quota = day.quota_usd if day else None
     models = list((await db.execute(select(ModelCatalog))).scalars())
     default = model_roles.install_default(models)
     return Policy(
-        state=day.state if day and fresh else "ample",
-        exhausted=bool(day and fresh and day.exhausted),
-        advanced_limit=day.advanced_limit_usd if day and fresh else allowance,
+        state=now_ok.state if now_ok else "ample",
+        exhausted=bool(now_ok and now_ok.exhausted),
+        quota=quota,
         daily_cap=cfg.member_daily_cap_usd or (day.daily_cap_usd if day else None),
-        topup_max=cfg.topup_max_usd or allowance,
+        topup_max=cfg.topup_max_usd or quota,
         topup_max_count=cfg.topup_max_count,
-        topup_pool=(day.allotment_usd if day and fresh else Decimal(0)) * cfg.topup_pool_percent / 100,
+        topup_pool=(now_ok.allotment_usd if now_ok else Decimal(0)) * cfg.topup_pool_percent / 100,
         everyday=frozenset(m.slug for m in models if model_roles.effective_role(m) == "everyday"),
         unpriced=await _unpriced(db, models),
         suggestion=default.display_name if default else None,
     )
+
+
+async def _load_policy(db: AsyncSession) -> Policy | None:
+    """None when the budget is not set, not enforced, or outside its period."""
+    cfg = await db.get(BudgetConfig, 1)
+    if cfg is None or not cfg.enforce or not _in_period(cfg):
+        return None
+    return await _build_policy(db, cfg)
 
 
 async def _policy(db: AsyncSession) -> Policy | None:
@@ -122,27 +127,23 @@ async def _policy(db: AsyncSession) -> Policy | None:
     return _cache[1]
 
 
-async def _spent(db: AsyncSession, member_id: str, everyday: frozenset[str]) -> tuple[Decimal, Decimal]:
-    """(today on all models, this month on advanced models)."""
+async def _spent(db: AsyncSession, member_id: str) -> tuple[Decimal, Decimal]:
+    """(today, this month), on all models."""
     now = spending.utcnow()
     today = case((CallRecord.started_at >= spending.local_day_start(now), CallRecord.cost_usd), else_=0)
-    rows = await db.execute(
-        select(CallRecord.model, func.sum(CallRecord.cost_usd), func.sum(today))
-        .join(Allocation, Allocation.id == CallRecord.allocation_id)
-        .where(
-            Allocation.member_id == member_id,
-            Allocation.is_service_allocation.is_(False),
-            CallRecord.outcome == CallOutcome.success,
-            CallRecord.started_at >= spending.local_month_start(now),
+    day, month = (
+        await db.execute(
+            select(func.sum(today), func.sum(CallRecord.cost_usd))
+            .join(Allocation, Allocation.id == CallRecord.allocation_id)
+            .where(
+                Allocation.member_id == member_id,
+                Allocation.is_service_allocation.is_(False),
+                CallRecord.outcome == CallOutcome.success,
+                CallRecord.started_at >= spending.local_month_start(now),
+            )
         )
-        .group_by(CallRecord.model)
-    )
-    day = month = Decimal(0)
-    for model, cost, cost_today in rows:
-        day += Decimal(str(cost_today or 0))
-        if model not in everyday:
-            month += Decimal(str(cost or 0))
-    return day, month
+    ).one()
+    return Decimal(str(day or 0)), Decimal(str(month or 0))
 
 
 async def _topups(db: AsyncSession, member_id: str | None = None) -> tuple[int, Decimal]:
@@ -158,7 +159,7 @@ async def _topups(db: AsyncSession, member_id: str | None = None) -> tuple[int, 
 
 async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> str | None:
     if p.exhausted:
-        return "全校的年度 AI 預算已用完，目前所有模型都暫停。請向管理員詢問何時恢復。"
+        return "年度 AI 預算已用完，目前所有模型都暫停。請向管理員詢問何時恢復。"
     if model in p.unpriced:
         return f"模型 {model} 還沒有設定定價，無法計入預算，暫時不能使用。請通知管理員補上定價，或改用其他模型。"
     everyday = model in p.everyday
@@ -168,23 +169,20 @@ async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> st
         else ""
     )
     if p.state == "saving" and not everyday:
-        return f"本月預算只夠大家使用主力模型，進階模型暫停到下個月 1 日。{instead}"
-    if p.daily_cap is None and (everyday or p.advanced_limit is None):
+        return f"本月預算只夠大家使用主力模型，其他模型暫停到下個月 1 日。{instead}"
+    if p.daily_cap is None and (everyday or p.quota is None):
         return None
-    today, advanced = await _spent(db, member_id, p.everyday)
+    today, month = await _spent(db, member_id)
     if p.daily_cap is not None and today >= p.daily_cap:
         return (
             f"你今天的花費已達每日安全上限 ${p.daily_cap:.2f}，明天 0 點恢復。"
             "如果這不是你自己用的，請到網站的「金鑰」頁撤銷可疑的金鑰。"
         )
-    if everyday or p.advanced_limit is None:
-        return None
-    limit = p.advanced_limit + (await _topups(db, member_id))[1]
-    if advanced < limit:
+    if everyday or p.quota is None or month < p.quota + (await _topups(db, member_id))[1]:
         return None
     return (
-        f"你本月的進階模型額度 ${limit:.2f} 已用完，下個月 1 日恢復。{instead}"
-        "若確實需要，可到網站首頁自助加額，填用途後立即生效。"
+        f"你本月的額度已用完，下個月 1 日恢復。{instead}"
+        "若確實需要其他模型，可到網站首頁自助加額，填用途後立即生效。"
     )
 
 
@@ -216,42 +214,81 @@ async def check(db: AsyncSession, allocation: Allocation, model: str) -> str | N
         return None
 
 
-async def allowance(db: AsyncSession, member_id: str) -> dict[str, Any] | None:
-    """What this member sees about their own advanced-model money; None when not enforced."""
-    p = await _load_policy(db)
-    if p is None or p.advanced_limit is None:
-        return None
-    count, extra = await _topups(db, member_id)
-    _, used = await _spent(db, member_id, p.everyday)
-    return {
-        "state": p.state,
-        "limit_usd": round(float(p.advanced_limit + extra), 2),
-        "used_usd": round(float(used), 2),
-        "topup_max_usd": round(float(p.topup_max or 0), 2),
-        "topups_left": 0 if p.state == "saving" else max(p.topup_max_count - count, 0),
+async def quota(db: AsyncSession, member_id: str) -> dict[str, Any]:
+    """What this member sees: one percentage, by the same numbers `_decide` uses."""
+    month = spending.local_month_start(spending.utcnow()).date()
+    cfg = await db.get(BudgetConfig, 1)
+    out: dict[str, Any] = {
+        "status": "not_started",
+        "percent": None,
+        "enforced": bool(cfg and cfg.enforce),
+        "resets_on": (month + timedelta(days=32)).replace(day=1).isoformat(),
+        "starts_on": cfg.start_date.isoformat() if cfg and cfg.start_date > month else None,
+        "topup": None,
     }
+    if cfg is None or not _in_period(cfg):
+        return out
+    out["starts_on"] = None
+    p = await _build_policy(db, cfg)
+    if p.quota is None:
+        return out
+    count, extra = await _topups(db, member_id)
+    _, used = await _spent(db, member_id)
+    out["percent"] = int(used * 100 / (p.quota + extra))  # rounded down: 100 means used up
+    out["status"] = "counting"
+    if not cfg.enforce:
+        return out
+    if p.exhausted or p.state == "saving":
+        out["status"] = "exhausted" if p.exhausted else "saving"
+        return out
+    out["topup"] = {
+        "max_percent": _as_percent(p.topup_max or Decimal(0), p.quota),
+        "left": max(p.topup_max_count - count, 0),
+    }
+    return out
+
+
+async def twd_per_usd(db: AsyncSession) -> float | None:
+    rate = await db.scalar(select(BudgetConfig.twd_per_usd).where(BudgetConfig.id == 1))
+    return None if rate is None else float(rate)
+
+
+def _as_percent(amount: Decimal, of: Decimal) -> int:
+    return int(max(amount, Decimal(0)) * 100 / of)
 
 
 async def add_topup(
-    db: AsyncSession, member_id: str, amount: Decimal, purpose: str
+    db: AsyncSession,
+    member_id: str,
+    purpose: str,
+    *,
+    percent: int | None = None,
+    amount: Decimal | None = None,
 ) -> dict[str, Any]:
+    """`percent` of the monthly quota, or `amount` from a page opened before spec 062."""
     # Locking the settings row makes concurrent requests take turns on the shared pool.
     await db.execute(select(BudgetConfig.id).with_for_update())
     p = await _load_policy(db)
-    if p is None or p.topup_max is None:
-        raise TopupUnavailableError("目前沒有限制進階模型，不需要加額。")
+    if p is None or p.quota is None or p.topup_max is None:
+        raise TopupUnavailableError("目前沒有限制用量，不需要加額。")
     if p.exhausted:
-        raise TopupUnavailableError("全校的年度預算已用完，無法加額。")
+        raise TopupUnavailableError("年度預算已用完，無法加額。")
     if p.state == "saving":
         raise TopupUnavailableError("本月預算只夠大家使用主力模型，下個月 1 日才能再加額。")
-    if amount > p.topup_max:
-        raise TopupUnavailableError(f"單次最多加 ${p.topup_max:.2f}。")
+    if amount is None:
+        amount = max((p.quota * (percent or 0) / 100).quantize(Decimal("0.01")), Decimal("0.01"))
+        too_much = (percent or 0) > _as_percent(p.topup_max, p.quota)
+    else:
+        too_much = amount > p.topup_max
+    if too_much:
+        raise TopupUnavailableError(f"一次最多加 {_as_percent(p.topup_max, p.quota)}%。")
     if (await _topups(db, member_id))[0] >= p.topup_max_count:
         raise TopupUnavailableError(f"本月的加額次數（{p.topup_max_count} 次）已用完，下個月 1 日恢復。")
     left = p.topup_pool - (await _topups(db))[1]
     if amount > left:
         raise TopupUnavailableError(
-            f"全校本月可加額的金額只剩 ${max(left, Decimal(0)):.2f}。可以改填較小的金額，或先用主力模型。"
+            f"大家本月共用的加額快用完了，目前最多還能加 {_as_percent(left, p.quota)}%。"
+            "可以改填較小的數字，或先用主力模型。"
         )
     now = spending.utcnow()
     topup = BudgetTopup(
@@ -273,9 +310,7 @@ async def add_topup(
         details={"amount_usd": str(amount), "purpose": purpose},
     )
     await db.commit()
-    out = await allowance(db, member_id)
-    assert out is not None
-    return out
+    return await quota(db, member_id)
 
 
 async def month_topups(db: AsyncSession) -> list[dict[str, Any]]:

@@ -64,7 +64,10 @@ class BudgetDay(Base):
     forecast_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
     would_affect: Mapped[int] = mapped_column(Integer, nullable=False)
     alerted_members: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    # Spec 060: the limits in force (or that would have been). NULL on older rows.
+    # Spec 062: what each member may use this month, all models. Never lower than
+    # on an earlier day of the same month. NULL on older rows.
+    quota_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
+    # Spec 060: read only by the previous version; both equal quota_usd now.
     advanced_limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
     allowance_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
     daily_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
@@ -93,7 +96,7 @@ class SpendingAlert(Base):
 
 
 class BudgetTopup(Base):
-    """Extra advanced-model money a member took for themselves; valid for that month."""
+    """Extra quota a member took for themselves; valid for that month."""
 
     __tablename__ = "budget_topups"
 

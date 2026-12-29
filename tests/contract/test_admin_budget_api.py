@@ -113,11 +113,11 @@ async def test_enforcement_fields_and_unpriced_list(app_client: AsyncClient, adm
     b = (await app_client.put("/admin/budget", headers=admin_headers, json={**BODY, "advanced_allowance_usd": 8})).json()
     assert b["unpriced_models"] == ["azure/free"] and b["topups"] == []
     o = b["overview"]
-    assert o["advanced_limit_usd"] == 8 and o["exhausted"] is False
-    assert o["in_force"] == {"advanced_allowance_usd": 8, "topup_max_usd": 8, "member_daily_cap_usd": 10}
+    assert o["quota_usd"] == 8 and o["exhausted"] is False
+    assert o["in_force"] == {"topup_max_usd": 8, "member_daily_cap_usd": 10}
 
 
 async def test_turning_it_on_takes_effect_without_waiting_for_the_hourly_job(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     b = (await app_client.put("/admin/budget", headers=admin_headers, json={**BODY, "enforce": True})).json()
     assert [d["day"] for d in b["days"]] == ["2026-03-10"]
-    assert b["days"][0]["advanced_limit_usd"] == 5
+    assert b["days"][0]["quota_usd"] == 5

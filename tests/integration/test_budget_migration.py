@@ -48,6 +48,16 @@ def test_migration_0028_roundtrip(postgres_url: str) -> None:
         assert asyncio.run(run("SELECT enforce, topup_max_count, topup_pool_percent FROM budget_config")) == [(False, 2, 15)]
         command.downgrade(cfg, "0028_annual_budget")
         assert asyncio.run(run("SELECT id FROM budget_config")) == [(1,)]
+
+        # 0032 adds one empty column to the daily record.
+        command.upgrade(cfg, "0032_monthly_quota")
+        asyncio.run(run(
+            "INSERT INTO budget_days (day, state, allotment_usd, spent_usd, would_affect, alerted_members, "
+            "exhausted, updated_at) VALUES ('2026-01-01', 'ample', 1, 0, 0, 0, false, now())"
+        ))
+        assert asyncio.run(run("SELECT quota_usd FROM budget_days")) == [(None,)]
+        command.downgrade(cfg, "0031_key_lifetime")
+        assert asyncio.run(run("SELECT day FROM budget_days")) != []
     finally:
         asyncio.run(run(*wipe))
         get_settings.cache_clear()

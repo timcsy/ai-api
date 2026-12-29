@@ -15,7 +15,7 @@ const OVERVIEW = {
   phase: "active", state: "tight", total_usd: 1200, spent_usd: 300, reserve_usd: 120, month_allotment_usd: 100,
   month_spent_usd: 62, month_forecast_usd: 118, borrow_limit_usd: 20, everyday_reserve_usd: 9, would_affect: 2,
   runs_out_on: "2026-10", enough_data: true, everyday_configured: true, unpriced_calls: 0, alert_threshold_usd: 3.5,
-  advanced_limit_usd: 8, exhausted: false, in_force: { advanced_allowance_usd: 12, topup_max_usd: 12, member_daily_cap_usd: 35 },
+  quota_usd: 12, planned_quota_usd: 8, exhausted: false, in_force: { topup_max_usd: 12, member_daily_cap_usd: 35 },
 };
 let sent: { url: string; method: string; body: Record<string, unknown> }[];
 let current: unknown;
@@ -117,4 +117,11 @@ it("turning it on is explicit, warns about unpriced models, and shows top-ups", 
   fireEvent.click(screen.getByRole("button", { name: "儲存" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]?.body.enforce).toBe(true);
+});
+
+it("says a lower quota waits for next month", async () => {
+  current = { ...current, config: { ...SUGGESTED, total_amount: 38400 }, overview: OVERVIEW };
+  show();
+  expect(await screen.findByText(/本月每人的額度是 \$12\.00/)).toBeInTheDocument();
+  expect(screen.getByText(/應該是 \$8\.00.*下個月 1 日/)).toBeInTheDocument();
 });

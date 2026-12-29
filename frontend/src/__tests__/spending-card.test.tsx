@@ -21,7 +21,8 @@ const BODY = {
   today_usd: 0.421,
   month_usd: 6.13,
   month_start: "2026-12-01T00:00:00+08:00",
-  share_percent: 12,
+  twd_per_usd: 32,
+  quota: { status: "counting", percent: 38, enforced: false, resets_on: "2027-01-01", starts_on: null, topup: null },
   has_unpriced: false,
   models: [
     { model: "azure/big", display_name: "Big", cost_usd: 5, percent: 82, call_count: 40 },
@@ -30,26 +31,27 @@ const BODY = {
 };
 
 describe("<SpendingCard />", () => {
-  it("shows today, this month, share and models", async () => {
+  it("leads with the percentage; costs per model come second, in TWD", async () => {
     renderCard(BODY);
-    expect(await screen.findByText("$0.42")).toBeInTheDocument();
-    expect(screen.getByText("$6.13")).toBeInTheDocument();
-    expect(screen.getByText("約占全校 12%")).toBeInTheDocument();
+    expect(await screen.findByText("38%")).toBeInTheDocument();
     expect(screen.getByText("Big")).toBeInTheDocument();
+    expect(screen.getByText("NT$160")).toBeInTheDocument();
     expect(screen.getByText("azure/tiny")).toBeInTheDocument();
-    expect(screen.getByText("不到 $0.01")).toBeInTheDocument();
-    expect(screen.queryByText(/花費為低估/)).not.toBeInTheDocument();
+    expect(screen.getByText("NT$0.1")).toBeInTheDocument();
+    expect(screen.getByText(/本月共 NT\$196，今天 NT\$13/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/全校/);
+    expect(screen.queryByText(/還沒定價/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("handles no usage, tiny share and unpriced calls", async () => {
-    const { unmount } = renderCard({ ...BODY, today_usd: 0, month_usd: 0, share_percent: null, models: [] });
-    expect(await screen.findByText("這個月還沒有花費。")).toBeInTheDocument();
-    expect(screen.queryByText(/占全校/)).not.toBeInTheDocument();
+  it("handles no usage, no exchange rate and unpriced calls", async () => {
+    const { unmount } = renderCard({ ...BODY, today_usd: 0, month_usd: 0, models: [], quota: { ...BODY.quota, percent: 0 } });
+    expect(await screen.findByText("0%")).toBeInTheDocument();
+    expect(screen.queryByText("用在哪些模型")).not.toBeInTheDocument();
     unmount();
-    renderCard({ ...BODY, share_percent: 0, has_unpriced: true });
-    expect(await screen.findByText("占全校不到 1%")).toBeInTheDocument();
-    expect(screen.getByText(/花費為低估/)).toBeInTheDocument();
+    renderCard({ ...BODY, twd_per_usd: null, has_unpriced: true });
+    expect(await screen.findByText("US$5.00")).toBeInTheDocument();
+    expect(screen.getByText(/還沒定價/)).toBeInTheDocument();
   });
 
   it("explains an unusual day and what to do next", async () => {
@@ -63,7 +65,7 @@ describe("<SpendingCard />", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/今天花得比平常多/);
     expect(alert).toHaveTextContent(/主力模型 Day.*5.4 倍/);
-    expect(alert).toHaveTextContent(/重要.*進階模型/);
+    expect(alert).toHaveTextContent(/重要.*能力較強的模型/);
     expect(alert).toHaveTextContent(/開新對話/);
     expect(alert).toHaveTextContent(/金鑰/);
     expect(alert).not.toHaveTextContent(/一樣好/);

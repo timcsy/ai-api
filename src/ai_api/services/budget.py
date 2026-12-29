@@ -47,7 +47,8 @@ SUGGESTED: dict[str, Any] = {
 }
 USAGE_DAYS = 60
 MIN_ALERT_USD = Decimal(1)
-MIN_ALLOWANCE_USD = Decimal(5)
+MIN_QUOTA_USD = Decimal(5)  # when worked out from usage alone
+LEAST_QUOTA_USD = Decimal(1)  # however small the budget; 0 would mean nothing
 DAILY_CAP_TIMES = 10  # runaway protection, far above any alert
 
 
@@ -160,8 +161,11 @@ def alert_threshold(cfg: BudgetConfig, usage: MemberUsage, today: date) -> Decim
     )
 
 
-def _advanced(
-    days: dict[date, dict[str, Decimal]], costs: ModelCosts, start: date, end: date
+def _spent(
+    days: dict[date, dict[str, Decimal]],
+    start: date,
+    end: date,
+    without: frozenset[str] = frozenset(),
 ) -> Decimal:
     return sum(
         (
@@ -169,7 +173,7 @@ def _advanced(
             for d, by_model in days.items()
             if start <= d <= end
             for model, cost in by_model.items()
-            if model not in costs.everyday
+            if model not in without
         ),
         bm.ZERO,
     )
@@ -179,10 +183,20 @@ def _advanced(
 class Limits:
     """The numbers in force this hour, or that would be if enforcement were on."""
 
-    allowance: Decimal  # advanced models, per member per month
-    advanced: Decimal  # the same after the state is taken into account
+    quota: Decimal  # per member this month, all models
+    planned: Decimal  # what the settings and usage say now; next month's if lower
     daily_cap: Decimal
     would_affect: int  # a count, never a list
+
+
+async def _quota_so_far(db: AsyncSession, today: date) -> Decimal | None:
+    """The highest quota already announced this month."""
+    v = await db.scalar(
+        select(func.max(BudgetDay.quota_usd)).where(
+            BudgetDay.day >= today.replace(day=1), BudgetDay.day <= today
+        )
+    )
+    return None if v is None else Decimal(str(v))
 
 
 def _limits(
@@ -194,43 +208,52 @@ def _limits(
     last: date,
     allotment: Decimal,
     series: bm.Series,
+    so_far: Decimal | None,
 ) -> Limits:
     yesterday = today - timedelta(days=1)
     month, week = today.replace(day=1), today - timedelta(days=bm.AVERAGE_DAYS)
-    allowance = (
-        Decimal(cfg.advanced_allowance_usd)
-        if cfg.advanced_allowance_usd is not None
-        else _p95(
-            [_advanced(d, costs, today - timedelta(days=30), yesterday) for d in usage.values()],
-            MIN_ALLOWANCE_USD,
-        )
-    )
     days_left = (last - yesterday).days
-    spent = {m: _advanced(d, costs, month, today) for m, d in usage.items()}
-    recent = {m: _advanced(d, costs, week, yesterday) for m, d in usage.items()}
-    demands = [spent[m] + recent[m] / bm.AVERAGE_DAYS * days_left for m in usage]
+    spent = {m: _spent(d, month, today) for m, d in usage.items()}
+    recent = {m: _spent(d, week, yesterday) for m, d in usage.items()}
+    demand = {m: spent[m] + recent[m] / bm.AVERAGE_DAYS * days_left for m in usage}
 
-    limit = allowance
-    if state == "saving":
-        limit = bm.ZERO
-        affected = sum(1 for m in usage if spent[m] or recent[m])
+    if cfg.advanced_allowance_usd is not None:
+        planned = Decimal(cfg.advanced_allowance_usd)
     else:
-        if state == "tight":
-            # What everything else (everyday models, service accounts) will need.
-            other = series.spent(month, today) - sum(spent.values(), bm.ZERO)
-            pace = series.spent(week, yesterday) - sum(recent.values(), bm.ZERO)
-            other += pace / bm.AVERAGE_DAYS * days_left
-            money = allotment * (100 - cfg.topup_pool_percent) / 100 - other
-            level = bm.fair_share_level(max(money, bm.ZERO), demands)
-            limit = allowance if level is None else min(allowance, level)
-        affected = sum(1 for d in demands if d > limit)
+        planned = _p95(
+            [_spent(d, today - timedelta(days=30), yesterday) for d in usage.values()],
+            MIN_QUOTA_USD,
+        )
+        # The month's money, less what service accounts will need, light users first.
+        other = series.spent(month, today) - sum(spent.values(), bm.ZERO)
+        pace = series.spent(week, yesterday) - sum(recent.values(), bm.ZERO)
+        other += pace / bm.AVERAGE_DAYS * days_left
+        money = allotment * (100 - cfg.topup_pool_percent) / 100 - other
+        level = bm.fair_share_level(max(money, bm.ZERO), list(demand.values()))
+        if level is not None:
+            planned = max(min(planned, level), LEAST_QUOTA_USD)
+        planned = planned.quantize(Decimal("0.01"))
+
+    # Worked out once a month: a number people plan around must not shrink under them.
+    # Only an admin's higher number changes it before the next month.
+    if so_far is None:
+        quota = planned
+    elif cfg.advanced_allowance_usd is not None:
+        quota = max(so_far, planned)
+    else:
+        quota = so_far
+
+    others = {
+        m: _spent(d, min(month, week), today, without=costs.everyday) for m, d in usage.items()
+    }
     return Limits(
-        allowance=allowance,
-        advanced=limit.quantize(Decimal("0.01")),
+        quota=quota,
+        planned=planned,
         daily_cap=Decimal(cfg.member_daily_cap_usd)
         if cfg.member_daily_cap_usd is not None
         else alert_threshold(cfg, usage, today) * DAILY_CAP_TIMES,
-        would_affect=affected,
+        # Everyday models are never limited, so only people who use others count.
+        would_affect=sum(1 for m in usage if others[m] and (state == "saving" or demand[m] > quota)),
     )
 
 
@@ -291,7 +314,8 @@ async def overview(
         "everyday_configured": costs.default is not None,
         "unpriced_calls": int(unpriced or 0),
         "alert_threshold_usd": _usd(alert_threshold(cfg, usage, today)),
-        "advanced_limit_usd": None,
+        "quota_usd": None,
+        "planned_quota_usd": None,
         "exhausted": False,
         "in_force": None,
     }
@@ -307,7 +331,9 @@ async def overview(
     state = bm.current_state(plan, series, today, costs.default is not None)
     days_left = (last - yesterday).days
     today_spent = series.spent(today, today)
-    limits = _limits(cfg, state, usage, costs, today, last, allotment, series)
+    limits = _limits(
+        cfg, state, usage, costs, today, last, allotment, series, await _quota_so_far(db, today)
+    )
     out.update(
         state=state,
         reserve_usd=_usd(bm.reserve(plan, today)),
@@ -322,12 +348,12 @@ async def overview(
         if costs.default
         else None,
         would_affect=limits.would_affect,
-        advanced_limit_usd=_usd(limits.advanced),
+        quota_usd=_usd(limits.quota),
+        planned_quota_usd=_usd(limits.planned),
         exhausted=series.spent(plan.start, today) >= plan.total_usd,
         in_force={
-            "advanced_allowance_usd": _usd(limits.allowance),
             "topup_max_usd": _usd(
-                limits.allowance if cfg.topup_max_usd is None else Decimal(cfg.topup_max_usd)
+                limits.quota if cfg.topup_max_usd is None else Decimal(cfg.topup_max_usd)
             ),
             "member_daily_cap_usd": _usd(limits.daily_cap),
         },
@@ -348,7 +374,7 @@ async def recent_days(db: AsyncSession, limit: int = 60) -> list[dict[str, Any]]
             "forecast_usd": _usd(r.forecast_usd),
             "would_affect": r.would_affect,
             "alerted_members": r.alerted_members,
-            "advanced_limit_usd": _usd(r.advanced_limit_usd),
+            "quota_usd": _usd(r.quota_usd),
         }
         for r in rows
     ]
@@ -376,8 +402,7 @@ async def record_day(
     row.allotment_usd = Decimal(str(o["month_allotment_usd"]))
     row.spent_usd = Decimal(str(o["month_spent_usd"]))
     row.forecast_usd = _dec(o["month_forecast_usd"])
-    row.advanced_limit_usd = _dec(o["advanced_limit_usd"])
-    row.allowance_usd = _dec(o["in_force"]["advanced_allowance_usd"])
+    row.quota_usd = row.advanced_limit_usd = row.allowance_usd = _dec(o["quota_usd"])
     row.daily_cap_usd = _dec(o["in_force"]["member_daily_cap_usd"])
     row.exhausted = o["exhausted"]
     row.would_affect = o["would_affect"]

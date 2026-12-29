@@ -7,6 +7,7 @@ import pytest
 from httpx import AsyncClient
 from ulid import ULID
 
+from ai_api.api.deps import CSRF_HEADER
 from ai_api.db import get_sessionmaker
 from ai_api.models import (
     Allocation,
@@ -55,7 +56,9 @@ async def test_no_usage_is_zero_not_error(app_client: AsyncClient, admin_headers
     b = (await app_client.get("/me/spending")).json()
     assert b == {
         "today_usd": 0.0, "month_usd": 0.0, "month_start": "2026-03-01T00:00:00+08:00",
-        "share_percent": None, "has_unpriced": False, "models": [], "alert": None, "allowance": None,
+        "has_unpriced": False, "models": [], "alert": None, "twd_per_usd": None,
+        "quota": {"status": "not_started", "percent": None, "enforced": False,
+                  "resets_on": "2026-04-01", "starts_on": None, "topup": None},
     }
 
 
@@ -73,7 +76,6 @@ async def test_totals_order_and_local_day_boundary(
     assert [(m["model"], m["cost_usd"], m["percent"], m["call_count"]) for m in b["models"]] == [
         ("azure/big", 3.0, 75, 1), ("azure/small", 1.0, 25, 2),
     ]
-    assert b["share_percent"] == 100
 
 
 async def test_first_of_month_early_morning(
@@ -89,23 +91,46 @@ async def test_first_of_month_early_morning(
     assert b["month_start"] == "2026-04-01T00:00:00+08:00"
 
 
-async def test_share_hides_other_members(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_other_members_stay_hidden(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     other = await _login(app_client, admin_headers, "secret-other@x.com")
     await _seed(other, "azure/private", [(NOW - timedelta(hours=1), 7.0)])
     mid = await _login(app_client, admin_headers, "me@x.com")
     await _seed(mid, "azure/m", [(NOW - timedelta(hours=1), 3.0)])
     r = await app_client.get("/me/spending", params={"member_id": other})
-    assert r.json()["share_percent"] == 30
     assert r.json()["month_usd"] == 3.0
     for leaked in (other, "secret-other", "azure/private", "10.0", "7.0"):
         assert leaked not in r.text
 
 
-async def test_tiny_share_and_unpriced(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_unpriced_is_flagged(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     other = await _login(app_client, admin_headers, "o@x.com")
     await _seed(other, "azure/m", [(NOW - timedelta(hours=1), 1000.0)])
     mid = await _login(app_client, admin_headers, "t@x.com")
     await _seed(mid, "azure/n", [(NOW - timedelta(hours=1), 0.01), (NOW - timedelta(hours=1), None)])
     b = (await app_client.get("/me/spending")).json()
-    assert b["share_percent"] == 0
     assert b["has_unpriced"] is True
+
+
+async def test_topup_by_percent_of_the_quota(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+    r = await app_client.put("/admin/budget", headers=admin_headers, json={
+        "total_amount": 1200, "currency": "USD", "twd_per_usd": 32, "start_date": "2026-01-01",
+        "end_date": "2026-12-31", "month_weights": [100] * 12, "reserve_percent": 0, "borrow_percent": 0,
+        "member_alerts_enabled": False, "enforce": True, "advanced_allowance_usd": 8, "topup_max_usd": 4})
+    assert r.status_code == 200, r.text
+    mid = await _login(app_client, admin_headers, "a@x.com")
+    await _seed(mid, "azure/m", [(NOW - timedelta(hours=1), 4.0)])
+    b = (await app_client.get("/me/spending")).json()
+    assert b["twd_per_usd"] == 32
+    assert b["quota"]["percent"] == 50 and b["quota"]["topup"] == {"max_percent": 50, "left": 2}
+    csrf = {CSRF_HEADER: app_client.cookies.get("aiapi_csrf") or ""}
+
+    async def topup(body: dict) -> tuple[int, dict]:
+        r = await app_client.post("/me/budget/topups", headers=csrf, json={"purpose": "期末專題報告", **body})
+        return r.status_code, r.json()
+    status, q = await topup({"percent": 25})
+    assert (status, q["percent"]) == (201, 40)
+    status, err = await topup({"percent": 51})
+    assert status == 409 and "50%" in str(err)
+    assert (await topup({"amount_usd": 1}))[0] == 201  # what an already open page still sends
+    for bad in ({}, {"percent": 0}, {"percent": 5, "amount_usd": 1}):
+        assert (await topup(bad))[0] == 422

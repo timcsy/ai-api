@@ -1,7 +1,6 @@
 """One member's own spending, by the local calendar (spec 058).
 
-Built only from call records. Never returns anything that identifies another
-member: the school-wide total is used for a whole-number share and discarded.
+Built only from call records. Never returns anything that identifies another member.
 """
 from __future__ import annotations
 
@@ -9,10 +8,10 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.models import CallOutcome, CallRecord, ModelCatalog, SpendingAlert
+from ai_api.models import ModelCatalog, SpendingAlert
 from ai_api.services.usage import aggregate_usage, count_unpriced_calls
 
 # Taiwan has no daylight saving; a fixed offset needs no tz database in the image.
@@ -69,18 +68,6 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
         db, group_by="model", from_=month_from, to=now, member_id=member_id
     )
     today = await aggregate_usage(db, group_by="model", from_=day_from, to=now, member_id=member_id)
-    school = Decimal(
-        str(
-            await db.scalar(
-                select(func.coalesce(func.sum(CallRecord.cost_usd), 0)).where(
-                    CallRecord.outcome == CallOutcome.success,
-                    CallRecord.started_at >= month_from,
-                    CallRecord.started_at < now,
-                )
-            )
-            or 0
-        )
-    )
     mine = sum((i.total_cost_usd for i in items), Decimal(0))
     name_rows = await db.execute(
         select(ModelCatalog.slug, ModelCatalog.display_name).where(
@@ -92,7 +79,6 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
         "today_usd": float(sum((i.total_cost_usd for i in today), Decimal(0))),
         "month_usd": float(mine),
         "month_start": month_start.isoformat(),
-        "share_percent": _percent(mine, school) if mine > 0 and school > 0 else None,
         "has_unpriced": await count_unpriced_calls(
             db, member_id=member_id, from_=month_from, to=now
         )
@@ -108,5 +94,6 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
             for i in sorted(items, key=lambda i: (-i.total_cost_usd, i.group_key))
         ],
         "alert": await _todays_alert(db, member_id, local_day_start(now).date()),
-        "allowance": await budget_gate.allowance(db, member_id),
+        "quota": await budget_gate.quota(db, member_id),
+        "twd_per_usd": await budget_gate.twd_per_usd(db),
     }

@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import current_member, get_db_session, require_csrf
@@ -218,8 +218,15 @@ async def get_my_spending(
 
 
 class TopupIn(BaseModel):
-    amount_usd: float = Field(gt=0, lt=1e6)
+    percent: int | None = Field(default=None, gt=0, le=10_000)
+    amount_usd: float | None = Field(default=None, gt=0, lt=1e6)  # pages opened before spec 062
     purpose: str = Field(min_length=5, max_length=200)
+
+    @model_validator(mode="after")
+    def _one_of(self) -> TopupIn:
+        if (self.percent is None) == (self.amount_usd is None):
+            raise ValueError("percent 與 amount_usd 擇一")
+        return self
 
 
 @router.post("/me/budget/topups", status_code=201, dependencies=[Depends(require_csrf)])
@@ -228,10 +235,14 @@ async def add_my_topup(
     member: Member = Depends(current_member),
     db: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """Spec 060: more advanced-model money for this month, no approval needed."""
+    """More quota for this month, no approval needed."""
     try:
         return await budget_gate.add_topup(
-            db, member.id, Decimal(str(body.amount_usd)), body.purpose.strip()
+            db,
+            member.id,
+            body.purpose.strip(),
+            percent=body.percent,
+            amount=None if body.amount_usd is None else Decimal(str(body.amount_usd)),
         )
     except budget_gate.TopupUnavailableError as exc:
         raise HTTPException(

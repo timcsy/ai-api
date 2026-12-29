@@ -37,7 +37,7 @@ async def _day(**kw: Any) -> None:
         s.add(BudgetDay(**{
             "day": date(2026, 3, 20), "state": "ample", "allotment_usd": Decimal(100), "spent_usd": Decimal(0),
             "forecast_usd": None, "would_affect": 0, "alerted_members": 0, "updated_at": NOW,
-            "advanced_limit_usd": Decimal(5), "exhausted": False, **kw}))
+            "quota_usd": Decimal(5), "exhausted": False, **kw}))
         await s.commit()
     budget_gate.reset_cache()
 
@@ -50,29 +50,41 @@ async def _try(ids: dict[str, str], who: str, model: str) -> str | None:
         return await budget_gate.check(s, alloc, model)
 
 
+async def _quota(member_id: str) -> dict[str, Any]:
+    async with get_sessionmaker()() as s:
+        return await budget_gate.quota(s, member_id)
+
+
 async def test_switched_off_never_limits(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **{**ON, "enforce": False})
     await _calls(ids[f"{A}:azure/big"], "azure/big", [(NOW - timedelta(hours=1), 999)])
     await _day(state="saving", exhausted=True)
     assert await _try(ids, A, "azure/big") is None
+    q = await _quota(ids[A])  # still shown, as a reminder only
+    assert (q["status"], q["enforced"], q["percent"], q["topup"]) == ("counting", False, 19980, None)
 
 
-async def test_advanced_allowance_then_everyday_still_works(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
+async def test_quota_counts_every_model_then_everyday_still_works(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **ON, member_daily_cap_usd=Decimal(500))
     await _day()
     big = ids[f"{A}:azure/big"]
-    await _calls(big, "azure/big", [(NOW - timedelta(days=2), 4.9), (NOW - timedelta(days=25), 100)])
+    await _calls(big, "azure/big", [(NOW - timedelta(days=2), 0.9), (NOW - timedelta(days=25), 100)])
+    await _calls(ids[f"{A}:azure/day"], "azure/day", [(NOW - timedelta(days=2), 4.0)])
     assert await _try(ids, A, "azure/big") is None
-    await _calls(big, "azure/big", [(NOW - timedelta(days=1), 0.2)])
+    assert (await _quota(ids[A]))["percent"] == 98
+    await _calls(ids[f"{A}:azure/day"], "azure/day", [(NOW - timedelta(days=1), 0.099)])
+    assert (await _quota(ids[A]))["percent"] == 99 and await _try(ids, A, "azure/big") is None
+    await _calls(ids[f"{A}:azure/day"], "azure/day", [(NOW - timedelta(days=1), 0.001)])
+    assert (await _quota(ids[A]))["percent"] == 100
     msg = await _try(ids, A, "azure/big")
-    assert msg and "額度" in msg and "Day" in msg and "加額" in msg
+    assert msg and "本月的額度已用完" in msg and "Day" in msg and "加額" in msg and "進階" not in msg
     assert await _try(ids, A, "azure/day") is None
     assert await _try(ids, B, "azure/big") is None
 
 
 async def test_saving_pauses_advanced_only(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **ON)
-    await _day(state="saving", advanced_limit_usd=Decimal(0))
+    await _day(state="saving")
     msg = await _try(ids, A, "azure/big")
     assert msg and "下個月" in msg and "Day" in msg and "加額" not in msg
     assert await _try(ids, A, "azure/day") is None
@@ -177,23 +189,73 @@ async def test_personal_budget_replaces_old_per_model_token_quota(
     assert isinstance(capped, PreflightRejection) and capped.code == "cost_quota_exceeded"
 
 
-async def test_hourly_job_shrinks_the_limit_when_tight(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
-    ids = await _setup(app_client, admin_headers, make_member, **{**ON, "advanced_allowance_usd": Decimal(200)})
+async def _month_quota(day: date) -> Decimal:
+    async with get_sessionmaker()() as s:
+        return (await s.execute(select(BudgetDay.quota_usd).where(BudgetDay.day == day))).scalar_one()
+
+
+async def test_quota_is_set_from_the_budget_and_only_grows_within_the_month(
+    app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = await _setup(app_client, admin_headers, make_member, total=600, **{**ON, "advanced_allowance_usd": None})
     days = [NOW - timedelta(days=d) for d in range(1, 9)]
     await _calls(ids[f"{A}:azure/big"], "azure/big", [(d, 8) for d in days])
-    await _calls(ids[f"{B}:azure/big"], "azure/big", [(d, 0.1) for d in days])
+    await _calls(ids[f"{B}:azure/day"], "azure/day", [(d, 0.1) for d in days])
     await _check()
-    async with get_sessionmaker()() as s:
-        row = (await s.execute(select(BudgetDay))).scalar_one()
-    # 100 for the month, 15 kept for top-ups, the light member needs 2 → 83 for the heavy one.
-    assert row.state == "tight" and row.advanced_limit_usd == Decimal("83.00") and row.would_affect == 1
+    # 50 for the month, 15% kept for top-ups, the light member needs 2 → 40.5 for the heavy one.
+    assert await _month_quota(date(2026, 3, 20)) == Decimal("40.50")
+
+    async def earlier(day: date) -> Decimal:
+        await _day(day=day, quota_usd=Decimal(70), updated_at=NOW - timedelta(days=1))
+        await _check()
+        return await _month_quota(date(2026, 3, 20))
+    assert await earlier(date(2026, 2, 28)) == Decimal("40.50")  # last month does not bind
+    assert await earlier(date(2026, 3, 19)) == Decimal(70)  # this month it does
+
+    async def admin_sets(usd: int) -> None:
+        async with get_sessionmaker()() as s:
+            await s.execute(update(BudgetConfig).values(advanced_allowance_usd=Decimal(usd)))
+            await s.commit()
+        await _check()
+    await admin_sets(90)
+    assert await _month_quota(date(2026, 3, 20)) == Decimal(90)
+    await admin_sets(10)  # lower: from next month
+    assert await _month_quota(date(2026, 3, 20)) == Decimal(90)
+    monkeypatch.setattr(spending, "utcnow", lambda: NOW + timedelta(days=12))
+    await _check()
+    assert await _month_quota(date(2026, 4, 1)) == Decimal(10)
+
+
+async def test_a_tiny_budget_still_gives_a_quota_above_zero(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
+    ids = await _setup(app_client, admin_headers, make_member, total=1, **{**ON, "advanced_allowance_usd": None})
+    await _calls(ids[f"{A}:azure/big"], "azure/big", [(NOW - timedelta(days=1), 8)])
+    await _check()
+    assert await _month_quota(date(2026, 3, 20)) == Decimal(1)
+
+
+async def test_quota_status(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    ids = await _setup(app_client, admin_headers, make_member, **ON)
+    q = await _quota(ids[A])  # no hourly result this month yet: unknown, never a made-up number
+    assert (q["status"], q["percent"], q["starts_on"]) == ("not_started", None, None)
+    await _day(state="saving")
+    q = await _quota(ids[A])
+    assert (q["status"], q["percent"], q["topup"]) == ("saving", 0, None)
+    await _day(exhausted=True)
+    assert (await _quota(ids[A]))["status"] == "exhausted"
+    # The quota was promised for the month; a late hourly job must not take it away.
+    await _day(updated_at=NOW - timedelta(days=3), day=date(2026, 3, 17))
+    await _spent_out(ids, A)
+    assert (await _quota(ids[A]))["percent"] == 120 and await _try(ids, A, "azure/big") is not None
+    monkeypatch.setattr(spending, "utcnow", lambda: NOW - timedelta(days=30))
+    q = await _quota(ids[A])
+    assert (q["status"], q["percent"], q["starts_on"]) == ("not_started", None, "2026-03-01")
 
 
 # --- top-ups ---
 
 async def _topup(who: str, amount: float, purpose: str = "期末專題報告") -> dict[str, Any]:
     async with get_sessionmaker()() as s:
-        return await budget_gate.add_topup(s, who, Decimal(str(amount)), purpose)
+        return await budget_gate.add_topup(s, who, purpose, amount=Decimal(str(amount)))
 
 
 async def _spent_out(ids: dict[str, str], *who: str) -> None:
@@ -207,7 +269,7 @@ async def test_topup_works_at_once_and_ends_with_the_month(app_client: AsyncClie
     await _spent_out(ids, A)
     assert await _try(ids, A, "azure/big") is not None
     out = await _topup(ids[A], 3)
-    assert out["limit_usd"] == 8 and out["used_usd"] == 6 and out["topups_left"] == 1
+    assert out["percent"] == 75 and out["topup"] == {"max_percent": 100, "left": 1}
     assert await _try(ids, A, "azure/big") is None
     april = NOW + timedelta(days=20)
     monkeypatch.setattr(spending, "utcnow", lambda: april)
@@ -219,7 +281,7 @@ async def test_topup_works_at_once_and_ends_with_the_month(app_client: AsyncClie
 async def test_topup_limits(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **ON)
     await _day()
-    with pytest.raises(budget_gate.TopupUnavailableError, match="單次"):
+    with pytest.raises(budget_gate.TopupUnavailableError, match="一次最多"):
         await _topup(ids[A], 5.01)
     await _topup(ids[A], 1)
     await _topup(ids[A], 1)
@@ -246,7 +308,7 @@ async def test_topup_needs_enforcement(app_client: AsyncClient, admin_headers: d
     with pytest.raises(budget_gate.TopupUnavailableError):
         await _topup(ids[A], 1)
     async with get_sessionmaker()() as s:
-        assert (await spending.member_spending(s, ids[A]))["allowance"] is None
+        assert (await spending.member_spending(s, ids[A]))["quota"]["topup"] is None
 
 
 async def test_admin_sees_topups_members_see_only_their_own(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
@@ -256,10 +318,13 @@ async def test_admin_sees_topups_members_see_only_their_own(app_client: AsyncCli
     [t] = (await app_client.get("/admin/budget", headers=admin_headers)).json()["topups"]
     assert (t["member"], t["amount_usd"], t["purpose"]) == (A, 2, "科展資料分析")
     async with get_sessionmaker()() as s:
-        mine = (await spending.member_spending(s, ids[A]))["allowance"]
-        other = (await spending.member_spending(s, ids[B]))["allowance"]
-    assert mine == {"state": "ample", "limit_usd": 7, "used_usd": 0, "topup_max_usd": 5, "topups_left": 1}
-    assert other["limit_usd"] == 5 and "科展" not in str(other)
+        mine = (await spending.member_spending(s, ids[A]))["quota"]
+        other = (await spending.member_spending(s, ids[B]))["quota"]
+    assert mine == {
+        "status": "counting", "percent": 0, "enforced": True, "resets_on": "2026-04-01", "starts_on": None,
+        "topup": {"max_percent": 100, "left": 1},
+    }
+    assert other["topup"]["left"] == 2 and "科展" not in str(other)
     async with get_sessionmaker()() as s:
         assert await MemberService(s).delete(ids[A])
         await s.commit()

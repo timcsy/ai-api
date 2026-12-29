@@ -57,9 +57,10 @@ interface Overview {
   everyday_configured: boolean;
   unpriced_calls: number;
   alert_threshold_usd: number;
-  advanced_limit_usd: number | null;
+  quota_usd: number | null;
+  planned_quota_usd: number | null;
   exhausted: boolean;
-  in_force: { advanced_allowance_usd: number; topup_max_usd: number; member_daily_cap_usd: number } | null;
+  in_force: { topup_max_usd: number; member_daily_cap_usd: number } | null;
 }
 
 interface BudgetDay {
@@ -144,9 +145,14 @@ function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; 
             )}
             {o.exhausted && <li>年度總額已經用完{enforce && "，目前所有模型都暫停"}。</li>}
             <li>
-              {enforce ? "目前" : "如果正式啟用，"}每人每月的進階額度是 {usd(o.advanced_limit_usd ?? 0)}
-              ，預計會受影響的人數：{o.would_affect} 人。
+              本月每人的額度是 {usd(o.quota_usd ?? 0)}，所有模型都算在內。
+              {enforce ? "" : "如果正式啟用，"}預計用完額度、其他模型會暫停的有 {o.would_affect} 人。
             </li>
+            {o.planned_quota_usd !== null && o.quota_usd !== null && o.planned_quota_usd < o.quota_usd && (
+              <li>
+                照現在的設定應該是 {usd(o.planned_quota_usd)}；月中不調降，下個月 1 日再重新計算。
+              </li>
+            )}
             {!o.everyday_configured && (
               <li>還沒有設定主力模型，所以無法判斷「省用」。請到「模型」頁設定一個主力並勾選新安裝預設。</li>
             )}
@@ -324,9 +330,9 @@ auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人�
             <div className="flex items-start gap-2">
               <Switch id="b-enforce" checked={form.enforce} onCheckedChange={(v) => set({ enforce: v })} />
               <div>
-                <Label htmlFor="b-enforce">正式啟用（開始限制進階模型）</Label>
+                <Label htmlFor="b-enforce">正式啟用（開始限制用量）</Label>
                 <p className="text-xs text-muted-foreground">
-                  關閉時只計算。開啟後約一分鐘生效，隨時可以關掉。主力模型只受年度總額與每日安全上限限制。
+                  關閉時只計算。開啟後約一分鐘生效，隨時可以關掉。額度用完後主力模型照常可用，只受年度總額與每日安全上限限制。
                   開啟期間，每個模型各自的 token 額度不再擋人；個別設定的美元上限與服務型帳號照舊。
                 </p>
               </div>
@@ -337,13 +343,13 @@ auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人�
               </p>
             )}
             {form.enforce && shown && !shown.everyday_configured && (
-              <p className="text-sm text-amber-700">⚠ 還沒有設定主力模型，啟用後所有模型都會算成進階。</p>
+              <p className="text-sm text-amber-700">⚠ 還沒有設定主力模型，啟用後額度用完就沒有模型可用。</p>
             )}
             <details>
               <summary className="cursor-pointer text-sm font-medium">額度與加額（可以不改）</summary>
               <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {field("advanced_allowance_usd", "每人每月進階額度（美元）", "text",
-                  auto("advanced_allowance_usd", shown?.in_force?.advanced_allowance_usd, "偏緊時會自動縮小。"))}
+                {field("advanced_allowance_usd", "每人每月額度（美元）", "text",
+                  auto("advanced_allowance_usd", shown?.planned_quota_usd, "調高馬上生效；調低從下個月生效。"))}
                 {field("topup_max_usd", "自助加額，單次最多（美元）", "text",
                   auto("topup_max_usd", shown?.in_force?.topup_max_usd, ""))}
                 {field("topup_max_count", "自助加額，每人每月次數")}
