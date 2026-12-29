@@ -57,11 +57,11 @@
 
 - [x] T022 [P] [US5] 失敗測試 tests/unit/test_rule_writer.py（格式驗證、歧義、模型不可用、名冊外帳號被丟棄、不送成員資料）
 - [x] T023 [US5] src/ai_api/services/rule_writer.py、兩個端點、frontend/src/routes/admin/join-rules.tsx 的描述欄
-- [ ] T024 [US5] 以真實模型驗證 6 段描述；全套測試、部署 C
+- [x] T024 [US5] 以真實模型驗證 6 段描述；全套測試、部署 C
 
 ## Phase 8: Polish
 
-- [ ] T025 依 quickstart.md 完整驗證；更新 knowledge/vision.md、進行中檔；決策轉變寫 history，教訓寫 experience
+- [x] T025 依 quickstart.md 完整驗證；更新 knowledge/vision.md、進行中檔；決策轉變寫 history，教訓寫 experience
 
 ## Dependencies
 
