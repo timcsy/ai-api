@@ -124,7 +124,7 @@ async def open_group(
     if payload.ends_at <= datetime.now(UTC):
         raise _error(422, "invalid_period", "結束時間要在現在之後。")
     try:
-        g = await svc.create(payload.model_dump(), by=member.id, opened_by=member.id)
+        g = await svc.create(payload.model_dump(), by=member.id, opened_by=member.id, org_id=member.org_id)
         await svc.add(g.id, [member.id], by=member.id, manager=True)
     except GroupError as exc:
         raise _rejected(exc) from exc

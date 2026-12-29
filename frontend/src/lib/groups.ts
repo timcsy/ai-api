@@ -4,6 +4,7 @@ import { ApiError, api } from "@/lib/api-client";
 
 export interface GroupSummary {
   id: string;
+  org_id?: string;
   name: string;
   note: string | null;
   starts_at: string | null;

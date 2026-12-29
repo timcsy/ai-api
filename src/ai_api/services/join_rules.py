@@ -21,7 +21,7 @@ from ai_api.models import (
     MemberProvider,
 )
 from ai_api.services import people
-from ai_api.services.groups import GroupService
+from ai_api.services.groups import GroupError, GroupService
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ class JoinRuleService:
     async def save(self, rule_id: str | None, values: dict[str, Any], *, by: str | None) -> JoinRule:
         now = datetime.now(UTC)
         if "group_ids" in values:
-            await self._groups.require(values["group_ids"])
+            values = {**values, "org_id": await self._groups.org_of(values["group_ids"])}
         if rule_id is None:
             rule = JoinRule(
                 id=str(ULID()), created_at=now, created_by=by or "bootstrap-admin", **values
@@ -144,18 +144,20 @@ class JoinRuleService:
             self._s.add(rule)
         else:
             rule = await self.get(rule_id)
+            if values.get("org_id", rule.org_id) != rule.org_id:
+                raise GroupError("several_organizations", "a rule stays in its organization")
             for k, v in values.items():
                 setattr(rule, k, v)
         rule.updated_at = now
         await self._s.flush()
-        await self._audit(rule.id, by, {"action": "saved", **values})
+        await self._audit(rule, by, {"action": "saved", **values})
         return rule
 
     async def delete(self, rule_id: str, *, by: str | None) -> None:
         rule = await self.get(rule_id)
         await self._s.delete(rule)
         await self._s.flush()
-        await self._audit(rule_id, by, {"action": "deleted", "name": rule.name})
+        await self._audit(rule, by, {"action": "deleted", "name": rule.name})
 
     async def forget_group(self, group_id: str) -> None:
         """A deleted group leaves every rule; a rule with no group left is switched off."""
@@ -167,10 +169,10 @@ class JoinRuleService:
 
     async def preview(self, conditions: dict[str, Any], group_ids: Sequence[str]) -> dict[str, Any]:
         """Who the rule covers among today's active members. Writes nothing."""
-        await self._groups.require(group_ids)
+        org_id = await self._groups.org_of(group_ids)
         matched = [
             m
-            for m in await people.active(self._s)
+            for m in await people.active(self._s, org_id)
             # People with a join code choose their own name, so it proves nothing.
             if not m.is_temporary and matches(conditions, m)
         ]
@@ -204,7 +206,7 @@ class JoinRuleService:
                     group_id, ids, by=by, source=JoinedBy.rule, source_id=rule.id
                 )
             )
-        await self._audit(rule.id, by, {"action": "applied", "joined": len(joined)})
+        await self._audit(rule, by, {"action": "applied", "joined": len(joined)})
         return len(joined)
 
     async def joined_count(self, rule_id: str) -> int:
@@ -226,7 +228,7 @@ class JoinRuleService:
             return
         try:
             async with self._s.begin_nested():
-                rules = [r for r in await self.every() if r.enabled]
+                rules = [r for r in await self.every() if r.enabled and r.org_id == member.org_id]
                 for rule in rules:
                     if matches(rule.conditions, member):
                         for group_id in rule.group_ids:
@@ -236,13 +238,14 @@ class JoinRuleService:
         except Exception:
             logger.exception("join rules failed for member %s", member.id)
 
-    async def _audit(self, rule_id: str, by: str | None, details: dict[str, Any]) -> None:
+    async def _audit(self, rule: JoinRule, by: str | None, details: dict[str, Any]) -> None:
         await audit_record(
             self._s,
             event_type=AuditEventType.join_rule_changed,
             actor_type=ActorType.admin,
             actor_id=by,
             target_type="join_rule",
-            target_id=rule_id,
+            target_id=rule.id,
+            org_id=rule.org_id,
             details=details,
         )

@@ -11,9 +11,10 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import get_db_session, require_admin_token
+from ai_api.api.deps import get_db_session, org_admins_too, require_admin_token
 from ai_api.models import AuditEventType, AuthAuditLog
 from ai_api.services.allocations import AllocationService
+from ai_api.services.groups import GroupService
 from ai_api.services.usage import (
     Bucket,
     GroupBy,
@@ -72,6 +73,7 @@ def _serialize_items(items: list[Any]) -> list[dict[str, Any]]:
 
 
 @router.get("/usage")
+@org_admins_too
 async def get_usage(
     group_by: GroupBy = Query(...),
     from_: datetime = Query(..., alias="from"),
@@ -92,6 +94,7 @@ async def get_usage(
 
 
 @router.get("/usage.json")
+@org_admins_too
 async def get_usage_json(
     group_by: GroupBy = Query(...),
     from_: datetime = Query(..., alias="from"),
@@ -107,6 +110,7 @@ async def get_usage_json(
 
 
 @router.get("/usage.csv")
+@org_admins_too
 async def get_usage_csv(
     group_by: GroupBy = Query(...),
     from_: datetime = Query(..., alias="from"),
@@ -163,6 +167,7 @@ async def get_usage_csv(
 
 
 @router.get("/usage/group/{group_id}/members")
+@org_admins_too
 async def get_group_members(
     group_id: str,
     from_: datetime = Query(..., alias="from"),
@@ -172,6 +177,12 @@ async def get_group_members(
 ) -> dict[str, Any]:
     """Per-member usage of the people in one group."""
     _validate_range(from_, to)
+    try:
+        await GroupService(session).get(group_id)
+    except LookupError as exc:
+        raise HTTPException(
+            404, detail={"error": {"code": "not_found", "message": "group not found"}}
+        ) from exc
     items = await aggregate_usage_for_group_members(
         session, group_id=group_id, from_=from_, to=to, service_only=service_only
     )
@@ -184,6 +195,7 @@ async def get_group_members(
 
 
 @router.get("/usage/timeseries")
+@org_admins_too
 async def get_platform_timeseries(
     bucket: Bucket = Query(...),
     from_: datetime = Query(..., alias="from"),
@@ -290,6 +302,7 @@ async def get_quarantine_reason(
 
 
 @router.get("/usage/heatmap")
+@org_admins_too
 async def get_usage_heatmap(
     from_: datetime = Query(..., alias="from"),
     to: datetime = Query(...),

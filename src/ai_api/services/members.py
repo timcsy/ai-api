@@ -13,6 +13,7 @@ from ulid import ULID
 
 from ai_api.auth import audit, invitations, local, sessions
 from ai_api.models import (
+    DEFAULT_ORG_ID,
     ActorType,
     Allocation,
     AuditEventType,
@@ -20,6 +21,8 @@ from ai_api.models import (
     MemberProvider,
     MemberStatus,
 )
+from ai_api.org_scope import current_org, whole_platform
+from ai_api.services import organizations
 from ai_api.services.join_rules import JoinRuleService
 
 
@@ -41,6 +44,10 @@ class MemberHasActiveAllocations(Exception):
     pass
 
 
+class PlatformAdminError(Exception):
+    """An organisation's admin tried to change a platform admin."""
+
+
 class CannotDeleteSelfError(Exception):
     """Raised when an admin tries to delete their own account."""
 
@@ -58,7 +65,13 @@ class MemberService:
         self._db = db
 
     async def create_temporary(
-        self, *, display_name: str, password: str, expires_at: datetime | None, created_by: str
+        self,
+        *,
+        display_name: str,
+        password: str,
+        expires_at: datetime | None,
+        created_by: str,
+        org_id: str = DEFAULT_ORG_ID,
     ) -> Member:
         """An account made with a join code: no email, a login name nobody can guess."""
         base = "-".join(re.findall(r"[a-z0-9]+", display_name.lower()))[:20].strip("-")
@@ -77,6 +90,7 @@ class MemberService:
             created_at=datetime.now(UTC),
             created_by=created_by,
             is_temporary=True,
+            org_id=org_id,
             expires_at=expires_at,
         )
         self._db.add(member)
@@ -126,11 +140,10 @@ class MemberService:
         created_by: str = "bootstrap-admin",
     ) -> CreatedMember:
         email_n = email.strip().lower()
-        existing = (
-            await self._db.execute(select(Member).where(Member.email == email_n))
-        ).scalar_one_or_none()
-        if existing is not None:
-            raise MemberAlreadyExists(email_n)
+        with whole_platform():  # names are unique everywhere; the answer says no more than that
+            if await self._db.scalar(select(Member.id).where(Member.email == email_n)) is not None:
+                raise MemberAlreadyExists(email_n)
+        org_id = current_org() or DEFAULT_ORG_ID
 
         member = Member(
             id=str(ULID()),
@@ -143,6 +156,8 @@ class MemberService:
             created_at=datetime.now(UTC),
             disabled_at=None,
             created_by=created_by,
+            org_id=org_id,
+            org_disabled=await organizations.is_disabled(self._db, org_id),
         )
         invitation_plaintext: str | None = None
         if provider == MemberProvider.local_password:
@@ -214,6 +229,8 @@ class MemberService:
         member = await self.get(member_id)
         if member is None:
             return None
+        if member.is_admin and current_org() is not None:
+            raise PlatformAdminError(member_id)
         if display_name is not None:
             member.display_name = display_name
         if status is not None and status != member.status:

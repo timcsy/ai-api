@@ -23,7 +23,7 @@ from ai_api.api.schemas import (
 from ai_api.auth import local
 from ai_api.config import get_settings
 from ai_api.models import Member, MemberProvider
-from ai_api.services import budget_gate
+from ai_api.services import budget_gate, organizations
 from ai_api.services.allocations import AllocationService
 from ai_api.services.credentials import is_idle, key_status
 from ai_api.services.groups import GroupService
@@ -40,6 +40,7 @@ def _member_public(m: Member) -> dict[str, Any]:
         "display_name": m.display_name,
         "status": m.status,
         "is_admin": m.is_admin,
+        "is_org_admin": m.is_org_admin,
         "is_temporary": m.is_temporary,
         "expires_at": m.expires_at.isoformat() if m.expires_at else None,
         # Phase 5+: surface the canonical gateway base URL so the dashboard
@@ -55,7 +56,11 @@ async def get_me(
 ) -> dict[str, Any]:
     groups = GroupService(db)
     runs = bool(await groups.managed_by(member.id)) or await groups.may_open(member) is not None
-    return {**_member_public(member), "manages_groups": runs}
+    return {
+        **_member_public(member),
+        "manages_groups": runs,
+        "org_name": await organizations.name_if_several(db, member.org_id),
+    }
 
 
 @router.get("/me/exchange-rate")

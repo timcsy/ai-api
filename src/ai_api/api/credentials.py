@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import get_db_session, require_admin_token
+from ai_api.api.deps import get_db_session, org_admins_too, require_admin_token
 from ai_api.api.schemas import AllocationRef, AppCredentialOut, ScopePatchRequest
 from ai_api.services.allocations import AllocationService
 from ai_api.services.credentials import is_idle, key_status
@@ -43,6 +43,7 @@ def _app_cred_out(c: Any) -> AppCredentialOut:
 
 
 @router.get("/members/{member_id}/credentials", response_model=list[AppCredentialOut])
+@org_admins_too
 async def admin_list_member_credentials(
     member_id: str,
     session: AsyncSession = Depends(get_db_session),
@@ -52,6 +53,7 @@ async def admin_list_member_credentials(
 
 
 @router.delete("/credentials/{credential_id}", status_code=status.HTTP_204_NO_CONTENT)
+@org_admins_too
 async def admin_revoke_credential(
     credential_id: str,
     session: AsyncSession = Depends(get_db_session),
@@ -77,6 +79,7 @@ async def admin_revoke_credential(
 
 
 @router.post("/credentials/{credential_id}/restore", response_model=AppCredentialOut)
+@org_admins_too
 async def admin_restore_credential(
     credential_id: str,
     session: AsyncSession = Depends(get_db_session),

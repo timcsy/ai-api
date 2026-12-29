@@ -134,15 +134,14 @@ async def test_group_members_drilldown(
 # ----- T015 -----
 
 @pytest.mark.asyncio
-async def test_group_members_drilldown_empty_tag(
+async def test_group_members_drilldown_unknown_group(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
     from_, to = _range()
     r = await app_client.get(
         f"/admin/usage/group/nonexistent/members?from={from_}&to={to}", headers=admin_headers
     )
-    assert r.status_code == 200
-    assert r.json()["members"] == []
+    assert r.status_code == 404  # spec 064: the same as another organisation's group
 
 
 # ----- T024 -----

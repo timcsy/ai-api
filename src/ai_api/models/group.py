@@ -105,6 +105,10 @@ class JoinRule(Base):
     __tablename__ = "join_rules"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # Its groups are of this organisation, and it only looks at people of it.
+    org_id: Mapped[str] = mapped_column(
+        String(26), nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID
+    )
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     conditions: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     group_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)

@@ -84,7 +84,10 @@ async def join(
         row, g = await svc.look_up(payload.code, member_id=member.id)
     except CodeError as exc:
         return await _bad(session, request, exc)
-    await svc.join(row, g, member.id)
+    try:
+        await svc.join(row, g, member.id)
+    except CodeError as exc:
+        return await _bad(session, request, exc)
     return {"group": g.name}
 
 
@@ -116,7 +119,8 @@ async def join_with_new_account(
     if not new_accounts_allowed(g):
         return error_response("members_only", "這個加入碼只給已有帳號的人使用，請先登入。", 409)
     member = await MemberService(session).create_temporary(
-        display_name=name, password=payload.password, expires_at=g.ends_at, created_by=f"code:{row.id}"
+        display_name=name, password=payload.password, expires_at=g.ends_at, created_by=f"code:{row.id}",
+        org_id=g.org_id,
     )
     await svc.join(row, g, member.id)
     issued = await sessions.create_session(

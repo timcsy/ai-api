@@ -13,6 +13,7 @@ from ulid import ULID
 
 from ai_api.auth.audit import record as audit_record
 from ai_api.models import ActorType, AuditEventType, Group, JoinCode, JoinedBy
+from ai_api.services import organizations, people
 from ai_api.services.crypto import decrypt_str, encrypt_str
 from ai_api.services.groups import GroupError, GroupService
 
@@ -124,7 +125,7 @@ class JoinCodeService:
             raise CodeError("unknown_code", "找不到這個加入碼，請檢查有沒有打錯。", 404)
         g = await self._groups.get(row.group_id)
         now = datetime.now(UTC)
-        if row.disabled_at is not None:
+        if row.disabled_at is not None or await organizations.is_disabled(self._s, g.org_id):
             raise CodeError("code_off", "這個加入碼已停用，請向主辦人要新的。")
         if _aware(row.expires_at) <= now or (g.ends_at is not None and _aware(g.ends_at) <= now):
             raise CodeError("code_expired", "這個加入碼已過期，請向主辦人要新的。")
@@ -134,6 +135,8 @@ class JoinCodeService:
         return row, g
 
     async def join(self, row: JoinCode, g: Group, member_id: str) -> None:
+        if await people.org_of(self._s, member_id) != g.org_id:
+            raise CodeError("wrong_org", "這個加入碼屬於另一個組織，你的帳號不能加入。請找主辦人。", 409)
         # What is promised to everybody who can come in adds up to the total.
         share = None if g.total_usd is None else Decimal(g.total_usd) / row.max_uses
         if await self._groups.add(
@@ -152,5 +155,6 @@ class JoinCodeService:
             actor_id=by,
             target_type="group",
             target_id=row.group_id,
+            org_id=await self._groups.org_of([row.group_id]),
             details={"code_id": row.id, **details},
         )

@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import admin_id, get_db_session, require_admin_token
+from ai_api.api.deps import admin_id, get_db_session, org_admins_too, require_admin_token
+from ai_api.models import DEFAULT_ORG_ID
+from ai_api.org_scope import current_org
 from ai_api.proxy.ask import AskError, ask
 from ai_api.services import (
     budget,
@@ -50,6 +52,7 @@ def _num(v: Decimal | None) -> float | None:
 def _group(g: Any) -> dict[str, Any]:
     return {
         "id": g.id,
+        "org_id": g.org_id,
         "name": g.name,
         "note": g.note,
         "starts_at": _iso(g.starts_at),
@@ -79,7 +82,13 @@ class PeopleIn(BaseModel):
     is_manager: bool | None = None
 
 
+def _here() -> str:
+    """The organisation being worked on; the default one unless said otherwise."""
+    return current_org() or DEFAULT_ORG_ID
+
+
 @router.get("/groups")
+@org_admins_too
 async def list_groups(session: AsyncSession = Depends(get_db_session)) -> list[dict[str, Any]]:
     rows = await GroupService(session).overview()
     used = await group_allowance.used_by_group(session, [g.id for g, _, _ in rows])
@@ -91,8 +100,16 @@ async def list_groups(session: AsyncSession = Depends(get_db_session)) -> list[d
 
 
 @router.get("/group-budget")
+@org_admins_too
 async def group_budget(session: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
     """What is already promised to groups, next to the annual budget it comes from."""
+    if current_org() is not None:  # the platform's budget is not theirs to see
+        return {
+            "budget_usd": None,
+            "spent_usd": None,
+            "promised_usd": float(await group_allowance.promised(session, spending.utcnow())),
+            "twd_per_usd": None,
+        }
     cfg = await budget.get_config(session)
     seen = await budget.overview(session, cfg) if cfg else None
     return {
@@ -104,6 +121,7 @@ async def group_budget(session: AsyncSession = Depends(get_db_session)) -> dict[
 
 
 @router.post("/groups", status_code=status.HTTP_201_CREATED)
+@org_admins_too
 async def create_group(
     payload: GroupIn,
     by: str | None = Depends(admin_id),
@@ -117,6 +135,7 @@ async def create_group(
 
 
 @router.get("/groups/{group_id}")
+@org_admins_too
 async def get_group(
     group_id: str, session: AsyncSession = Depends(get_db_session)
 ) -> dict[str, Any]:
@@ -153,6 +172,7 @@ async def get_group(
 
 
 @router.patch("/groups/{group_id}")
+@org_admins_too
 async def update_group(
     group_id: str,
     payload: GroupIn,
@@ -170,6 +190,7 @@ async def update_group(
 
 
 @router.get("/groups/{group_id}/impact")
+@org_admins_too
 async def group_impact(
     group_id: str, session: AsyncSession = Depends(get_db_session)
 ) -> dict[str, Any]:
@@ -182,6 +203,7 @@ async def group_impact(
 
 
 @router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+@org_admins_too
 async def delete_group(
     group_id: str,
     confirm: bool = Query(default=False),
@@ -206,6 +228,7 @@ async def delete_group(
 
 
 @router.post("/groups/{group_id}/members")
+@org_admins_too
 async def add_people(
     group_id: str,
     payload: PeopleIn,
@@ -222,6 +245,7 @@ async def add_people(
 
 
 @router.delete("/groups/{group_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+@org_admins_too
 async def remove_person(
     group_id: str,
     member_id: str,
@@ -254,6 +278,7 @@ class RosterIn(BaseModel):
 
 
 @router.get("/join-rules/writer")
+@org_admins_too
 async def rule_writer_model(session: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
     """Which model would read a description or a roster."""
     m = await model_roles.default_model(session)
@@ -261,12 +286,13 @@ async def rule_writer_model(session: AsyncSession = Depends(get_db_session)) -> 
 
 
 @router.post("/join-rules/draft")
+@org_admins_too
 async def draft_rules(
     payload: DescriptionIn,
     by: str | None = Depends(admin_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    groups = {name: gid for gid, name in (await GroupService(session).names()).items()}
+    groups = {name: gid for gid, name in (await GroupService(session).names(_here())).items()}
     try:
         return await ask(
             session,
@@ -279,13 +305,14 @@ async def draft_rules(
 
 
 @router.post("/groups/suggest")
+@org_admins_too
 async def suggest_groups(
     payload: RosterIn,
     by: str | None = Depends(admin_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    groups = {name: gid for gid, name in (await GroupService(session).names()).items()}
-    lines, unknown = rule_writer.match_roster(payload.roster, await people.active(session))
+    groups = {name: gid for gid, name in (await GroupService(session).names(_here())).items()}
+    lines, unknown = rule_writer.match_roster(payload.roster, await people.active(session, _here()))
     if not lines or not groups:
         return {"groups": [], "unplaced": [text for _, text in lines], "unknown": unknown, "questions": []}
     try:
@@ -352,12 +379,14 @@ def _rule(r: Any, joined: int) -> dict[str, Any]:
 
 
 @router.get("/join-rules")
+@org_admins_too
 async def list_rules(session: AsyncSession = Depends(get_db_session)) -> list[dict[str, Any]]:
     svc = JoinRuleService(session)
     return [_rule(r, await svc.joined_count(r.id)) for r in await svc.every()]
 
 
 @router.post("/join-rules", status_code=status.HTTP_201_CREATED)
+@org_admins_too
 async def create_rule(
     payload: RuleIn,
     by: str | None = Depends(admin_id),
@@ -371,6 +400,7 @@ async def create_rule(
 
 
 @router.post("/join-rules/preview")
+@org_admins_too
 async def preview_rule(
     payload: PreviewIn, session: AsyncSession = Depends(get_db_session)
 ) -> dict[str, Any]:
@@ -383,6 +413,7 @@ async def preview_rule(
 
 
 @router.patch("/join-rules/{rule_id}")
+@org_admins_too
 async def update_rule(
     rule_id: str,
     payload: RulePatch,
@@ -398,6 +429,7 @@ async def update_rule(
 
 
 @router.delete("/join-rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+@org_admins_too
 async def delete_rule(
     rule_id: str,
     by: str | None = Depends(admin_id),
@@ -410,6 +442,7 @@ async def delete_rule(
 
 
 @router.post("/join-rules/{rule_id}/apply")
+@org_admins_too
 async def apply_rule(
     rule_id: str,
     by: str | None = Depends(admin_id),
@@ -422,6 +455,7 @@ async def apply_rule(
 
 
 @router.delete("/join-rules/{rule_id}/members")
+@org_admins_too
 async def take_out_people(
     rule_id: str,
     by: str | None = Depends(admin_id),

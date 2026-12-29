@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import get_db_session, require_admin_token
+from ai_api.api.deps import get_db_session, org_admins_too, require_admin_token
 from ai_api.models import ActorType, AuditEventType, AuthAuditLog
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
@@ -19,6 +19,7 @@ ROUTINE_EVENT_TYPES = frozenset({AuditEventType.anomaly_detector_run})
 
 
 @router.get("/audit")
+@org_admins_too
 async def list_audit(
     actor_type: ActorType | None = Query(default=None),
     actor_id: str | None = Query(default=None),
@@ -77,6 +78,7 @@ async def list_audit(
 
 
 @router.get("/audit/event-types")
+@org_admins_too
 async def list_event_types() -> list[str]:
     """Vocabulary endpoint for the audit filter UI."""
     return sorted(e.value for e in AuditEventType)

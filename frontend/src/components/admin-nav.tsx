@@ -1,19 +1,23 @@
 import { Link, useLocation } from "react-router-dom";
 
 import { CurrencySwitch } from "@/components/currency-switch";
-import { ADMIN_SECTIONS, findAdminPage } from "@/lib/admin-sections";
+import { OrgSwitch } from "@/components/org-switch";
+import { ADMIN_SECTIONS, ORG_SECTIONS, findAdminPage } from "@/lib/admin-sections";
+import { useRunsOneOrg } from "@/lib/organizations";
 import { cn } from "@/lib/utils";
 
 const row = "container mx-auto flex flex-wrap items-center gap-x-5 gap-y-1 py-2";
 
-/** Four sections, then the pages of the one you are in. Wraps instead of scrolling. */
+/** The sections, then the pages of the one you are in. Wraps instead of scrolling. */
 export function AdminNav() {
-  const here = findAdminPage(useLocation().pathname);
+  const runsOneOrg = useRunsOneOrg();
+  const sections = runsOneOrg ? ORG_SECTIONS : ADMIN_SECTIONS;
+  const here = findAdminPage(useLocation().pathname, sections);
   return (
     <div className="border-t bg-background/60">
       <div className={row}>
       <nav aria-label="管理區" className="flex flex-wrap items-center gap-x-5 gap-y-1">
-        {ADMIN_SECTIONS.map((s) => (
+        {sections.map((s) => (
           <Link
             key={s.label}
             to={s.pages[0].to}
@@ -27,7 +31,8 @@ export function AdminNav() {
           </Link>
         ))}
       </nav>
-        <div className="ml-auto">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <OrgSwitch />
           <CurrencySwitch />
         </div>
       </div>

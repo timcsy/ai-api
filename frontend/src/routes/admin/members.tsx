@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
+import { useOrgNames, useRunsOneOrg } from "@/lib/organizations";
 import { statusLabel } from "@/lib/status-label";
 
 interface MemberGroup {
@@ -63,6 +64,8 @@ interface AdminMember {
   provider: string;
   status: string;
   is_admin: boolean;
+  is_org_admin?: boolean;
+  org_id?: string;
   is_temporary?: boolean;
   expires_at?: string | null;
   created_at: string;
@@ -101,6 +104,8 @@ type CreateForm = z.infer<typeof createSchema>;
 export function AdminMembersPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const runsOneOrg = useRunsOneOrg();
+  const orgNames = useOrgNames();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [batchCreateOpen, setBatchCreateOpen] = React.useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = React.useState(false);
@@ -266,7 +271,7 @@ export function AdminMembersPage() {
       if (statusF !== "all" && m.status !== statusF) return false;
       if (providerF !== "all" && m.provider !== providerF) return false;
       if (groupF !== "all" && !(m.groups ?? []).some((g) => g.id === groupF)) return false;
-      if (adminOnly && !m.is_admin) return false;
+      if (adminOnly && !m.is_admin && !m.is_org_admin) return false;
       return true;
     });
   }, [query.data, search, statusF, providerF, groupF, adminOnly]);
@@ -366,8 +371,12 @@ export function AdminMembersPage() {
             <Button variant="outline" size="sm" onClick={() => bulkStatusMut.mutate({ ids: Array.from(selected), status: "active" })}>批次啟用</Button>
             <Button variant="outline" size="sm" onClick={() => bulkStatusMut.mutate({ ids: Array.from(selected), status: "disabled" })}>批次停用</Button>
             <Button variant="outline" size="sm" onClick={() => setBatchGroupsOpen(true)}>批次群組</Button>
-            <Button variant="outline" size="sm" onClick={() => setBatchAllocateOpen(true)}>批次開通模型</Button>
-            <Button variant="destructive" size="sm" onClick={() => setBatchDeleteOpen(true)}>批次刪除</Button>
+            {!runsOneOrg && (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setBatchAllocateOpen(true)}>批次開通模型</Button>
+                <Button variant="destructive" size="sm" onClick={() => setBatchDeleteOpen(true)}>批次刪除</Button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -420,6 +429,9 @@ export function AdminMembersPage() {
                   <Link to={`/admin/member/${m.id}`} className="block max-w-[180px] truncate text-primary hover:underline">
                     {m.email}
                   </Link>
+                  {orgNames && m.org_id && (
+                    <span className="block text-xs font-normal text-muted-foreground">{orgNames[m.org_id]}</span>
+                  )}
                 </TableCell>
                 <TableCell data-label="登入方式">{m.provider}</TableCell>
                 <TableCell data-label="狀態">
@@ -427,6 +439,7 @@ export function AdminMembersPage() {
                 </TableCell>
                 <TableCell data-label="管理員">
                   {m.is_admin && <Badge>admin</Badge>}
+                  {m.is_org_admin && <Badge variant="secondary">組織管理者</Badge>}
                   {m.is_temporary && (
                     <Badge variant="outline">
                       {m.expires_at && new Date(m.expires_at) <= new Date() ? "暫時（已到期）" : "暫時"}
@@ -440,14 +453,14 @@ export function AdminMembersPage() {
                   {new Date(m.created_at).toLocaleDateString("zh-TW")}
                 </TableCell>
                 <TableCell className="text-right" data-label="操作">
-                  <DropdownMenu>
+                  {!(runsOneOrg && m.is_admin) && <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon">
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {m.is_admin ? (
+                      {runsOneOrg ? null : m.is_admin ? (
                         <DropdownMenuItem
                           onClick={() => setConfirm({ kind: "demote", member: m })}
                         >
@@ -473,15 +486,19 @@ export function AdminMembersPage() {
                           啟用
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="text-destructive"
-                        onClick={() => setConfirm({ kind: "delete", member: m })}
-                      >
-                        刪除
-                      </DropdownMenuItem>
+                      {!runsOneOrg && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            onClick={() => setConfirm({ kind: "delete", member: m })}
+                          >
+                            刪除
+                          </DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                 </TableCell>
               </TableRow>
             ))}

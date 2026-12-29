@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import admin_id, get_db_session, require_admin_token
+from ai_api.api.deps import admin_id, get_db_session, org_admins_too, require_admin_token
 from ai_api.auth.identifier import validate_identifier
 from ai_api.auth.sessions import revoke_all_for_member
 from ai_api.models import (
@@ -28,6 +28,7 @@ from ai_api.services.members import (
     LastAdminCannotDemoteError,
     MemberAlreadyExists,
     MemberService,
+    PlatformAdminError,
 )
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
@@ -90,10 +91,13 @@ def _member_admin(m: Member) -> dict[str, Any]:
         "is_admin": m.is_admin,
         "is_temporary": m.is_temporary,
         "expires_at": m.expires_at.isoformat() if m.expires_at else None,
+        "org_id": m.org_id,
+        "is_org_admin": m.is_org_admin,
     }
 
 
 @router.post("/members", status_code=status.HTTP_201_CREATED)
+@org_admins_too
 async def create_member(
     request: Request,
     payload: CreateMemberRequest,
@@ -128,6 +132,7 @@ async def create_member(
 
 
 @router.get("/members")
+@org_admins_too
 async def list_members(
     provider: MemberProvider | None = Query(default=None),
     status_q: MemberStatus | None = Query(default=None, alias="status"),
@@ -145,6 +150,7 @@ async def list_members(
 
 
 @router.get("/members/{member_id}")
+@org_admins_too
 async def get_member(
     member_id: str,
     session: AsyncSession = Depends(get_db_session),
@@ -159,11 +165,18 @@ async def get_member(
 
 
 @router.patch("/members/{member_id}")
+@org_admins_too
 async def update_member(
     member_id: str,
     payload: UpdateMemberRequest,
+    acting: Member | None = Depends(require_admin_token),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
+    if payload.is_admin is not None and acting is not None and not acting.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "not_admin", "message": "only a platform admin can do this"}},
+        )
     service = MemberService(session)
     member = await service.update(
         member_id, display_name=payload.display_name, status=payload.status
@@ -266,6 +279,7 @@ async def bulk_delete_members(
 
 
 @router.post("/members/bulk-create")
+@org_admins_too
 async def bulk_create_members(
     request: Request,
     payload: BulkCreateRequest,
@@ -335,6 +349,7 @@ async def bulk_create_members(
 
 
 @router.post("/members/bulk-status")
+@org_admins_too
 async def bulk_set_status(
     payload: BulkStatusRequest,
     current_admin: Member | None = Depends(require_admin_token),
@@ -404,6 +419,9 @@ async def bulk_set_status(
                 active_admin_ids.discard(mid)
             results.append({"member_id": mid, "status": "changed", "reason": None})
             changed += 1
+        except PlatformAdminError:
+            results.append({"member_id": mid, "status": "failed", "reason": "platform_admin"})
+            failed += 1
         except Exception:
             results.append({"member_id": mid, "status": "failed", "reason": "internal"})
             failed += 1
@@ -411,6 +429,7 @@ async def bulk_set_status(
 
 
 @router.post("/members/bulk-groups")
+@org_admins_too
 async def bulk_groups(
     payload: BulkGroupsRequest,
     current_admin: Member | None = Depends(require_admin_token),
@@ -442,6 +461,7 @@ async def bulk_groups(
 
 
 @router.get("/members/{member_id}/groups")
+@org_admins_too
 async def member_groups(
     member_id: str, session: AsyncSession = Depends(get_db_session)
 ) -> list[dict[str, Any]]:
@@ -521,6 +541,7 @@ async def bulk_allocate(
 
 
 @router.get("/members/{member_id}/sessions")
+@org_admins_too
 async def list_member_sessions(
     member_id: str,
     session: AsyncSession = Depends(get_db_session),
@@ -554,6 +575,7 @@ async def list_member_sessions(
 
 
 @router.delete("/members/{member_id}/sessions", status_code=status.HTTP_204_NO_CONTENT)
+@org_admins_too
 async def revoke_member_sessions(
     member_id: str,
     session: AsyncSession = Depends(get_db_session),
@@ -562,6 +584,7 @@ async def revoke_member_sessions(
 
 
 @router.post("/members/{member_id}/make-permanent")
+@org_admins_too
 async def make_permanent(
     member_id: str,
     by: str | None = Depends(admin_id),

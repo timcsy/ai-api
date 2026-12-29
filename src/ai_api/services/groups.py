@@ -20,6 +20,7 @@ from ai_api.models import (
     JoinCode,
     JoinedBy,
 )
+from ai_api.org_scope import current_org
 from ai_api.services import people
 
 
@@ -112,8 +113,23 @@ class GroupService:
         )
         return {i: Decimal(t) for i, t in rows if t is not None}
 
-    async def names(self) -> dict[str, str]:
-        return dict((await self._s.execute(select(Group.id, Group.name))).tuples().all())
+    async def org_of(self, group_ids: Iterable[str]) -> str:
+        """The one organisation all these groups are in."""
+        ids = set(group_ids)
+        rows = await self._s.execute(select(Group.id, Group.org_id).where(Group.id.in_(ids)))
+        found = dict(rows.tuples().all())
+        if ids - found.keys():
+            raise GroupError("unknown_group", f"no such group: {', '.join(sorted(ids - found.keys()))}")
+        if len(set(found.values())) != 1:
+            raise GroupError("several_organizations", "the groups must be of one organization")
+        return next(iter(found.values()))
+
+    async def names(self, org_id: str | None = None) -> dict[str, str]:
+        """Of every group, or of one organisation's."""
+        stmt = select(Group.id, Group.name)
+        if org_id is not None:
+            stmt = stmt.where(Group.org_id == org_id)
+        return dict((await self._s.execute(stmt)).tuples().all())
 
     async def labels_by_member(self, member_ids: Sequence[str]) -> dict[str, list[dict[str, str]]]:
         """For lists of people: every group they are in, including ended ones."""
@@ -237,7 +253,7 @@ class GroupService:
 
     async def ids_named(self, names: Iterable[str]) -> list[str]:
         """Ids for these names, creating the groups that do not exist (model import)."""
-        known = {n: i for i, n in (await self.names()).items()}
+        known = {n: i for i, n in (await self.names(current_org() or DEFAULT_ORG_ID)).items()}
         out = []
         for name in names:
             if name not in known:
@@ -246,12 +262,17 @@ class GroupService:
         return out
 
     async def create(
-        self, values: dict[str, Any], *, by: str | None, opened_by: str | None = None
+        self,
+        values: dict[str, Any],
+        *,
+        by: str | None,
+        opened_by: str | None = None,
+        org_id: str | None = None,
     ) -> Group:
         g = Group(
             opened_by=opened_by,
             id=str(ULID()),
-            org_id=DEFAULT_ORG_ID,
+            org_id=org_id or current_org() or DEFAULT_ORG_ID,
             created_at=datetime.now(UTC),
             created_by=by or "bootstrap-admin",
         )
@@ -259,7 +280,7 @@ class GroupService:
         await self._free_name(g)
         self._s.add(g)
         await self._s.flush()
-        await self._audit(AuditEventType.group_created, g.id, by, _plain(values))
+        await self._audit(AuditEventType.group_created, g.id, by, _plain(values), org_id=g.org_id)
         return g
 
     async def update(self, group_id: str, values: dict[str, Any], *, by: str | None) -> Group:
@@ -269,7 +290,7 @@ class GroupService:
         await self._s.flush()
         if "ends_at" in values:
             await self._refresh_expiry([m.id for m, _ in await self.members(group_id)])
-        await self._audit(AuditEventType.group_updated, g.id, by, _plain(values))
+        await self._audit(AuditEventType.group_updated, g.id, by, _plain(values), org_id=g.org_id)
         return g
 
     async def delete(self, group_id: str, *, by: str | None) -> None:
@@ -284,7 +305,8 @@ class GroupService:
         await self._s.flush()
         await self._refresh_expiry(inside)
         await self._audit(
-            AuditEventType.group_deleted, group_id, by, {"name": g.name, "member_ids": inside}
+            AuditEventType.group_deleted, group_id, by, {"name": g.name, "member_ids": inside},
+            org_id=g.org_id,
         )
 
     def _assign(self, g: Group, values: dict[str, Any]) -> None:
@@ -327,9 +349,10 @@ class GroupService:
     ) -> list[str]:
         """Put people in; returns who was not in yet. Only adding by hand (or by a
         code someone typed) brings back a person who was taken out by hand."""
-        await self.get(group_id)
+        org_id = (await self.get(group_id)).org_id
         wanted = list(dict.fromkeys(member_ids))
-        if len(await people.by_ids(self._s, wanted)) != len(wanted):
+        found = await people.by_ids(self._s, wanted)
+        if len([m for m in found.values() if m.org_id == org_id]) != len(wanted):
             raise LookupError("member not found")
         rows = {
             r.member_id: r
@@ -367,6 +390,7 @@ class GroupService:
                 by,
                 {"member_ids": wanted if manager is not None else added, "source": source.value,
                  "source_id": source_id, "is_manager": manager},
+                org_id=org_id,
                 system=source == JoinedBy.rule,
             )
         return added
@@ -391,7 +415,8 @@ class GroupService:
         await self._refresh_expiry(gone)
         if gone:
             await self._audit(
-                AuditEventType.group_members_removed, group_id, by, {"member_ids": gone}
+                AuditEventType.group_members_removed, group_id, by, {"member_ids": gone},
+                org_id=(await self.get(group_id)).org_id,
             )
         return gone
 
@@ -428,7 +453,7 @@ class GroupService:
 
     async def _audit(
         self, event: AuditEventType, group_id: str, by: str | None, details: dict[str, Any],
-        *, system: bool = False,
+        *, org_id: str, system: bool = False,
     ) -> None:
         await audit_record(
             self._s,
@@ -437,6 +462,7 @@ class GroupService:
             actor_id=by,
             target_type="group",
             target_id=group_id,
+            org_id=org_id,
             details=details,
         )
 

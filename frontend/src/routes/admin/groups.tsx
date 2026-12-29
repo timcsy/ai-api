@@ -20,10 +20,12 @@ import { useToast } from "@/components/ui/use-toast";
 import { useMoney } from "@/contexts/money";
 import { ApiError, api } from "@/lib/api-client";
 import { GROUPS_KEY, type GroupSummary, groupPeriod, useGroups } from "@/lib/groups";
+import { useOrgNames } from "@/lib/organizations";
 
 export function AdminGroupsPage() {
   const groups = useGroups();
   const { format } = useMoney();
+  const orgNames = useOrgNames();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -88,6 +90,9 @@ export function AdminGroupsPage() {
                   <Link to={`/admin/group/${g.id}`} className="break-words text-primary hover:underline">
                     {g.name}
                   </Link>
+                  {orgNames && g.org_id && (
+                    <span className="block text-xs font-normal text-muted-foreground">{orgNames[g.org_id]}</span>
+                  )}
                 </TableCell>
                 <TableCell data-label="人數">{g.member_count}</TableCell>
                 <TableCell data-label="期間" className="text-muted-foreground">

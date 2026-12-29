@@ -18,6 +18,7 @@ from ai_api.api import (
     admin_model_access,
     admin_notifications,
     admin_oauth,
+    admin_organizations,
     admin_prices,
     admin_providers,
     admin_self_service,
@@ -42,6 +43,7 @@ from ai_api.config import get_settings
 from ai_api.db import dispose_engine
 from ai_api.observability.logging import setup_logging
 from ai_api.observability.request_id import RequestIdMiddleware
+from ai_api.org_scope import OrgScopeMiddleware
 from ai_api.proxy.detached import drain_detached
 from ai_api.proxy.models import router as models_router
 from ai_api.proxy.realtime import router as realtime_router
@@ -67,6 +69,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(OrgScopeMiddleware)
 
     # Phase 3a: CORS for upcoming 3b SPA. Allowlist driven by Settings.cors_origins.
     if settings.cors_origins:
@@ -93,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_members.router, prefix="/admin", tags=["admin-members"])
     app.include_router(admin_providers.router, prefix="/admin", tags=["admin-providers"])
     app.include_router(admin_groups.router, prefix="/admin", tags=["admin-groups"])
+    app.include_router(admin_organizations.router, prefix="/admin", tags=["admin-organizations"])
     app.include_router(admin_self_service.router, prefix="/admin", tags=["admin-self-service"])
     app.include_router(admin_prices.router, prefix="/admin", tags=["admin-prices"])
     # model_access (PATCH .../access) MUST register BEFORE admin_catalog (PATCH

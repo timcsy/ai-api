@@ -45,6 +45,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { AdminMemberCredentials } from "@/components/admin-member-credentials";
 import { VisibilityDiagnose } from "@/components/visibility-diagnose";
 import { ApiError, api } from "@/lib/api-client";
+import { useRunsOneOrg } from "@/lib/organizations";
 import { copyToClipboard } from "@/lib/clipboard";
 import { JOINED_BY } from "@/lib/groups";
 import { statusLabel } from "@/lib/status-label";
@@ -87,6 +88,7 @@ interface MemberGroup {
 export function AdminMemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const memberId = id ?? "";
+  const runsOneOrg = useRunsOneOrg();
 
   const membersQuery = useQuery<AdminMember[], ApiError>({
     queryKey: ["admin", "members"],
@@ -103,12 +105,13 @@ export function AdminMemberDetailPage() {
   const visibleQuery = useQuery<VisibleModel[], ApiError>({
     queryKey: ["admin", "members", memberId, "visible-models"],
     queryFn: () => api<VisibleModel[]>(`/admin/members/${memberId}/visible-models`),
-    enabled: !!memberId && member?.status === "active",
+    enabled: !runsOneOrg && !!memberId && member?.status === "active",
   });
 
   const allocsQuery = useQuery<AdminAllocation[], ApiError>({
     queryKey: ["admin", "allocations"],
     queryFn: () => api<AdminAllocation[]>("/admin/allocations"),
+    enabled: !runsOneOrg,
   });
   const [showRevoked, setShowRevoked] = React.useState(false);
   const allMemberAllocs = (allocsQuery.data ?? []).filter((a) => a.member_id === memberId);
@@ -207,6 +210,7 @@ export function AdminMemberDetailPage() {
         </CardContent>
       </Card>
 
+      {!runsOneOrg && (<>
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">可用模型</CardTitle>
@@ -326,6 +330,7 @@ export function AdminMemberDetailPage() {
           )}
         </CardContent>
       </Card>
+      </>)}
 
       <AdminMemberCredentials memberId={memberId} />
 

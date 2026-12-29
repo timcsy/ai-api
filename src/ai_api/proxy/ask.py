@@ -17,6 +17,7 @@ from ulid import ULID
 from ai_api.config import get_settings
 from ai_api.db import release
 from ai_api.models import CallOutcome
+from ai_api.org_scope import whole_platform
 from ai_api.proxy import upstream
 from ai_api.proxy.preflight import PreflightRejection, preflight_for_member
 from ai_api.services import model_roles
@@ -42,7 +43,21 @@ async def ask(
     messages: list[dict[str, str]],
     read: Callable[[str], T],
 ) -> T:
-    """`read` turns the answer into a result; ValueError means "ask once more"."""
+    """`read` turns the answer into a result; ValueError means "ask once more".
+
+    With the operator's own limits, so checks may read the platform's settings even
+    when the operator runs only one organisation; none of that reaches the answer.
+    """
+    with whole_platform():
+        return await _ask(session, member_id, messages, read)
+
+
+async def _ask(
+    session: AsyncSession,
+    member_id: str | None,
+    messages: list[dict[str, str]],
+    read: Callable[[str], T],
+) -> T:
     if member_id is None:
         raise AskError("sign_in_first", "請用管理員帳號登入後再使用，費用會記在你的用量。")
     model = await model_roles.default_model(session)

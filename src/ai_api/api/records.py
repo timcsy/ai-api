@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import get_db_session, require_admin_token
+from ai_api.api.deps import get_db_session, org_admins_too, require_admin_token
 from ai_api.api.schemas import CallRecordOut
 from ai_api.services.allocations import AllocationService
 from ai_api.services.records import RecordsService
@@ -49,6 +49,7 @@ async def list_allocation_calls(
 
 
 @router.get("/records")
+@org_admins_too
 async def list_records(
     member_id: str | None = Query(default=None),
     allocation_id: str | None = Query(default=None),

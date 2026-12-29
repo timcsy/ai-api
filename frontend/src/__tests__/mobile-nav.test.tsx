@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppShell } from "@/components/app-shell";
 import { AuthProvider } from "@/contexts/auth";
+import { ADMIN_SECTIONS } from "@/lib/admin-sections";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -50,8 +51,6 @@ function renderShell(isAdmin: boolean) {
   );
 }
 
-const SUBNAV = ["總覽", "成員", "模型", "設定"];
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -70,11 +69,12 @@ describe("mobile navigation (Phase 16 US1)", () => {
     // drawer (dialog) contains all main destinations + admin sub-nav + logout
     const dialog = await screen.findByRole("dialog");
     const drawer = within(dialog);
-    for (const label of ["首頁", "開始使用", "模型目錄", "管理"]) {
+    for (const label of ["首頁", "開始使用", "模型目錄"]) {
       expect(drawer.getByText(label)).toBeInTheDocument();
     }
-    for (const label of SUBNAV) {
-      expect(drawer.getByText(label)).toBeInTheDocument();
+    // every admin page, not only the first of each section: phones have no second row
+    for (const page of ADMIN_SECTIONS.flatMap((s) => s.pages)) {
+      expect(drawer.getByRole("link", { name: page.label })).toHaveAttribute("href", page.to);
     }
     expect(drawer.getByRole("button", { name: "登出" })).toBeInTheDocument();
   });

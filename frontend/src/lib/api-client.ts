@@ -18,6 +18,22 @@ export class ApiError extends Error {
   }
 }
 
+// Which organisation the admin area is narrowed to; forgotten on reload, so that a
+// platform admin always starts from everything.
+let org: string | null = null;
+export const chosenOrg = (): string | null => org;
+export function chooseOrg(id: string | null): void {
+  org = id;
+}
+/** Lists show the chosen organisation, and new things land in it. Changes to a known
+ * person or group need no organisation: the id already says which. */
+const CREATES = /^\/admin\/(members|members\/bulk-create|groups|groups\/suggest|join-rules|join-rules\/(preview|draft))$/;
+export function scoped(path: string, method = "GET"): string {
+  if (org === null || !path.startsWith("/admin/") || path.includes("org_id=")) return path;
+  if (method !== "GET" && !(method === "POST" && CREATES.test(path))) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}org_id=${encodeURIComponent(org)}`;
+}
+
 function csrfToken(): string {
   return document.cookie.match(/aiapi_csrf=([^;]+)/)?.[1] ?? "";
 }
@@ -29,7 +45,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   // endpoints authenticate via X-Admin-Token and simply ignore it.
   const csrfHeaders: Record<string, string> =
     method === "GET" ? {} : { "X-CSRF-Token": csrfToken() };
-  const res = await fetch(path, {
+  const res = await fetch(scoped(path, method), {
     credentials: "include",
     headers: {
       "Content-Type": "application/json",

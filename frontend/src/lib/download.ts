@@ -1,3 +1,5 @@
+import { scoped } from "@/lib/api-client";
+
 /**
  * Trigger a browser download via blob URL + <a download>.
  * Uses a transient anchor element to avoid relying on popup permission.
@@ -18,7 +20,7 @@ export function triggerDownload(filename: string, blob: Blob): void {
  * Throws on non-2xx.
  */
 export async function apiBlob(path: string): Promise<Blob> {
-  const res = await fetch(path, { credentials: "include" });
+  const res = await fetch(scoped(path), { credentials: "include" });
   if (!res.ok) {
     throw new Error(`Download failed: ${res.status} ${res.statusText}`);
   }

@@ -108,6 +108,10 @@ const EVENT_LABELS: Record<string, string> = {
   credential_disabled_idle: "金鑰太久沒用，自動停用",
   credential_restored: "恢復金鑰",
   responses_tested: "responses 測試",
+  org_created: "建立組織",
+  org_updated: "修改組織",
+  org_admin_added: "指定組織管理者",
+  org_admin_removed: "取消組織管理者",
   responses_support_overridden: "responses 可用性手動覆寫",
 };
 

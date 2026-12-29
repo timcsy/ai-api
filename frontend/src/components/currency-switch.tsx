@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { useMoney, type Currency } from "@/contexts/money";
+import { useRunsOneOrg } from "@/lib/organizations";
 import { cn } from "@/lib/utils";
 
 const OPTIONS: { value: Currency; label: string }[] = [
@@ -11,6 +12,8 @@ const OPTIONS: { value: Currency; label: string }[] = [
 /** Changes every amount in the admin area at once. */
 export function CurrencySwitch() {
   const { currency, rate, setCurrency } = useMoney();
+  const runsOneOrg = useRunsOneOrg();
+  if (rate === null && runsOneOrg) return null; // only platform admins can set the rate
   if (rate === null) {
     return (
       <Link

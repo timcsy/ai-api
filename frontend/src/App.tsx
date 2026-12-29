@@ -27,6 +27,8 @@ import { AdminBudgetPage } from "@/routes/admin/budget";
 import { AdminQuotaPoolPage } from "@/routes/admin/quota-pool";
 import { AdminGroupDetailPage } from "@/routes/admin/group-detail";
 import { AdminGroupsPage } from "@/routes/admin/groups";
+import { AdminOrganizationDetailPage, MyOrganizationPage } from "@/routes/admin/organization-detail";
+import { AdminOrganizationsPage } from "@/routes/admin/organizations";
 import { AdminJoinRulesPage } from "@/routes/admin/join-rules";
 import {
   AdminRebalanceLogDetailPage,
@@ -99,6 +101,9 @@ export function App() {
                 <Route path="/admin/access" element={<AdminAccessPage />} />
                 <Route path="/admin/oauth" element={<AdminOAuthPage />} />
                 <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
+                <Route path="/admin/organization" element={<MyOrganizationPage />} />
+                <Route path="/admin/organizations" element={<AdminOrganizationsPage />} />
+                <Route path="/admin/organizations/:id" element={<AdminOrganizationDetailPage />} />
                 <Route path="/admin/group" element={<AdminGroupsPage />} />
                 <Route path="/admin/group/rules" element={<AdminJoinRulesPage />} />
                 <Route path="/admin/group/:id" element={<AdminGroupDetailPage />} />

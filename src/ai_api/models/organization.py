@@ -16,4 +16,6 @@ class Organization(Base):
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Set → its members can neither sign in nor call models (see Member.org_disabled).
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

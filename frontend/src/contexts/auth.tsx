@@ -10,6 +10,8 @@ export type Member = {
   provider?: string;
   status?: string;
   is_admin?: boolean;
+  is_org_admin?: boolean;
+  org_name?: string | null; // only while there is more than one
   is_temporary?: boolean;
   expires_at?: string | null;
   manages_groups?: boolean;
@@ -27,7 +29,7 @@ interface AuthContextValue {
   refresh(): Promise<void>;
 }
 
-const AuthContext = React.createContext<AuthContextValue | null>(null);
+export const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({
   children,

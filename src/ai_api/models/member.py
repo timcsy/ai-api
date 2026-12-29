@@ -64,6 +64,16 @@ class Member(Base):
         String(26), nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID
     )
 
+    # Runs this person's own organisation: its people, groups, rules and usage.
+    is_org_admin: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    # A copy of "the organisation is switched off", kept by OrganizationService, so
+    # that checking an account needs no second query on every call.
+    org_disabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+
     # Made with a join code: no email, and it stops at `expires_at`, when the last of
     # its groups ends (kept up to date by GroupService).
     is_temporary: Mapped[bool] = mapped_column(
@@ -78,12 +88,17 @@ class Member(Base):
         end = self.expires_at
         if end is not None and end.tzinfo is None:
             end = end.replace(tzinfo=UTC)
-        return self.status == MemberStatus.active and (end is None or end > datetime.now(UTC))
+        return (
+            self.status == MemberStatus.active
+            and not self.org_disabled
+            and (end is None or end > datetime.now(UTC))
+        )
 
     @classmethod
     def usable_now(cls) -> ColumnElement[bool]:
         return and_(
             cls.status == MemberStatus.active,
+            cls.org_disabled.is_(False),
             or_(cls.expires_at.is_(None), cls.expires_at > datetime.now(UTC)),
         )
 
@@ -100,4 +115,5 @@ class Member(Base):
         Index("idx_member_email", "email", unique=True),
         Index("idx_member_provider_external", "provider", "external_id"),
         Index("idx_member_status", "status"),
+        Index("idx_member_org", "org_id"),
     )

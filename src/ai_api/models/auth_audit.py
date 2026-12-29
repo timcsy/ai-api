@@ -101,6 +101,11 @@ class AuditEventType(enum.StrEnum):
     responses_support_overridden = "responses_support_overridden"
     # Phase 26: admin "test model" (by kind)
     model_tested = "model_tested"
+    # Spec 064
+    org_created = "org_created"
+    org_updated = "org_updated"
+    org_admin_added = "org_admin_added"
+    org_admin_removed = "org_admin_removed"
 
 
 class ActorType(enum.StrEnum):
@@ -117,6 +122,8 @@ class AuthAuditLog(Base):
     event_type: Mapped[AuditEventType] = mapped_column(
         Enum(AuditEventType, native_enum=False, length=64), nullable=False
     )
+    # NULL → older than spec 064, or about the platform: only platform admins see it.
+    org_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     actor_type: Mapped[ActorType] = mapped_column(
         Enum(ActorType, native_enum=False, length=16), nullable=False
     )
@@ -133,5 +140,6 @@ class AuthAuditLog(Base):
     __table_args__ = (
         Index("idx_audit_actor_time", "actor_type", "actor_id", "created_at"),
         Index("idx_audit_target_time", "target_type", "target_id", "created_at"),
+        Index("idx_audit_org_time", "org_id", "created_at"),
         Index("idx_audit_event_time", "event_type", "created_at"),
     )

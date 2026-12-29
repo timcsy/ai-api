@@ -39,6 +39,7 @@ import {
   toLocalInput,
   useGroupBudget,
 } from "@/lib/groups";
+import { useRunsOneOrg } from "@/lib/organizations";
 
 interface Person {
   id: string;
@@ -56,6 +57,7 @@ interface Effect extends Omit<Person, "id"> {
 }
 
 export function AdminGroupDetailPage() {
+  const runsOneOrg = useRunsOneOrg();
   const id = useParams<{ id: string }>().id ?? "";
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -183,7 +185,7 @@ export function AdminGroupDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">模型</CardTitle>
-          <CardDescription>這個群組會影響哪些模型。到模型頁的「誰可以用」修改。</CardDescription>
+          <CardDescription>這個群組會影響哪些模型。{runsOneOrg ? "由平台管理者設定。" : "到模型頁的「誰可以用」修改。"}</CardDescription>
         </CardHeader>
         <CardContent>
           {g.models.length === 0 ? (
@@ -192,9 +194,13 @@ export function AdminGroupDetailPage() {
             <ul className="space-y-1 text-sm">
               {g.models.map((m) => (
                 <li key={m.slug}>
-                  <Link to={`/admin/model/${m.slug}`} className="text-primary hover:underline">
-                    {m.display_name}
-                  </Link>
+                  {runsOneOrg ? (
+                    m.display_name
+                  ) : (
+                    <Link to={`/admin/model/${m.slug}`} className="text-primary hover:underline">
+                      {m.display_name}
+                    </Link>
+                  )}
                   ：{m.effect === "allowed" ? "群組成員可以用" : "群組成員不能用"}
                 </li>
               ))}

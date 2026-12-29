@@ -1,10 +1,12 @@
-import { Link, Outlet } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth";
+import { ORG_SECTIONS, findAdminPage } from "@/lib/admin-sections";
 
 export function AdminRoute() {
   const { status, member } = useAuth();
+  const { pathname } = useLocation();
 
   if (status === "loading") {
     return (
@@ -14,7 +16,11 @@ export function AdminRoute() {
     );
   }
 
-  if (member?.is_admin !== true) {
+  const runsOneOrg = member?.is_org_admin === true;
+  if (runsOneOrg && !member.is_admin && pathname === "/admin") {
+    return <Navigate to="/admin/organization" replace />;
+  }
+  if (!member?.is_admin && !(runsOneOrg && findAdminPage(pathname, ORG_SECTIONS))) {
     return (
       <div className="container mx-auto py-16 max-w-md text-center space-y-4">
         <h1 className="text-2xl font-semibold">無權限查看</h1>
