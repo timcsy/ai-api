@@ -403,3 +403,34 @@ async def test_provider_credential_auth_failed_triggers_notification(
 def _setup_test_env() -> Any:
     """Make sure timestamps for the rendered email use today's date."""
     yield datetime.now(UTC)
+
+
+@pytest.mark.asyncio
+async def test_notice_waits_for_the_commit(fresh_db: Any) -> None:
+    """A slow commit must not lose the mail; something undone must not send one."""
+
+    async def change(session: Any, target: str) -> None:
+        await audit.record(
+            session, event_type=AuditEventType.budget_state_changed, actor_type=ActorType.system,
+            target_type="budget", target_id=target, details={"to": "tight"},
+        )
+
+    with patch("ai_api.services.notifier_hook._safe_notify", new_callable=AsyncMock) as sent:
+        async with get_sessionmaker()() as session:
+            await change(session, "kept")
+            await asyncio.sleep(0.01)
+            assert sent.call_count == 0
+            async with session.begin_nested():
+                pass
+            assert sent.call_count == 0
+            undone = await session.begin_nested()
+            await change(session, "undone in part")
+            await undone.rollback()
+            await session.commit()
+            await drain_notifier_tasks()
+            assert [c.args[0].target_id for c in sent.call_args_list] == ["kept"]
+            await change(session, "undone")
+            await session.rollback()
+            await session.commit()
+            await drain_notifier_tasks()
+            assert sent.call_count == 1

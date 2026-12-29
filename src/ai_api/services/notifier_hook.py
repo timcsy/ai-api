@@ -16,9 +16,15 @@ import asyncio
 import logging
 from typing import Any
 
+from sqlalchemy import event as sa_event
+from sqlalchemy import inspect
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+
 from ai_api.config import get_settings
 from ai_api.db import get_sessionmaker
 from ai_api.models import AuditEventType
+from ai_api.org_scope import whole_platform
 from ai_api.services.notifier import NotificationEvent
 from ai_api.services.notifier_email import EmailNotifier
 
@@ -83,6 +89,36 @@ def fire(event: NotificationEvent) -> None:
     task = loop.create_task(_safe_notify(event))
     _pending_tasks.add(task)
     task.add_done_callback(_pending_tasks.discard)
+
+
+_WAITING = "notices_waiting_for_commit"
+
+
+def fire_after_commit(db: AsyncSession, entry: Any, event: NotificationEvent) -> None:
+    """Dispatch once `entry` (the audit row) is really saved. The notice refers to
+    that row and runs in its own session, so starting earlier could lose the mail."""
+    if event.event_type in _effective_event_types():
+        db.sync_session.info.setdefault(_WAITING, []).append((entry, event))
+
+
+@sa_event.listens_for(Session, "after_commit")
+def _committed(session: Session) -> None:
+    if session.in_nested_transaction():
+        return
+    for entry, event in session.info.pop(_WAITING, []):
+        if not inspect(entry).persistent:  # undone with a savepoint
+            continue
+        try:
+            with whole_platform():  # the task keeps the limits in force when it starts
+                fire(event)
+        except Exception:
+            logger.exception("notice could not be started event_type=%s", event.event_type)
+
+
+@sa_event.listens_for(Session, "after_rollback")
+def _rolled_back(session: Session) -> None:
+    if not session.in_nested_transaction():
+        session.info.pop(_WAITING, None)
 
 
 async def drain_notifier_tasks() -> None:

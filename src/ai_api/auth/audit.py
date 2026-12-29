@@ -9,7 +9,7 @@ from ulid import ULID
 
 from ai_api.models import ActorType, AuditEventType, AuthAuditLog
 from ai_api.observability.logging import redact_string
-from ai_api.org_scope import current_org, whole_platform
+from ai_api.org_scope import current_org
 
 
 async def record(
@@ -51,19 +51,20 @@ async def record(
     # path (FR-025). See services/notifier_hook.py.
     try:
         from ai_api.services.notifier import NotificationEvent
-        from ai_api.services.notifier_hook import fire as _fire_notifier
+        from ai_api.services.notifier_hook import fire_after_commit
 
-        with whole_platform():  # the task keeps the limits in force when it starts
-            _fire_notifier(
-                NotificationEvent(
-                    event_type=event_type.value,
-                    occurred_at=entry.created_at,
-                    audit_event_id=entry.id,
-                    target_type=target_type,
-                    target_id=target_id,
-                    details=details,
-                )
-            )
+        fire_after_commit(
+            db,
+            entry,
+            NotificationEvent(
+                event_type=event_type.value,
+                occurred_at=entry.created_at,
+                audit_event_id=entry.id,
+                target_type=target_type,
+                target_id=target_id,
+                details=details,
+            ),
+        )
     except Exception:
         import logging
         logging.getLogger(__name__).debug("notifier hook wiring failed", exc_info=True)
