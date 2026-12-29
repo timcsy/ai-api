@@ -43,25 +43,25 @@
 
 **Independent Test**: 第一次登入後的組織與預覽一致。
 
-- [ ] T015 [US4] 失敗測試 tests/integration/test_org_rules.py；alembic/versions/0037_org_rules.py 依 data-model.md 的 `org_rules.conditions`、`model_catalog.org_ids`；services/org_rules.py；建立帳號時套用
-- [ ] T016 [US4] 規則端點、建議清單與畫面
+- [X] T015 [US4] 失敗測試 tests/integration/test_org_rules.py；alembic/versions/0037_org_rules.py 依 data-model.md 的 `org_rules.conditions`、`model_catalog.org_ids`；services/org_rules.py；建立帳號時套用
+- [X] T016 [US4] 規則端點、建議清單與畫面
 
 ## Phase 7: User Story 5 — 換組織（P2）
 
 **Independent Test**: 過去用量留在原組織。
 
-- [ ] T017 [US5] 失敗測試、services/organizations.py 的預覽與執行、成員頁的操作
+- [X] T017 [US5] 失敗測試、services/organizations.py 的預覽與執行、成員頁的操作
 
 ## Phase 8: User Story 6 — 模型限定組織（P3）
 
 **Independent Test**: 其他組織在目錄看不到，呼叫也被拒絕。
 
-- [ ] T018 [US6] 失敗測試、services/access.py、模型頁設定
+- [X] T018 [US6] 失敗測試、services/access.py、模型頁設定
 
 ## Phase 9: Polish
 
-- [ ] T019 全套測試、quickstart 全部驗證、部署 C
-- [ ] T020 更新 vision、history、進行中檔與教訓
+- [X] T019 全套測試、quickstart 全部驗證、部署 C
+- [X] T020 更新 vision、history、進行中檔與教訓
 
 ## Dependencies
 
