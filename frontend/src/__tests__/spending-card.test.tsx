@@ -59,12 +59,12 @@ describe("<SpendingCard />", () => {
       ...BODY,
       alert: {
         reasons: ["expensive_model", "long_context", "burst"],
-        suggested_model: { slug: "azure/day", display_name: "Day", times_cheaper: 5.4 },
+        suggested_model: { slug: "azure/day", display_name: "Day" },
       },
     });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/今天花得比平常多/);
-    expect(alert).toHaveTextContent(/主力模型 Day.*5.4 倍/);
+    expect(alert).toHaveTextContent(/主力模型 Day.*少很多/);
     expect(alert).toHaveTextContent(/重要.*能力較強的模型/);
     expect(alert).toHaveTextContent(/開新對話/);
     expect(alert).toHaveTextContent(/金鑰/);

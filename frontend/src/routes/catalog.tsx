@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EstimateBasis, ModelCost } from "@/components/model-cost";
 import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,7 @@ import {
 import { ApiError, api } from "@/lib/api-client";
 import { facetHint, facetLabel } from "@/lib/catalog-labels";
 import { familyLabel } from "@/lib/status-label";
-import { per1kToPer1m } from "@/lib/price-format";
+import type { CatalogPrice } from "@/lib/estimates";
 
 interface Model {
   slug: string;
@@ -33,7 +34,7 @@ interface Model {
   recommended_for: string[];
   tags: string[];
   status: string;
-  price: { input_per_1k: string; output_per_1k: string; cached_input_per_1k?: string } | null;
+  price: CatalogPrice | null;
 }
 
 interface Facets {
@@ -202,7 +203,10 @@ export function CatalogPage() {
       {/* Grid */}
       <section>
         <h1 className="text-2xl font-bold mb-4">模型目錄</h1>
-        <ModelRoleHint className="mb-4" />
+        <div className="mb-4 space-y-1">
+          <ModelRoleHint />
+          <EstimateBasis />
+        </div>
         {modelsQuery.isLoading && <p className="text-muted-foreground">載入中…</p>}
         {modelsQuery.error && (
           <Alert variant="destructive">
@@ -221,12 +225,7 @@ export function CatalogPage() {
             <Link key={m.slug} to={`/catalog/${m.slug}`}>
               <Card className="hover:bg-accent transition-colors cursor-pointer h-full">
                 <CardHeader>
-                  <div className="flex items-start justify-between gap-2 mb-1">
-                    <CardTitle className="text-lg leading-snug">{m.display_name}</CardTitle>
-                    <Badge variant="outline" className="shrink-0 whitespace-nowrap mt-0.5">
-                      成本：{facetLabel(m.cost_tier)}
-                    </Badge>
-                  </div>
+                  <CardTitle className="mb-1 text-lg leading-snug">{m.display_name}</CardTitle>
                   <ModelRoleBadge slug={m.slug} className="mb-1 w-fit" />
                   <CardDescription className="text-xs break-words">
                     <Badge variant="secondary" className="mr-1">{familyLabel(m.family)}</Badge>
@@ -246,11 +245,9 @@ export function CatalogPage() {
                       ))}
                     </div>
                   )}
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    {m.price
-                      ? `💲 輸入 $${per1kToPer1m(m.price.input_per_1k)} / 輸出 $${per1kToPer1m(m.price.output_per_1k)}${m.price.cached_input_per_1k ? ` / 快取 $${per1kToPer1m(m.price.cached_input_per_1k)}` : ""}（每 1M tokens）`
-                      : "💲 未定價"}
-                  </p>
+                  <div className="mt-3">
+                    <ModelCost slug={m.slug} price={m.price} />
+                  </div>
                 </CardContent>
               </Card>
             </Link>

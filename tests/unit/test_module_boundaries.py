@@ -30,9 +30,9 @@ SERVICE = {
     "organization": "member_tags tag_rules access_control",
     "allowance": "budget budget_gate budget_math quota quota_pool",
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
-    "litellm_registry responses_support model_test",
+    "litellm_registry responses_support model_test catalog_estimates",
     "access": "access allocations self_service",
-    "ledger": "records usage spending stored_responses anomaly upstream_burst_detector key_upkeep",
+    "ledger": "records usage spending habits stored_responses anomaly upstream_burst_detector key_upkeep",
     "notify": "notifications notifier notifier_email notifier_hook spending_alerts",
 }
 

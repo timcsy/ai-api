@@ -24,7 +24,7 @@
 {"basis": "own | typical", "twd_per_usd": 32.5,
  "models": {"azure/x": {"daily_usd": 0.12, "percent_per_day": 2.0, "days_left": 50, "enough_for_month": false}}}
 ```
-- 只列按 token 計價且有定價的模型；其他模型前端用目錄既有的單價。
+- 只列產生文字、按 token 計價且有定價的模型；其他模型前端用目錄既有的單價。
 - 額度未知時 `percent_per_day`、`days_left` 為 null。
 - 匯率未設定時 `twd_per_usd` 為 null，前端顯示美金。
 

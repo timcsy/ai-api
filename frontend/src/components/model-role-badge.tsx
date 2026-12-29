@@ -1,19 +1,17 @@
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABEL, useModelRoles } from "@/lib/model-roles";
 
-/** 主力 / 進階 plus the approximate cost relative to the default 主力 model. */
+/** 主力 / 進階. What a model costs is shown separately, by ModelCost. */
 export function ModelRoleBadge({ slug, className = "" }: { slug: string; className?: string }) {
   const { configured, roleOf } = useModelRoles();
   if (!configured) return null;
-  const { role, cost_multiple } = roleOf(slug);
-  const showCost = cost_multiple !== null && cost_multiple !== 1;
+  const { role } = roleOf(slug);
   return (
     <Badge
       variant={role === "everyday" ? "default" : "outline"}
       className={`shrink-0 whitespace-nowrap ${className}`}
-      title={showCost ? "以寫程式助理的一般用法估算，和預設的主力模型相比" : undefined}
     >
-      {showCost ? `${ROLE_LABEL[role]}・花費約 ${cost_multiple} 倍` : ROLE_LABEL[role]}
+      {ROLE_LABEL[role]}
     </Badge>
   );
 }

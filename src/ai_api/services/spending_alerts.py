@@ -4,7 +4,6 @@ Says why and what to do next. At most once per member per day; nobody else sees 
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -49,8 +48,7 @@ def unusual_members(usage: MemberUsage, today: date, threshold: Decimal) -> dict
 
 async def _reasons(
     db: AsyncSession, member_id: str, today: date, now: datetime, costs: ModelCosts
-) -> tuple[list[str], float | None]:
-    """Reason codes, and how many times the default model the costliest one is."""
+) -> list[str]:
     rows = [
         (at, Decimal(str(cost or 0)), prompt or 0, model or "")
         for at, cost, prompt, model in await db.execute(
@@ -71,14 +69,17 @@ async def _reasons(
     total = sum((r[1] for r in rows), Decimal(0))
     reasons = []
 
-    pricey: dict[str, Decimal] = defaultdict(Decimal)
-    for _, cost, _, model in rows:
-        if (costs.multiples.get(model) or 0) >= MIN_TIMES_CHEAPER and model not in costs.everyday:
-            pricey[model] += cost
-    times = None
-    if sum(pricey.values(), Decimal(0)) * 2 > total:
+    pricey = sum(
+        (
+            cost
+            for _, cost, _, model in rows
+            if (costs.multiples.get(model) or 0) >= MIN_TIMES_CHEAPER
+            and model not in costs.everyday
+        ),
+        Decimal(0),
+    )
+    if pricey * 2 > total:
         reasons.append("expensive_model")
-        times = costs.multiples[max(pricey, key=lambda m: pricey[m])]
 
     if rows and sum(r[2] for r in rows) / len(rows) >= LONG_CONTEXT_TOKENS:
         reasons.append("long_context")
@@ -92,10 +93,10 @@ async def _reasons(
         if window * 2 > total:
             reasons.append("burst")
             break
-    return reasons, times
+    return reasons
 
 
-def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None, times: float | None) -> str:
+def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None) -> str:
     why = {
         "expensive_model": "用的模型較貴。",
         "long_context": "對話太長：每一步都會重讀整段對話，越長越貴。做完一件事就開新對話，可以省下很多。",
@@ -103,8 +104,8 @@ def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None,
     }
     if cheaper is not None:
         why["expensive_model"] += (
-            f"日常工作可以換成主力模型 {cheaper.display_name}，同樣用量的花費相差約 {times:g} 倍。"
-            "重要、規則很多或不能出錯的工作，仍建議用進階模型。"
+            f"日常工作可以換成主力模型 {cheaper.display_name}，同樣的工作花費少很多。"
+            "重要、規則很多或不能出錯的工作，仍建議用能力較強的模型。"
         )
     lines = [f"  - {why[r]}" for r in reasons] or ["  - 用量比平常多，沒有其他明顯原因。"]
     return (
@@ -133,7 +134,7 @@ async def alert_members(
         )
     ).scalars().all()
     for member in members:
-        reasons, times = await _reasons(db, member.id, today, now, costs)
+        reasons = await _reasons(db, member.id, today, now, costs)
         cheaper = None
         if (
             "expensive_model" in reasons
@@ -148,7 +149,6 @@ async def alert_members(
             today_usd=unusual[member.id],
             reasons=reasons,
             suggested_model=cheaper.slug if cheaper else None,
-            times_cheaper=Decimal(str(times)) if cheaper and times else None,
             emailed=False,
             created_at=now,
         )
@@ -159,7 +159,7 @@ async def alert_members(
             db,
             to=member.email,
             subject="[AI API] 今天的花費比平常多",
-            body=_email(unusual[member.id], reasons, cheaper, times),
+            body=_email(unusual[member.id], reasons, cheaper),
         )
         await db.commit()
     return len(members)

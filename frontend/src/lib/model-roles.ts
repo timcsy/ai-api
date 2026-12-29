@@ -7,12 +7,12 @@ export type ModelRole = "everyday" | "advanced";
 interface ModelRolesResp {
   configured: boolean;
   install_default: string | null;
-  models: Record<string, { role: ModelRole; cost_multiple: number | null }>;
+  models: Record<string, { role: ModelRole }>;
 }
 
 export const ROLE_LABEL: Record<ModelRole, string> = { everyday: "主力", advanced: "進階" };
 
-/** Spec 058: roles and relative cost of the models this member can see. Until an
+/** Spec 058: roles of the models this member can see. Until an
  * admin sets a 主力 model (or if the request fails) `configured` is false and every
  * page looks as it did before. */
 export function useModelRoles() {
@@ -26,6 +26,6 @@ export function useModelRoles() {
     configured,
     installDefault: (configured && q.data?.install_default) || null,
     roleOf: (slug: string) =>
-      q.data?.models?.[slug] ?? { role: "advanced" as ModelRole, cost_multiple: null },
+      q.data?.models?.[slug] ?? { role: "advanced" as ModelRole },
   };
 }

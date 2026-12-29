@@ -11,9 +11,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import ColumnElement
 
 from ai_api.auth import audit
 from ai_api.models import (
@@ -27,7 +26,7 @@ from ai_api.models import (
     ModelCatalog,
 )
 from ai_api.services import budget_math as bm
-from ai_api.services import model_roles, pricing, spending
+from ai_api.services import habits, model_roles, pricing, spending
 
 # Shown in the form until an admin changes them. Weights: winter and summer breaks.
 SUGGESTED: dict[str, Any] = {
@@ -77,15 +76,9 @@ async def model_costs(db: AsyncSession, now: datetime) -> ModelCosts:
     base = price[default.slug] if default else None
     return ModelCosts(
         default=default,
-        multiples={slug: model_roles.cost_multiple(p, base) for slug, p in price.items()},
+        multiples={slug: habits.times_as_costly(p, base) for slug, p in price.items()},
         everyday=frozenset(m.slug for m in models if model_roles.effective_role(m) == "everyday"),
     )
-
-
-def _local_day(db: AsyncSession) -> ColumnElement[Any]:
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        return cast(func.timezone("UTC", CallRecord.started_at) + timedelta(hours=8), Date)
-    return func.date(CallRecord.started_at, "+8 hours")
 
 
 def _as_date(v: date | str) -> date:
@@ -99,7 +92,7 @@ def local_midnight(day: date) -> datetime:
 async def _school_series(
     db: AsyncSession, since: date, now: datetime, costs: ModelCosts
 ) -> bm.Series:
-    day = _local_day(db).label("day")
+    day = spending.local_day(db).label("day")
     rows = await db.execute(
         select(day, CallRecord.model, func.sum(CallRecord.cost_usd))
         .where(
@@ -123,7 +116,7 @@ MemberUsage = dict[str, dict[date, dict[str, Decimal]]]
 
 
 async def member_usage(db: AsyncSession, now: datetime) -> MemberUsage:
-    day = _local_day(db).label("day")
+    day = spending.local_day(db).label("day")
     since = spending.local_day_start(now).date() - timedelta(days=USAGE_DAYS)
     rows = await db.execute(
         select(Allocation.member_id, day, CallRecord.model, func.sum(CallRecord.cost_usd))

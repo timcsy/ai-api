@@ -40,10 +40,10 @@ async def test_not_configured_by_default(catalog: AsyncClient, admin_headers: di
     b = (await catalog.get("/catalog/model-roles")).json()
     assert b["configured"] is False
     assert b["install_default"] is None
-    assert b["models"]["azure/day"] == {"role": "advanced", "cost_multiple": None}
+    assert b["models"]["azure/day"] == {"role": "advanced"}
 
 
-async def test_configured_roles_and_multiples(catalog: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_configured_roles(catalog: AsyncClient, admin_headers: dict[str, str]) -> None:
     r = await _role(catalog, admin_headers, "azure/day", "everyday", True)
     assert r.json() == {"slug": "azure/day", "role": "everyday", "is_install_default": True}
     await _login(catalog, admin_headers, "a@x.com")
@@ -51,9 +51,9 @@ async def test_configured_roles_and_multiples(catalog: AsyncClient, admin_header
     assert b["configured"] is True
     assert b["install_default"] == "azure/day"
     assert b["models"] == {
-        "azure/day": {"role": "everyday", "cost_multiple": 1.0},
-        "azure/pro": {"role": "advanced", "cost_multiple": 10.0},
-        "azure/page": {"role": "advanced", "cost_multiple": None},
+        "azure/day": {"role": "everyday"},
+        "azure/pro": {"role": "advanced"},
+        "azure/page": {"role": "advanced"},
     }
 
 

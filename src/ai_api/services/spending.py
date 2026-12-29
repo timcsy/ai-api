@@ -8,10 +8,11 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
-from ai_api.models import ModelCatalog, SpendingAlert
+from ai_api.models import CallRecord, ModelCatalog, SpendingAlert
 from ai_api.services.usage import aggregate_usage, count_unpriced_calls
 
 # Taiwan has no daylight saving; a fixed offset needs no tz database in the image.
@@ -28,6 +29,13 @@ def local_day_start(now: datetime) -> datetime:
 
 def local_month_start(now: datetime) -> datetime:
     return local_day_start(now).replace(day=1)
+
+
+def local_day(db: AsyncSession) -> ColumnElement[Any]:
+    """The calendar day a call belongs to, for grouping."""
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        return cast(func.timezone("UTC", CallRecord.started_at) + timedelta(hours=8), Date)
+    return func.date(CallRecord.started_at, "+8 hours")
 
 
 def _percent(part: Decimal, whole: Decimal) -> int:
@@ -50,7 +58,6 @@ async def _todays_alert(db: AsyncSession, member_id: str, day: date) -> dict[str
         "suggested_model": {
             "slug": alert.suggested_model,
             "display_name": name or alert.suggested_model,
-            "times_cheaper": float(alert.times_cheaper) if alert.times_cheaper else None,
         }
         if alert.suggested_model
         else None,

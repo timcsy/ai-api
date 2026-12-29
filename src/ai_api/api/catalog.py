@@ -129,25 +129,15 @@ async def get_model_roles(
     session: AsyncSession = Depends(get_db_session),
     member: Member = Depends(require_active_member),
 ) -> dict[str, Any]:
-    """Spec 058: role + relative cost of every model this member can see."""
+    """Spec 058: role of every model this member can see."""
     models = list((await session.execute(select(ModelCatalog))).scalars().all())
     visible = await ModelAccessService(session).visible_to_member(member, models)
-    prices = await pricing.current_price_map(session, datetime.now(UTC))
-
-    def price(m: ModelCatalog) -> dict[str, str] | None:
-        return pricing.price_for_slug(prices, m.provider, m.slug)
-
     default = model_roles.install_default(models)
-    base = price(default) if default else None
     return {
         "configured": model_roles.is_configured(models),
         "install_default": default.slug if default and default in visible else None,
         "models": {
-            m.slug: {
-                "role": model_roles.effective_role(m),
-                "cost_multiple": model_roles.cost_multiple(price(m), base),
-            }
-            for m in visible
+            m.slug: {"role": model_roles.effective_role(m)} for m in visible
         },
     }
 

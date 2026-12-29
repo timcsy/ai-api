@@ -22,16 +22,15 @@ function renderBadges(body: unknown, status = 200) {
 }
 
 const MODELS = {
-  "azure/day": { role: "everyday", cost_multiple: 1 },
-  "azure/pro": { role: "advanced", cost_multiple: 6.2 },
+  "azure/day": { role: "everyday" },
+  "azure/pro": { role: "advanced" },
 };
 
 describe("model roles", () => {
-  it("shows role, relative cost and honest guidance", async () => {
+  it("shows role and honest guidance", async () => {
     renderBadges({ configured: true, install_default: "azure/day", models: MODELS });
     expect(await screen.findByText("主力")).toBeInTheDocument();
-    expect(screen.getByText("進階・花費約 6.2 倍")).toBeInTheDocument();
-    expect(screen.getByText("進階")).toBeInTheDocument(); // unlisted counts as advanced
+    expect(screen.getAllByText("進階")).toHaveLength(2); // unlisted counts as advanced
     expect(screen.getByText(/重要.*建議.*進階模型/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/一樣好|同樣好|沒有差別/);
   });

@@ -2,15 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { EstimateBasis, ModelCost } from "@/components/model-cost";
 import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiUsageExample } from "@/components/api-usage-example";
 import { ApiError, api } from "@/lib/api-client";
 import { facetHint, facetLabel } from "@/lib/catalog-labels";
 import { useMyModels } from "@/lib/my-models";
-import { per1kToPer1m } from "@/lib/price-format";
+import { unitPrice, useEstimates, type CatalogPrice } from "@/lib/estimates";
 import { familyLabel } from "@/lib/status-label";
 
 interface ModelDetail {
@@ -36,25 +37,15 @@ interface ModelDetail {
   status: string;
   deprecation_note: string | null;
   example_request: { curl?: string; body?: unknown; [k: string]: unknown };
-  price: {
-    input_per_1k: string;
-    output_per_1k: string;
-    cached_input_per_1k?: string;
-    price_unit?: string;
-    price_per_unit?: string;
-  } | null;
+  price: CatalogPrice | null;
 }
-
-// Phase 29②/③: non-token billing unit labels (for the price card).
-const UNIT_LABEL: Record<string, string> = {
-  page: "每頁", query: "每查詢", character: "每字元", image: "每張", second: "每秒",
-};
 
 export function CatalogDetailPage() {
   // /catalog/* — splat captures everything after /catalog/
   const location = useLocation();
   const slug = location.pathname.replace(/^\/catalog\//, "");
 
+  const estimates = useEstimates();
   const query = useQuery<ModelDetail, ApiError>({
     queryKey: ["catalog", "model", slug],
     queryFn: () => api<ModelDetail>(`/catalog/models/${slug}`),
@@ -103,7 +94,6 @@ export function CatalogDetailPage() {
         <p className="text-muted-foreground font-mono text-sm break-all">{m.slug}</p>
         <div className="flex flex-wrap gap-2 mt-2">
           <ModelRoleBadge slug={m.slug} />
-          <Badge>成本：{facetLabel(m.cost_tier)}</Badge>
           <Badge variant="secondary">{familyLabel(m.family)}</Badge>
           <Badge variant="outline">上下文 {m.context_window.toLocaleString()} tokens</Badge>
           {m.capabilities.map((c) => {
@@ -154,38 +144,17 @@ export function CatalogDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">價格</CardTitle>
-          <CardDescription>
-            {m.price?.price_unit
-              ? "USD / 計量單位（計費以呼叫當時的價目計算）"
-              : "USD / 1M tokens（計費以呼叫當時的價目計算）"}
-          </CardDescription>
+          <CardTitle className="text-lg">花費</CardTitle>
         </CardHeader>
-        <CardContent>
-          {m.price?.price_unit && m.price.price_per_unit ? (
-            <div className="text-sm">
-              <div className="text-xs text-muted-foreground">{UNIT_LABEL[m.price.price_unit] ?? m.price.price_unit}</div>
-              <div className="font-mono text-lg tabular-nums">${m.price.price_per_unit}</div>
-            </div>
-          ) : m.price ? (
-            <div className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
-              <div>
-                <div className="text-xs text-muted-foreground">輸入</div>
-                <div className="font-mono text-lg tabular-nums">${per1kToPer1m(m.price.input_per_1k)}</div>
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground">輸出</div>
-                <div className="font-mono text-lg tabular-nums">${per1kToPer1m(m.price.output_per_1k)}</div>
-              </div>
-              {m.price.cached_input_per_1k && (
-                <div>
-                  <div className="text-xs text-muted-foreground">快取輸入</div>
-                  <div className="font-mono text-lg tabular-nums">${per1kToPer1m(m.price.cached_input_per_1k)}</div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">未定價（此模型的用量成本目前會算成 0）</p>
+        <CardContent className="space-y-2">
+          <ModelCost slug={m.slug} price={m.price} />
+          {m.price && estimates?.models?.[m.slug] && (
+            <>
+              <EstimateBasis />
+              <p className="text-xs text-muted-foreground">
+                原價：{unitPrice(m.price, estimates.twd_per_usd)}；重複讀取的內容通常較便宜。
+              </p>
+            </>
           )}
         </CardContent>
       </Card>

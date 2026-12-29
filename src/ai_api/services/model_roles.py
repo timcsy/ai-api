@@ -6,8 +6,7 @@ Conditions are checked when read, so every other way of changing a model
 """
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from decimal import Decimal
+from collections.abc import Iterable
 from typing import Literal
 
 from sqlalchemy import update
@@ -17,11 +16,6 @@ from ai_api.models import ModelCatalog
 from ai_api.services import responses_support
 
 Role = Literal["everyday", "advanced"]
-
-# Typical coding-assistant token mix, per 1000 tokens: almost everything is the
-# conversation history being re-read from cache. Comparing list prices for input
-# or output alone would misstate what a task really costs.
-_MIX_CACHED, _MIX_INPUT, _MIX_OUTPUT = Decimal(984), Decimal(14), Decimal(2)
 
 
 class RoleConflictError(ValueError):
@@ -54,25 +48,6 @@ def pick_for_install(scope: Iterable[ModelCatalog]) -> ModelCatalog | None:
 
 def is_configured(models: Iterable[ModelCatalog]) -> bool:
     return any(effective_role(m) == "everyday" and m.status == "active" for m in models)
-
-
-def _blended(price: Mapping[str, str] | None) -> Decimal | None:
-    if price is None or price.get("price_unit"):
-        return None
-    full = Decimal(price["input_per_1k"])
-    cached = Decimal(price.get("cached_input_per_1k") or full)
-    total = _MIX_CACHED * cached + _MIX_INPUT * full + _MIX_OUTPUT * Decimal(price["output_per_1k"])
-    return total if total > 0 else None
-
-
-def cost_multiple(
-    price: Mapping[str, str] | None, base: Mapping[str, str] | None
-) -> float | None:
-    a, b = _blended(price), _blended(base)
-    if a is None or b is None:
-        return None
-    ratio = a / b
-    return float(round(ratio) if ratio >= 10 else round(ratio, 1)) or 0.1
 
 
 async def set_role(

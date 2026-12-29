@@ -248,6 +248,17 @@ async def quota(db: AsyncSession, member_id: str) -> dict[str, Any]:
     return out
 
 
+async def position(db: AsyncSession, member_id: str) -> tuple[Decimal, Decimal] | None:
+    """(this month's quota with top-ups, used so far); None while there is no quota."""
+    cfg = await db.get(BudgetConfig, 1)
+    if cfg is None or not _in_period(cfg):
+        return None
+    p = await _build_policy(db, cfg)
+    if p.quota is None:
+        return None
+    return p.quota + (await _topups(db, member_id))[1], (await _spent(db, member_id))[1]
+
+
 async def twd_per_usd(db: AsyncSession) -> float | None:
     rate = await db.scalar(select(BudgetConfig.twd_per_usd).where(BudgetConfig.id == 1))
     return None if rate is None else float(rate)

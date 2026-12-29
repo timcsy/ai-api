@@ -321,6 +321,20 @@ async def list_my_models(
     return out
 
 
+@router.get("/me/estimates")
+async def my_estimates(
+    member: Member = Depends(current_member),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """An ordinary day of my own work on each model I can use (spec 062)."""
+    from ai_api.services import budget_gate, catalog_estimates
+
+    return await catalog_estimates.for_member(
+        db, member.id, position=await budget_gate.position(db, member.id),
+        twd_per_usd=await budget_gate.twd_per_usd(db),
+    )
+
+
 @router.get("/me/claimable-models")
 async def list_claimable_models(
     member: Member = Depends(current_member),

@@ -162,8 +162,8 @@ async def test_alert_once_with_reasons_and_suggestion(app_client: AsyncClient, a
     assert a.suggested_model == "azure/day"
     assert [m["to"] for m in mails] == ["a@x.com"]
     body = mails[0]["body"]
-    assert "Day" in body and "約 10 倍" in body and "新對話" in body and "金鑰" in body
-    assert "進階模型" in body and "一樣好" not in body and "b@x.com" not in body
+    assert "Day" in body and "少很多" in body and "倍" not in body and "新對話" in body and "金鑰" in body
+    assert "能力較強" in body and "一樣好" not in body and "b@x.com" not in body
 
 
 async def test_no_alert_below_threshold_or_when_usual(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any, mails: list) -> None:
@@ -210,7 +210,7 @@ async def test_mail_failure_still_shows_on_the_site_and_privacy(app_client: Asyn
         mine = (await spending.member_spending(s, ids["a@x.com"]))["alert"]
         other = (await spending.member_spending(s, ids["b@x.com"]))["alert"]
     assert mine["reasons"] == ["expensive_model", "burst"]
-    assert mine["suggested_model"] == {"slug": "azure/day", "display_name": "Day", "times_cheaper": 10.0}
+    assert mine["suggested_model"] == {"slug": "azure/day", "display_name": "Day"}
     assert other is None
     # Tomorrow it is gone.
     monkeypatch.setattr(spending, "utcnow", lambda: NOW + timedelta(days=1))

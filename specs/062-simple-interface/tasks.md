@@ -22,10 +22,10 @@
 
 ## Phase 4: US2 知道選哪個模型划算（P1，部分 B）
 目標：每天約幾元、占幾 %、能用幾天。獨立測試：固定 30 天紀錄，三個數字與手算一致。
-- [ ] T012 [P] [US2] 失敗測試 tests/integration/test_habits.py：中位數、不足 3 天用全體、不足 5 人用內建、爆量日不影響
-- [ ] T013 [P] [US2] 失敗測試 tests/contract/test_me_estimates.py
-- [ ] T014 [US2] src/ai_api/services/habits.py（新）與 src/ai_api/api/me.py `GET /me/estimates`
-- [ ] T015 [US2] frontend/src/routes/catalog.tsx、catalog-detail.tsx 顯示估算與台幣單價；src/ai_api/services/model_roles.py、frontend/src/components/model-role-badge.tsx 移除花費倍數
+- [X] T012 [P] [US2] 失敗測試 tests/integration/test_habits.py：中位數、不足 3 天用全體、不足 5 人用內建、爆量日不影響
+- [X] T013 [P] [US2] 失敗測試 tests/contract/test_me_estimates.py
+- [X] T014 [US2] src/ai_api/services/habits.py（新）與 src/ai_api/api/me.py `GET /me/estimates`
+- [X] T015 [US2] frontend/src/routes/catalog.tsx、catalog-detail.tsx 顯示估算與台幣單價；src/ai_api/services/model_roles.py、frontend/src/components/model-role-badge.tsx 移除花費倍數
 - [ ] T016 [US2] 全套測試、部署 B、以自己的帳號核對一個模型的手算結果
 
 ## Phase 5: US3 只要兩頁就能開始（P2，部分 C）

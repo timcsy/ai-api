@@ -11,5 +11,5 @@
 `advanced_allowance_usd` 改作「每人每月額度」的管理員設定值；空值＝由系統計算。調低時下個月生效。
 
 ## 不落地的資料
-- 典型的一天：`calls, input_tokens, cached_tokens, output_tokens`，每次由近 30 天呼叫紀錄計算。
+- 典型的一天：`input_tokens, cached_tokens, output_tokens`，每次由近 30 天呼叫紀錄計算。
 - 顯示幣別：存在瀏覽器，值為 `TWD` 或 `USD`。
