@@ -16,11 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/ui/use-toast";
+import { useMoney } from "@/contexts/money";
 import { ApiError, api } from "@/lib/api-client";
 import { GROUPS_KEY, type GroupSummary, groupPeriod, useGroups } from "@/lib/groups";
 
 export function AdminGroupsPage() {
   const groups = useGroups();
+  const { format } = useMoney();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -67,6 +69,7 @@ export function AdminGroupsPage() {
               <TableHead>名稱</TableHead>
               <TableHead>人數</TableHead>
               <TableHead>期間</TableHead>
+              <TableHead>額度</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -85,6 +88,9 @@ export function AdminGroupsPage() {
                       目前無效
                     </Badge>
                   )}
+                </TableCell>
+                <TableCell data-label="額度" className="tabular-nums">
+                  {g.total_usd ? `${format(g.used_usd)}／${format(g.total_usd)}` : "—"}
                 </TableCell>
               </TableRow>
             ))}

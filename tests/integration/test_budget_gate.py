@@ -323,6 +323,7 @@ async def test_admin_sees_topups_members_see_only_their_own(app_client: AsyncCli
     assert mine == {
         "status": "counting", "percent": 0, "enforced": True, "resets_on": "2026-04-01", "starts_on": None,
         "topup": {"max_percent": 100, "left": 1},
+        "sources": [{"kind": "personal", "name": None, "percent": 0, "expires_on": "2026-04-01", "note": None}],
     }
     assert other["topup"]["left"] == 2 and "科展" not in str(other)
     async with get_sessionmaker()() as s:

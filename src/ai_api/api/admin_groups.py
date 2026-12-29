@@ -1,7 +1,7 @@
 """Admin endpoints for groups and join rules. Contract: specs/063-groups/contracts/api.md"""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import admin_id, get_db_session, require_admin_token
+from ai_api.services import budget, budget_gate, group_allowance, spending
 from ai_api.services.groups import GroupError, GroupService, in_force
 from ai_api.services.join_rules import Conditions, JoinRuleService
 from ai_api.services.model_access import ModelAccessService
@@ -30,7 +31,7 @@ def _http(exc: Exception) -> HTTPException:
 
 
 def _iso(t: datetime | None) -> str | None:
-    return t.isoformat() if t else None
+    return (t if t.tzinfo else t.replace(tzinfo=UTC)).isoformat() if t else None
 
 
 def _num(v: Decimal | None) -> float | None:
@@ -45,6 +46,10 @@ def _group(g: Any) -> dict[str, Any]:
         "starts_at": _iso(g.starts_at),
         "ends_at": _iso(g.ends_at),
         "active": in_force(g),
+        "total_usd": _num(g.total_usd),
+        "share_usd": _num(g.share_usd),
+        "open_max_usd": _num(g.open_max_usd),
+        "open_max_count": g.open_max_count,
         "created_at": g.created_at.isoformat(),
     }
 
@@ -54,6 +59,10 @@ class GroupIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
     starts_at: AwareDatetime | None = None
     ends_at: AwareDatetime | None = None
+    total_usd: Decimal | None = Field(default=None, gt=0, le=1_000_000, decimal_places=4)
+    share_usd: Decimal | None = Field(default=None, gt=0, le=1_000_000, decimal_places=4)
+    open_max_usd: Decimal | None = Field(default=None, gt=0, le=1_000_000, decimal_places=4)
+    open_max_count: int | None = Field(default=None, ge=1, le=100)
 
 
 class PeopleIn(BaseModel):
@@ -63,10 +72,26 @@ class PeopleIn(BaseModel):
 
 @router.get("/groups")
 async def list_groups(session: AsyncSession = Depends(get_db_session)) -> list[dict[str, Any]]:
+    rows = await GroupService(session).overview()
+    used = await group_allowance.used_by_group(session, [g.id for g, _, _ in rows])
     return [
-        {**_group(g), "member_count": n, "manager_count": managers}
-        for g, n, managers in await GroupService(session).overview()
+        {**_group(g), "member_count": n, "manager_count": managers,
+         "used_usd": float(used.get(g.id, 0))}
+        for g, n, managers in rows
     ]
+
+
+@router.get("/group-budget")
+async def group_budget(session: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
+    """What is already promised to groups, next to the annual budget it comes from."""
+    cfg = await budget.get_config(session)
+    seen = await budget.overview(session, cfg) if cfg else None
+    return {
+        "budget_usd": seen["total_usd"] if seen else None,
+        "spent_usd": seen["spent_usd"] if seen else None,
+        "promised_usd": float(await group_allowance.promised(session, spending.utcnow())),
+        "twd_per_usd": await budget_gate.twd_per_usd(session),
+    }
 
 
 @router.post("/groups", status_code=status.HTTP_201_CREATED)
@@ -91,8 +116,10 @@ async def get_group(
         g = await svc.get(group_id)
     except LookupError as exc:
         raise _http(exc) from exc
+    used = await group_allowance.used_by_group(session, [group_id])
     return {
         **_group(g),
+        "used_usd": float(used.get(group_id, 0)),
         "models": [
             {
                 "slug": m.slug,
@@ -123,10 +150,11 @@ async def update_group(
     by: str | None = Depends(admin_id),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
+    values = payload.model_dump(exclude_unset=True)
     try:
-        g = await GroupService(session).update(
-            group_id, payload.model_dump(exclude_unset=True), by=by
-        )
+        if "total_usd" in values:
+            await group_allowance.check_total(session, group_id, values["total_usd"])
+        g = await GroupService(session).update(group_id, values, by=by)
     except (GroupError, LookupError) as exc:
         raise _http(exc) from exc
     return _group(g)

@@ -21,7 +21,6 @@ from ai_api.models import (
     AllocationStatus,
     AuditEventType,
     Member,
-    MemberStatus,
     ModelCatalog,
     ProviderCredential,
     ProviderCredentialStatus,
@@ -95,7 +94,7 @@ class SelfServiceService:
         if model is None:
             return {"eligible": False, "reason": "not_found"}, None
         elig = evaluate_claim_eligibility(
-            member_active=member.status == MemberStatus.active,
+            member_active=member.usable,
             model=model,
             member_groups=await GroupService(self._s).ids_of(member.id),
             active_providers=await self._active_providers(),
@@ -141,7 +140,7 @@ class SelfServiceService:
     async def list_claimable(self, member: Member) -> list[dict[str, Any]]:
         """Models opened for self-service AND visible to this member, with
         per-model claim state (already_claimed / reclaim_locked / claimable)."""
-        if member.status != MemberStatus.active:
+        if not member.usable:
             return []
         groups = await GroupService(self._s).ids_of(member.id)
         providers = await self._active_providers()

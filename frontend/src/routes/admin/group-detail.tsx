@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/ui/use-toast";
+import { useMoney } from "@/contexts/money";
 import { ApiError, api } from "@/lib/api-client";
 import {
   GROUPS_KEY,
@@ -36,6 +37,7 @@ import {
   fromLocalInput,
   groupPeriod,
   toLocalInput,
+  useGroupBudget,
 } from "@/lib/groups";
 
 interface Person {
@@ -45,7 +47,7 @@ interface Person {
 }
 interface GroupDetail extends GroupSummary {
   models: { slug: string; display_name: string; effect: "allowed" | "denied" }[];
-  members: (Person & { source: string })[];
+  members: (Person & { source: string; is_manager: boolean })[];
 }
 interface Effect extends Omit<Person, "id"> {
   member_id: string;
@@ -77,6 +79,16 @@ export function AdminGroupDetailPage() {
     void queryClient.invalidateQueries({ queryKey: GROUPS_KEY });
     void queryClient.invalidateQueries({ queryKey: ["admin", "members"] });
   };
+  const { format } = useMoney();
+  const manager = useMutation<unknown, ApiError, { person: Person; on: boolean }>({
+    mutationFn: ({ person, on }) =>
+      api(`/admin/groups/${id}/members`, {
+        method: "POST",
+        body: JSON.stringify({ member_ids: [person.id], is_manager: on }),
+      }),
+    onSuccess: refresh,
+    onError: (e) => failed(e),
+  });
   const failed = (e: ApiError) => toast({ title: "沒有成功", description: e.message, variant: "destructive" });
 
   const remove = useMutation<void, ApiError, string>({
@@ -128,7 +140,10 @@ export function AdminGroupDetailPage() {
           </p>
           {g.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{g.note}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to={`/groups/${id}`}>加入碼</Link>
+          </Button>
           <Button variant="outline" onClick={() => setDialog("edit")}>
             編輯
           </Button>
@@ -137,6 +152,33 @@ export function AdminGroupDetailPage() {
           </Button>
         </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">額度</CardTitle>
+          <CardDescription>成員會先用這裡的額度，再用自己的每月額度。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-1 text-sm">
+          {g.total_usd ? (
+            <>
+              <p>
+                已用 {format(g.used_usd)}，總額度 {format(g.total_usd)}
+                {g.share_usd && `，每人最多 ${format(g.share_usd)}`}
+              </p>
+              {!g.ends_at && (
+                <p className="text-muted-foreground">還沒設定結束時間，所以加入碼不能建立新帳號。</p>
+              )}
+            </>
+          ) : (
+            <p className="text-muted-foreground">沒有設定。成員只用自己的每月額度。</p>
+          )}
+          {g.open_max_usd && g.open_max_count && (
+            <p>
+              手動加入的成員可以自行開設群組：每人同時 {g.open_max_count} 個，每個最多 {format(g.open_max_usd)}。
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -192,9 +234,21 @@ export function AdminGroupDetailPage() {
                       {m.email}
                     </Link>
                   </TableCell>
-                  <TableCell data-label="名稱">{m.display_name}</TableCell>
+                  <TableCell data-label="名稱">
+                    {m.display_name}
+                    {m.is_manager && <Badge className="ml-2">管理者</Badge>}
+                  </TableCell>
                   <TableCell data-label="如何加入">{JOINED_BY[m.source] ?? m.source}</TableCell>
                   <TableCell data-label="操作" className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={manager.isPending}
+                      aria-label={`${m.is_manager ? "取消" : "設為"}管理者 ${m.email}`}
+                      onClick={() => manager.mutate({ person: m, on: !m.is_manager })}
+                    >
+                      {m.is_manager ? "取消管理者" : "設為管理者"}
+                    </Button>
                     <Button variant="ghost" size="sm" aria-label={`移出 ${m.email}`} onClick={() => setLeaving(m)}>
                       移出
                     </Button>
@@ -282,6 +336,24 @@ function EditGroup({ group, onClose, onSaved }: { group: GroupDetail; onClose: (
   const [note, setNote] = React.useState(group.note ?? "");
   const [starts, setStarts] = React.useState(toLocalInput(group.starts_at));
   const [ends, setEnds] = React.useState(toLocalInput(group.ends_at));
+  const { format, currency, fromUsd, toUsd } = useMoney();
+  const shown = (usd: number | null) => (usd === null ? "" : String(fromUsd(usd)));
+  const [total, setTotal] = React.useState(shown(group.total_usd));
+  const [share, setShare] = React.useState(shown(group.share_usd));
+  const [openMax, setOpenMax] = React.useState(shown(group.open_max_usd));
+  const [openCount, setOpenCount] = React.useState(String(group.open_max_count ?? ""));
+  const budget = useGroupBudget();
+  // An amount nobody touched is sent back as it was, not as its rounded text.
+  const amount = (text: string, was: number | null) =>
+    text === shown(was) ? was : text.trim() ? toUsd(Number(text)) : null;
+  const totalUsd = amount(total, group.total_usd);
+  const shareUsd = amount(share, group.share_usd);
+  const openUsd = amount(openMax, group.open_max_usd);
+  const count = openCount.trim() ? Number(openCount) : null;
+  const badMoney = [totalUsd, shareUsd, openUsd, count].some((v) => v !== null && !(v > 0));
+  const badShare = shareUsd !== null && (totalUsd === null || shareUsd > totalUsd);
+  const badOpen = (openUsd === null) !== (count === null);
+  const unit = currency === "TWD" ? "台幣" : "美金";
   const save = useMutation<unknown, ApiError>({
     mutationFn: () =>
       api(`/admin/groups/${group.id}`, {
@@ -291,6 +363,10 @@ function EditGroup({ group, onClose, onSaved }: { group: GroupDetail; onClose: (
           note: note.trim() || null,
           starts_at: fromLocalInput(starts),
           ends_at: fromLocalInput(ends),
+          total_usd: totalUsd,
+          share_usd: shareUsd,
+          open_max_usd: openUsd,
+          open_max_count: count,
         }),
       }),
     onSuccess: () => {
@@ -311,7 +387,7 @@ function EditGroup({ group, onClose, onSaved }: { group: GroupDetail; onClose: (
         >
           <DialogHeader>
             <DialogTitle>編輯群組</DialogTitle>
-            <DialogDescription>期間以外，這個群組對模型的規則不生效。</DialogDescription>
+            <DialogDescription>期間以外，這個群組的額度與模型規則都不生效。</DialogDescription>
           </DialogHeader>
           <div>
             <Label htmlFor="g-name">名稱</Label>
@@ -343,14 +419,55 @@ function EditGroup({ group, onClose, onSaved }: { group: GroupDetail; onClose: (
               />
             </div>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="g-total">總額度（{unit}，選填）</Label>
+              <Input id="g-total" inputMode="decimal" className="mt-1" value={total} onChange={(e) => setTotal(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="g-share">每人最多（{unit}，選填）</Label>
+              <Input id="g-share" inputMode="decimal" className="mt-1" value={share} onChange={(e) => setShare(e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {budget.data?.budget_usd != null &&
+              `年度預算還剩 ${format(budget.data.budget_usd - (budget.data.spent_usd ?? 0))}，其中 ${format(budget.data.promised_usd)} 已核給各群組。`}
+            每人最多留空時，用加入碼加入的人會依人數平分。
+          </p>
+          <details className="rounded-md border p-3">
+            <summary className="cursor-pointer text-sm font-medium">讓成員自行開設群組</summary>
+            <p className="mt-2 text-xs text-muted-foreground">
+              只有手動加入的人可以開設；由規則或加入碼加入的人不行。兩格都填才生效。
+            </p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="g-open-usd">每個群組最多（{unit}）</Label>
+                <Input id="g-open-usd" inputMode="decimal" className="mt-1" value={openMax} onChange={(e) => setOpenMax(e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="g-open-count">每人同時幾個</Label>
+                <Input id="g-open-count" inputMode="numeric" className="mt-1" value={openCount} onChange={(e) => setOpenCount(e.target.value)} />
+              </div>
+            </div>
+            {openUsd !== null && count !== null && !badMoney && (
+              <p className="mt-2 text-xs">每人最多開出 {format(openUsd * count)}。</p>
+            )}
+          </details>
+          {badMoney && <p className="text-sm text-destructive">金額與數量要大於 0。</p>}
+          {badShare && <p className="text-sm text-destructive">每人最多不能超過總額度，也要先填總額度。</p>}
+          {badOpen && <p className="text-sm text-destructive">自行開設的金額與個數要一起填。</p>}
           {badPeriod && <p className="text-sm text-destructive">結束要晚於開始。</p>}
           {save.error && (
             <p className="text-sm text-destructive">
-              {save.error.code === "name_taken" ? "已經有同名的群組，換一個名稱。" : save.error.message}
+              {save.error.code === "name_taken"
+                ? "已經有同名的群組，換一個名稱。"
+                : save.error.code === "below_used"
+                  ? "總額度不能低於已經用掉的量。"
+                  : save.error.message}
             </p>
           )}
           <DialogFooter>
-            <Button type="submit" disabled={!name.trim() || badPeriod || save.isPending}>
+            <Button type="submit" disabled={!name.trim() || badPeriod || badMoney || badShare || badOpen || save.isPending}>
               儲存
             </Button>
           </DialogFooter>

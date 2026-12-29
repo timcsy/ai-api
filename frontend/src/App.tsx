@@ -41,6 +41,9 @@ import { AppDetailPage } from "@/routes/app-detail";
 import { StartPage } from "@/routes/start";
 import { CatalogDetailPage } from "@/routes/catalog-detail";
 import { DashboardPage } from "@/routes/dashboard";
+import { MyGroupPage } from "@/routes/group";
+import { MyGroupsPage } from "@/routes/groups";
+import { JoinPage } from "@/routes/join";
 import { LoginPage } from "@/routes/login";
 import { NotFoundPage } from "@/routes/not-found";
 
@@ -66,6 +69,7 @@ export function App() {
         <AuthProvider queryClient={queryClient}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/join" element={<JoinPage />} />
             <Route element={<ProtectedRoute><MoneyProvider><AppShell /></MoneyProvider></ProtectedRoute>}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardPage />} />
@@ -74,6 +78,8 @@ export function App() {
               <Route path="/oauth/authorize" element={<OAuthAuthorizePage />} />
               <Route path="/catalog" element={<CatalogPage />} />
               <Route path="/catalog/*" element={<CatalogDetailPage />} />
+              <Route path="/groups" element={<MyGroupsPage />} />
+              <Route path="/groups/:id" element={<MyGroupPage />} />
               <Route path="/start" element={<StartPage />} />
               <Route path="/start/:appId" element={<AppDetailPage />} />
               {LegacyRedirectRoutes("member")}

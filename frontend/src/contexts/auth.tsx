@@ -10,6 +10,9 @@ export type Member = {
   provider?: string;
   status?: string;
   is_admin?: boolean;
+  is_temporary?: boolean;
+  expires_at?: string | null;
+  manages_groups?: boolean;
   gateway_base_url?: string;
 };
 

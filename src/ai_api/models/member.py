@@ -2,10 +2,21 @@
 from __future__ import annotations
 
 import enum
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Enum, Index, String, Text
+from sqlalchemy import (
+    Boolean,
+    ColumnElement,
+    DateTime,
+    Enum,
+    Index,
+    String,
+    Text,
+    and_,
+    false,
+    or_,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ai_api.db import Base
@@ -52,6 +63,29 @@ class Member(Base):
     org_id: Mapped[str] = mapped_column(
         String(26), nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID
     )
+
+    # Made with a join code: no email, and it stops at `expires_at`, when the last of
+    # its groups ends (kept up to date by GroupService).
+    is_temporary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def usable(self) -> bool:
+        """Whether this account may sign in and call models right now. Every place
+        that lets someone in asks this or `usable_now`, never `status` alone."""
+        end = self.expires_at
+        if end is not None and end.tzinfo is None:
+            end = end.replace(tzinfo=UTC)
+        return self.status == MemberStatus.active and (end is None or end > datetime.now(UTC))
+
+    @classmethod
+    def usable_now(cls) -> ColumnElement[bool]:
+        return and_(
+            cls.status == MemberStatus.active,
+            or_(cls.expires_at.is_(None), cls.expires_at > datetime.now(UTC)),
+        )
 
     allocations: Mapped[list[Allocation]] = relationship(back_populates="member")
     # Phase 20: member-owned application keys (scoped to a set of allocations).

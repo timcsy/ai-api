@@ -12,6 +12,7 @@ from ai_api.db import Base
 
 class AttemptOutcome(enum.StrEnum):
     success = "success"
+    bad_code = "bad_code"  # a join code, not a password
     bad_password = "bad_password"
     unknown_email = "unknown_email"
     locked = "locked"

@@ -127,6 +127,8 @@ async def member_usage(db: AsyncSession, now: datetime) -> MemberUsage:
             CallRecord.started_at <= now,
             Allocation.is_service_allocation.is_(False),
             Allocation.member_id.is_not(None),
+            # Money granted to a group is not the person's own use.
+            CallRecord.allowance_id.is_(None),
         )
         .group_by(Allocation.member_id, day, CallRecord.model)
     )

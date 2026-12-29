@@ -1,6 +1,6 @@
 import { Github } from "lucide-react";
 import * as React from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -110,6 +110,13 @@ export function LoginPage() {
           <Button variant="outline" className="w-full" onClick={() => loginGoogle(next)}>
             使用 Google 登入
           </Button>
+
+          <p className="text-center text-sm">
+            拿到加入碼？
+            <Link to="/join" className="ml-1 text-primary underline">
+              用加入碼加入
+            </Link>
+          </p>
 
           <a
             href="https://github.com/timcsy/ai-api"

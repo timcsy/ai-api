@@ -26,6 +26,7 @@ from ai_api.models import Member, MemberProvider
 from ai_api.services import budget_gate
 from ai_api.services.allocations import AllocationService
 from ai_api.services.credentials import is_idle, key_status
+from ai_api.services.groups import GroupService
 from ai_api.services.records import RecordsService
 
 router = APIRouter()
@@ -39,6 +40,8 @@ def _member_public(m: Member) -> dict[str, Any]:
         "display_name": m.display_name,
         "status": m.status,
         "is_admin": m.is_admin,
+        "is_temporary": m.is_temporary,
+        "expires_at": m.expires_at.isoformat() if m.expires_at else None,
         # Phase 5+: surface the canonical gateway base URL so the dashboard
         # can show the correct endpoint instead of guessing window.location.origin
         # (which on dev resolves to the Vite port, not the backend).
@@ -47,8 +50,12 @@ def _member_public(m: Member) -> dict[str, Any]:
 
 
 @router.get("/me")
-async def get_me(member: Member = Depends(current_member)) -> dict[str, Any]:
-    return _member_public(member)
+async def get_me(
+    member: Member = Depends(current_member), db: AsyncSession = Depends(get_db_session)
+) -> dict[str, Any]:
+    groups = GroupService(db)
+    runs = bool(await groups.managed_by(member.id)) or await groups.may_open(member) is not None
+    return {**_member_public(member), "manages_groups": runs}
 
 
 @router.get("/me/exchange-rate")

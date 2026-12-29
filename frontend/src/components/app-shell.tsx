@@ -24,25 +24,34 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? "text-foreground" : "text-muted-foreground",
   );
 
-const MAIN_NAV = [
-  { to: "/dashboard", label: "首頁", adminOnly: false },
-  { to: "/start", label: "開始使用", adminOnly: false },
-  { to: "/catalog", label: "模型目錄", adminOnly: false },
-  { to: "/admin", label: "管理", adminOnly: true },
+type For = "everyone" | "group managers" | "admins";
+const MAIN_NAV: { to: string; label: string; for: For }[] = [
+  { to: "/dashboard", label: "首頁", for: "everyone" },
+  { to: "/start", label: "開始使用", for: "everyone" },
+  { to: "/catalog", label: "模型目錄", for: "everyone" },
+  { to: "/groups", label: "我的群組", for: "group managers" },
+  { to: "/admin", label: "管理", for: "admins" },
 ];
+const navFor = (who: { isAdmin: boolean; managesGroups: boolean }) =>
+  MAIN_NAV.filter(
+    (n) => n.for === "everyone" || (n.for === "admins" ? who.isAdmin : who.managesGroups),
+  );
 
 export function AppShell() {
   const { member, logout } = useAuth();
   const isMobile = useIsMobile();
   const isAdmin = member?.is_admin === true;
+  const managesGroups = member?.manages_groups === true;
+  // A login name made from a join code means little to its owner; their own name does.
+  const who = member?.is_temporary ? `${member.display_name}（${member.email}）` : member?.email;
 
   return (
     <div className="min-h-screen flex flex-col bg-muted/30">
       <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         {isMobile ? (
-          <MobileHeader isAdmin={isAdmin} email={member?.email} onLogout={() => void logout()} />
+          <MobileHeader isAdmin={isAdmin} managesGroups={managesGroups} email={who} onLogout={() => void logout()} />
         ) : (
-          <DesktopHeader isAdmin={isAdmin} email={member?.email} onLogout={() => void logout()} />
+          <DesktopHeader isAdmin={isAdmin} managesGroups={managesGroups} email={who} onLogout={() => void logout()} />
         )}
       </header>
       <main className="flex-1">
@@ -54,10 +63,12 @@ export function AppShell() {
 
 function DesktopHeader({
   isAdmin,
+  managesGroups,
   email,
   onLogout,
 }: {
   isAdmin: boolean;
+  managesGroups: boolean;
   email: string | undefined;
   onLogout: () => void;
 }) {
@@ -71,7 +82,7 @@ function DesktopHeader({
           <span className="font-bold">AI API Manager</span>
         </div>
         <nav className="flex items-center space-x-6">
-          {MAIN_NAV.filter((n) => !n.adminOnly || isAdmin).map((n) => (
+          {navFor({ isAdmin, managesGroups }).map((n) => (
             <NavLink key={n.to} to={n.to} className={navLinkClass}>
               {n.label}
             </NavLink>
@@ -106,16 +117,18 @@ function DesktopHeader({
 
 function MobileHeader({
   isAdmin,
+  managesGroups,
   email,
   onLogout,
 }: {
   isAdmin: boolean;
+  managesGroups: boolean;
   email: string | undefined;
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const mainItems = MAIN_NAV.filter((n) => !n.adminOnly);
+  const mainItems = navFor({ isAdmin: false, managesGroups });
 
   return (
     <div className="container mx-auto flex h-14 items-center justify-between">

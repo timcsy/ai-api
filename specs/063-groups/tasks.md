@@ -31,25 +31,25 @@
 - [X] T010 [P] [US4] 失敗測試 tests/unit/test_join_rules.py、tests/integration/test_join_rules_login.py（含未驗證 email、手動移出、規則故障、暫時帳號略過）
 - [X] T011 [US4] src/ai_api/services/join_rules.py；auth/google_oidc.py 缺少驗證欄位視為未驗證；api/auth.py、services/members.py 套用；移除 services/tag_rules.py、api/admin_tag_rules.py
 - [X] T012 [US4] api/admin_groups.py 的規則端點；frontend/src/routes/admin/join-rules.tsx 與測試
-- [ ] T013 [US1] [US4] 全套測試、本機逐頁量測、部署 A、與 T001 逐人比對
+- [x] T013 [US1] [US4] 全套測試、本機逐頁量測、部署 A、與 T001 逐人比對
 
 ## Phase 5: User Story 3 — 一條百分比涵蓋所有額度（P1）
 
 **Independent Test**: 多筆額度與一串用量，扣款順序與百分比和手算一致。
 
-- [ ] T014 [P] [US3] 失敗測試 tests/unit/test_group_allowance.py、tests/integration/test_group_allowance.py（順序、共用上限、同時呼叫、未正式啟用仍有效、個人額度不受影響）
-- [ ] T015 [US3] models/group.py 加 JoinCode；members 與 call_records 加欄；alembic/versions/0034_group_allowances.py，限制依 data-model.md 的 `join_codes.max_uses`、`join_codes.expires_at`、`join_codes.code_hash`
-- [ ] T016 [US3] src/ai_api/services/group_allowance.py；budget_gate.py（R4、R5）、records.py（R3）、budget.py、habits.py
-- [ ] T017 [US3] api/me.py 的 `quota.sources`；frontend/src/components/quota-bar.tsx、spending-card.tsx 與測試
+- [x] T014 [P] [US3] 失敗測試 tests/unit/test_group_allowance.py、tests/integration/test_group_allowance.py（順序、共用上限、同時呼叫、未正式啟用仍有效、個人額度不受影響）
+- [x] T015 [US3] models/group.py 加 JoinCode；members 與 call_records 加欄；alembic/versions/0034_group_allowances.py，限制依 data-model.md 的 `join_codes.max_uses`、`join_codes.expires_at`、`join_codes.code_hash`
+- [x] T016 [US3] src/ai_api/services/group_allowance.py；budget_gate.py（R4、R5）、records.py（R3）、budget.py、habits.py
+- [x] T017 [US3] api/me.py 的 `quota.sources`；frontend/src/components/quota-bar.tsx、spending-card.tsx 與測試
 
 ## Phase 6: User Story 2 — 辦一場活動（P1）
 
 **Independent Test**: 群組管理者全程不需平台管理者。
 
-- [ ] T018 [P] [US2] 失敗測試 tests/contract/test_groups_api.py、test_join_api.py（權限逐一端點、代碼用完／到期／停用、嘗試鎖定、到期即失效、密碼重設範圍）
-- [ ] T019 [US2] services/join_codes.py、api/join.py、api/groups.py；帳號可用判斷集中並用於 auth/sessions.py、api/deps.py、api/auth.py、proxy/auth.py、proxy/realtime.py
-- [ ] T020 [US2] frontend/src/routes/join.tsx、groups.tsx、group.tsx；登入頁入口；群組詳情的期間、額度、管理者設定
-- [ ] T021 [US2] [US3] 全套測試、外流模擬、本機兩個瀏覽器走完一場活動、部署 B
+- [x] T018 [P] [US2] 失敗測試 tests/contract/test_groups_api.py、test_join_api.py（權限逐一端點、代碼用完／到期／停用、嘗試鎖定、到期即失效、密碼重設範圍）
+- [x] T019 [US2] services/join_codes.py、api/join.py、api/groups.py；帳號可用判斷集中並用於 auth/sessions.py、api/deps.py、api/auth.py、proxy/auth.py、proxy/realtime.py
+- [x] T020 [US2] frontend/src/routes/join.tsx、groups.tsx、group.tsx；登入頁入口；群組詳情的期間、額度、管理者設定
+- [x] T021 [US2] [US3] 全套測試、外流模擬、本機兩個瀏覽器走完一場活動、部署 B
 
 ## Phase 7: User Story 5 — 用一般語言寫規則（P3）
 

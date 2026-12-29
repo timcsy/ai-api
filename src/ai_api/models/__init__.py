@@ -15,7 +15,7 @@ from ai_api.models.call_record import CallOutcome, CallRecord
 from ai_api.models.credential import Credential
 from ai_api.models.credential_allocation import CredentialAllocation
 from ai_api.models.device_authorization import DeviceAuthorization, DeviceAuthStatus
-from ai_api.models.group import Group, GroupMember, JoinedBy, JoinRule
+from ai_api.models.group import Group, GroupMember, JoinCode, JoinedBy, JoinRule
 from ai_api.models.invitation import InvitationToken
 from ai_api.models.member import Member, MemberProvider, MemberStatus
 from ai_api.models.model_catalog import DefaultAccess, ModelCatalog
@@ -64,6 +64,7 @@ __all__ = [
     "Group",
     "GroupMember",
     "InvitationToken",
+    "JoinCode",
     "JoinRule",
     "JoinedBy",
     "Member",

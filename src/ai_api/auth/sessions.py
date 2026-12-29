@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ai_api.models import Member, MemberStatus, Session, SessionStatus
+from ai_api.models import Member, Session, SessionStatus
 
 SESSION_COOKIE_NAME = "aiapi_session"
 SESSION_TOKEN_PREFIX = "sess_"
@@ -93,7 +93,7 @@ async def validate_session(db: AsyncSession, plaintext: str) -> Member | None:
         return None
     if _ensure_utc(record.expires_at) <= now or _ensure_utc(record.idle_timeout_at) <= now:
         return None
-    if record.member.status != MemberStatus.active:
+    if not record.member.usable:
         # Lazily revoke
         record.status = SessionStatus.revoked
         record.revoked_at = now

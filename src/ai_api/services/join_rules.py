@@ -168,7 +168,12 @@ class JoinRuleService:
     async def preview(self, conditions: dict[str, Any], group_ids: Sequence[str]) -> dict[str, Any]:
         """Who the rule covers among today's active members. Writes nothing."""
         await self._groups.require(group_ids)
-        matched = [m for m in await people.active(self._s) if matches(conditions, m)]
+        matched = [
+            m
+            for m in await people.active(self._s)
+            # People with a join code choose their own name, so it proves nothing.
+            if not m.is_temporary and matches(conditions, m)
+        ]
         placed = await self._groups.placed(group_ids)
         joining, taken_out = [], 0
         for m in matched:
@@ -217,6 +222,8 @@ class JoinRuleService:
 
     async def on_sign_in(self, member: Any) -> None:
         """Never stops a sign-in: a failure is logged and undone on its own."""
+        if member.is_temporary:
+            return
         try:
             async with self._s.begin_nested():
                 rules = [r for r in await self.every() if r.enabled]

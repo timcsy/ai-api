@@ -55,6 +55,8 @@ interface AdminMember {
   provider: string;
   status: string;
   is_admin: boolean;
+  is_temporary?: boolean;
+  expires_at?: string | null;
   created_at: string;
 }
 
@@ -174,6 +176,7 @@ export function AdminMemberDetailPage() {
             <div className="sm:col-span-3 text-xs text-muted-foreground">
               建立於 {new Date(member.created_at).toLocaleString("zh-TW")}
             </div>
+            {member.is_temporary && <TemporaryAccount memberId={member.id} expiresAt={member.expires_at ?? null} />}
           </div>
         </CardContent>
       </Card>
@@ -482,5 +485,40 @@ function CreateAllocationDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Made with a join code; an admin can keep the account after its groups end. */
+function TemporaryAccount({ memberId, expiresAt }: { memberId: string; expiresAt: string | null }) {
+  const queryClient = useQueryClient();
+  const [sure, setSure] = React.useState(false);
+  const keep = useMutation<unknown, ApiError>({
+    mutationFn: () => api(`/admin/members/${memberId}/make-permanent`, { method: "POST" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["admin"] }),
+  });
+  return (
+    <div className="space-y-2 rounded-md border p-3 sm:col-span-3">
+      <p>
+        暫時帳號，{expiresAt ? `${new Date(expiresAt).toLocaleString("zh-TW")} 停用。` : "目前沒有停用時間。"}
+      </p>
+      {sure ? (
+        <div className="space-y-2">
+          <p className="text-muted-foreground">不再自動停用，並開始有每月個人額度。登入名稱與密碼不變。</p>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={keep.isPending} onClick={() => keep.mutate()}>
+              確定轉成一般成員
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSure(false)}>
+              取消
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button size="sm" variant="outline" onClick={() => setSure(true)}>
+          轉成一般成員
+        </Button>
+      )}
+      {keep.error && <p className="text-sm text-destructive">{keep.error.message}</p>}
+    </div>
   );
 }

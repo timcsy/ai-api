@@ -199,8 +199,8 @@ class OAuthService:
         if not verify_pkce_s256(code_verifier, row.code_challenge):
             raise OAuthError("invalid_grant", "PKCE verification failed")
         member = await self._s.get(Member, row.member_id)
-        if member is None:
-            raise OAuthError("invalid_grant", "member no longer exists")
+        if member is None or not member.usable:
+            raise OAuthError("invalid_grant", "member no longer active")
         credential, token = await AllocationService(self._s).create_member_credential(
             row.member_id, row.client_name, row.allocation_ids or []
         )

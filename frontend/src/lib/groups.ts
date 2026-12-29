@@ -10,6 +10,23 @@ export interface GroupSummary {
   ends_at: string | null;
   active: boolean;
   member_count: number;
+  total_usd: number | null;
+  share_usd: number | null;
+  used_usd: number;
+  open_max_usd: number | null;
+  open_max_count: number | null;
+}
+
+export interface GroupBudget {
+  budget_usd: number | null;
+  spent_usd: number | null;
+  promised_usd: number;
+}
+export function useGroupBudget() {
+  return useQuery<GroupBudget, ApiError>({
+    queryKey: ["admin", "group-budget"],
+    queryFn: () => api<GroupBudget>("/admin/group-budget"),
+  });
 }
 
 export const GROUPS_KEY = ["admin", "groups"];

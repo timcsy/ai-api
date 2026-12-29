@@ -1,6 +1,8 @@
 """Member service: create, list, get, update, delete + session linkage."""
 from __future__ import annotations
 
+import re
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -9,9 +11,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
-from ai_api.auth import invitations, local, sessions
+from ai_api.auth import audit, invitations, local, sessions
 from ai_api.models import (
+    ActorType,
     Allocation,
+    AuditEventType,
     Member,
     MemberProvider,
     MemberStatus,
@@ -45,9 +49,70 @@ class LastAdminCannotDeleteError(Exception):
     """Raised when deleting the last remaining active admin."""
 
 
+# Lower case without look-alikes: read off a screen, typed on another computer.
+_EASY = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
 class MemberService:
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
+
+    async def create_temporary(
+        self, *, display_name: str, password: str, expires_at: datetime | None, created_by: str
+    ) -> Member:
+        """An account made with a join code: no email, a login name nobody can guess."""
+        base = "-".join(re.findall(r"[a-z0-9]+", display_name.lower()))[:20].strip("-")
+        while True:
+            end = "".join(secrets.choice(_EASY) for _ in range(4 if base else 6))
+            login = f"{base or 'guest'}-{end}"
+            if await self._db.scalar(select(Member.id).where(Member.email == login)) is None:
+                break
+        member = Member(
+            id=str(ULID()),
+            email=login,
+            provider=MemberProvider.local_password,
+            display_name=display_name,
+            status=MemberStatus.active,
+            password_hash=local.hash_password(password),
+            created_at=datetime.now(UTC),
+            created_by=created_by,
+            is_temporary=True,
+            expires_at=expires_at,
+        )
+        self._db.add(member)
+        await self._db.flush()
+        return member
+
+    async def make_permanent(self, member_id: str, *, by: str | None) -> Member | None:
+        member = await self.get(member_id)
+        if member is not None:
+            member.is_temporary, member.expires_at = False, None
+            await self._db.flush()
+            await audit.record(
+                self._db,
+                event_type=AuditEventType.member_made_permanent,
+                actor_type=ActorType.admin,
+                actor_id=by,
+                target_type="member",
+                target_id=member_id,
+            )
+        return member
+
+    async def new_password(self, member: Member, *, by: str) -> str:
+        """Set a random password, sign them out everywhere, return it once."""
+        text = "".join(secrets.choice(_EASY) for _ in range(10))
+        plain = f"{text[:5]}-{text[5:]}"
+        member.password_hash = local.hash_password(plain)
+        await sessions.revoke_all_for_member(self._db, member.id, reason="password_reset")
+        await audit.record(
+            self._db,
+            event_type=AuditEventType.member_password_reset,
+            actor_type=ActorType.member,
+            actor_id=by,
+            target_type="member",
+            target_id=member.id,
+        )
+        return plain
 
     async def create(
         self,

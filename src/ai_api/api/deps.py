@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.auth.sessions import SESSION_COOKIE_NAME, validate_session
 from ai_api.config import Settings, get_settings
 from ai_api.db import get_sessionmaker
-from ai_api.models import Member, MemberStatus
+from ai_api.models import Member
 
 ADMIN_TOKEN_HEADER = "X-Admin-Token"
 CSRF_COOKIE = "aiapi_csrf"
@@ -42,7 +42,7 @@ async def require_admin(
             member = await validate_session(s, session_cookie)
             await s.commit()
         if member is not None:
-            if member.status != MemberStatus.active:
+            if not member.usable:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail={
@@ -127,7 +127,7 @@ async def require_active_member(
     member: Member = Depends(current_member),
 ) -> Member:
     """current_member + enforce status=active. Returns Member or raises 403."""
-    if member.status != MemberStatus.active:
+    if not member.usable:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={

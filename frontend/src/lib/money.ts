@@ -24,3 +24,5 @@ export function formatCost(
   const digits = rate ? (n > 0 && n < 10 ? 1 : 0) : 2;
   return `${symbol}${fixed(n, digits)}`;
 }
+
+export const round = (n: number, digits: number) => Number(n.toFixed(digits));

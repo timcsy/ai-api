@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -17,6 +17,7 @@ from ai_api.models import (
     AuditEventType,
     Group,
     GroupMember,
+    JoinCode,
     JoinedBy,
 )
 from ai_api.services import people
@@ -39,17 +40,21 @@ def in_force(g: Group, now: datetime | None = None) -> bool:
     )
 
 
+def _running(now: datetime) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """`in_force`, for queries."""
+    return (
+        or_(Group.starts_at.is_(None), Group.starts_at <= now),
+        or_(Group.ends_at.is_(None), Group.ends_at > now),
+    )
+
+
 def memberships() -> Select[tuple[str, str, str]]:
     """(member_id, group_id, group_name) of everyone in a group whose period is running."""
     now = datetime.now(UTC)
     return (
         select(GroupMember.member_id, Group.id.label("group_id"), Group.name.label("group_name"))
         .join(Group, Group.id == GroupMember.group_id)
-        .where(
-            GroupMember.removed_at.is_(None),
-            or_(Group.starts_at.is_(None), Group.starts_at <= now),
-            or_(Group.ends_at.is_(None), Group.ends_at > now),
-        )
+        .where(GroupMember.removed_at.is_(None), *_running(now))
     )
 
 
@@ -65,8 +70,9 @@ FIELDS = ("name", "note", "starts_at", "ends_at", "total_usd", "share_usd", "ope
 
 
 class GroupService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, *, actor: ActorType = ActorType.admin) -> None:
         self._s = session
+        self._actor = actor  # whose doing it is, for the audit trail
 
     # --- who is in what -------------------------------------------------
 
@@ -80,6 +86,31 @@ class GroupService:
         for r in await self._s.execute(memberships()):
             out.setdefault(r.member_id, set()).add(r.group_id)
         return out
+
+    async def allowances_of(
+        self, member_id: str, now: datetime
+    ) -> list[tuple[Group, GroupMember]]:
+        """Groups with money of their own whose period is running."""
+        rows = await self._s.execute(
+            select(Group, GroupMember)
+            .join(GroupMember, GroupMember.group_id == Group.id)
+            .where(
+                GroupMember.member_id == member_id,
+                GroupMember.removed_at.is_(None),
+                Group.total_usd.is_not(None),
+                *_running(now),
+            )
+        )
+        return [(g, m) for g, m in rows]
+
+    async def open_totals(self, now: datetime) -> dict[str, Decimal]:
+        """Totals of the groups that have not ended, including those yet to start."""
+        rows = await self._s.execute(
+            select(Group.id, Group.total_usd).where(
+                Group.total_usd.is_not(None), or_(Group.ends_at.is_(None), Group.ends_at > now)
+            )
+        )
+        return {i: Decimal(t) for i, t in rows if t is not None}
 
     async def names(self) -> dict[str, str]:
         return dict((await self._s.execute(select(Group.id, Group.name))).tuples().all())
@@ -121,6 +152,61 @@ class GroupService:
             found, key=lambda x: (not x[1].is_manager, x[0].display_name or "", x[0].email)
         )
 
+    async def membership(self, group_id: str, member_id: str) -> GroupMember | None:
+        row = await self._s.get(GroupMember, (group_id, member_id))
+        return row if row is not None and row.removed_at is None else None
+
+    async def current_by_member(self, member_ids: Sequence[str]) -> dict[str, set[str]]:
+        """Every group of these people that has not ended, including those yet to start."""
+        out: dict[str, set[str]] = {}
+        rows = await self._s.execute(
+            select(GroupMember.member_id, Group.id)
+            .join(Group, Group.id == GroupMember.group_id)
+            .where(
+                GroupMember.member_id.in_(member_ids),
+                GroupMember.removed_at.is_(None),
+                or_(Group.ends_at.is_(None), Group.ends_at > datetime.now(UTC)),
+            )
+        )
+        for member_id, group_id in rows:
+            out.setdefault(member_id, set()).add(group_id)
+        return out
+
+    # --- running one's own groups ---------------------------------------
+
+    async def managed_by(self, member_id: str) -> list[Group]:
+        return [g for g, m in await self.details_of(member_id) if m.is_manager]
+
+    async def may_open(self, member: Any, *, lock: bool = False) -> tuple[Decimal, int] | None:
+        """(largest total, how many more) this person may open; None if not at all.
+        Only a place given by hand counts: rules and codes never hand out this right."""
+        if member.is_temporary:
+            return None
+        stmt = (
+            select(Group.open_max_usd, Group.open_max_count)
+            .join(GroupMember, GroupMember.group_id == Group.id)
+            .where(
+                GroupMember.member_id == member.id,
+                GroupMember.removed_at.is_(None),
+                GroupMember.source.in_((JoinedBy.manual.value, JoinedBy.tag.value)),
+                Group.open_max_usd.is_not(None),
+                *_running(datetime.now(UTC)),
+            )
+            .order_by(Group.open_max_usd.desc())
+        )
+        if lock:  # two requests at once must not both take the last one
+            stmt = stmt.with_for_update(of=GroupMember)
+        best = (await self._s.execute(stmt)).first()
+        if best is None or best.open_max_usd is None:
+            return None
+        opened = await self._s.scalar(
+            select(func.count(Group.id)).where(
+                Group.opened_by == member.id,
+                or_(Group.ends_at.is_(None), Group.ends_at > datetime.now(UTC)),
+            )
+        )
+        return Decimal(best.open_max_usd), int(best.open_max_count or 0) - int(opened or 0)
+
     # --- groups ---------------------------------------------------------
 
     async def overview(self) -> list[tuple[Group, int, int]]:
@@ -159,8 +245,11 @@ class GroupService:
             out.append(known[name])
         return out
 
-    async def create(self, values: dict[str, Any], *, by: str | None) -> Group:
+    async def create(
+        self, values: dict[str, Any], *, by: str | None, opened_by: str | None = None
+    ) -> Group:
         g = Group(
+            opened_by=opened_by,
             id=str(ULID()),
             org_id=DEFAULT_ORG_ID,
             created_at=datetime.now(UTC),
@@ -178,6 +267,8 @@ class GroupService:
         self._assign(g, values)
         await self._free_name(g)
         await self._s.flush()
+        if "ends_at" in values:
+            await self._refresh_expiry([m.id for m, _ in await self.members(group_id)])
         await self._audit(AuditEventType.group_updated, g.id, by, _plain(values))
         return g
 
@@ -186,9 +277,12 @@ class GroupService:
         inside = [m.id for m, _ in await self.members(group_id)]
         for row in await self._s.scalars(select(GroupMember).where(GroupMember.group_id == group_id)):
             await self._s.delete(row)
+        for code in await self._s.scalars(select(JoinCode).where(JoinCode.group_id == group_id)):
+            await self._s.delete(code)
         await self._s.flush()
         await self._s.delete(g)
         await self._s.flush()
+        await self._refresh_expiry(inside)
         await self._audit(
             AuditEventType.group_deleted, group_id, by, {"name": g.name, "member_ids": inside}
         )
@@ -229,6 +323,7 @@ class GroupService:
         source: JoinedBy = JoinedBy.manual,
         source_id: str | None = None,
         manager: bool | None = None,
+        share: Decimal | None = None,
     ) -> list[str]:
         """Put people in; returns who was not in yet. Only adding by hand (or by a
         code someone typed) brings back a person who was taken out by hand."""
@@ -261,8 +356,10 @@ class GroupService:
             row.added_at, row.added_by = now, by or "bootstrap-admin"
             row.removed_at = row.removed_by = None
             row.is_manager = bool(manager)
+            row.share_usd = share
             added.append(mid)
         await self._s.flush()
+        await self._refresh_expiry(added)
         if added or manager is not None:
             await self._audit(
                 AuditEventType.group_members_added,
@@ -291,11 +388,23 @@ class GroupService:
             row.is_manager = False
         await self._s.flush()
         gone = [r.member_id for r in rows]
+        await self._refresh_expiry(gone)
         if gone:
             await self._audit(
                 AuditEventType.group_members_removed, group_id, by, {"member_ids": gone}
             )
         return gone
+
+    async def _refresh_expiry(self, member_ids: Iterable[str]) -> None:
+        """A temporary account lasts as long as the last of its groups."""
+        for m in (await people.by_ids(self._s, member_ids)).values():
+            if m.is_temporary:
+                ends = [g.ends_at for g, _ in await self.details_of(m.id)]
+                known = [_aware(e) for e in ends if e is not None]
+                m.expires_at = (
+                    None if len(known) < len(ends) else max(known, default=datetime.now(UTC))
+                )
+        await self._s.flush()
 
     async def joined_through(self, source: JoinedBy, source_id: str) -> list[tuple[str, str]]:
         """(group_id, member_id) of the people a rule or code brought in and who are still there."""
@@ -324,7 +433,7 @@ class GroupService:
         await audit_record(
             self._s,
             event_type=event,
-            actor_type=ActorType.system if system else ActorType.admin,
+            actor_type=ActorType.system if system else self._actor,
             actor_id=by,
             target_type="group",
             target_id=group_id,

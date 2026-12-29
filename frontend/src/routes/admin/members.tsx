@@ -63,6 +63,8 @@ interface AdminMember {
   provider: string;
   status: string;
   is_admin: boolean;
+  is_temporary?: boolean;
+  expires_at?: string | null;
   created_at: string;
   has_password: boolean;
   groups: MemberGroup[];
@@ -425,6 +427,11 @@ export function AdminMembersPage() {
                 </TableCell>
                 <TableCell data-label="管理員">
                   {m.is_admin && <Badge>admin</Badge>}
+                  {m.is_temporary && (
+                    <Badge variant="outline">
+                      {m.expires_at && new Date(m.expires_at) <= new Date() ? "暫時（已到期）" : "暫時"}
+                    </Badge>
+                  )}
                 </TableCell>
                 <TableCell data-label="群組">
                   <MemberGroupsCell groups={m.groups ?? []} />

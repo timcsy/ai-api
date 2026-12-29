@@ -1,6 +1,7 @@
 """RecordsService: persist + query CallRecord rows."""
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import cast
@@ -11,6 +12,9 @@ from ulid import ULID
 
 from ai_api.models import Allocation, CallOutcome, CallRecord, Credential, Member
 from ai_api.observability.logging import redact_string
+from ai_api.services import group_allowance, spending
+
+logger = logging.getLogger(__name__)
 
 
 class RecordsService:
@@ -39,6 +43,9 @@ class RecordsService:
         credential_id: str | None = None,
     ) -> CallRecord:
         member_id, org_id, source = await self._owner(credential_id, allocation_id)
+        allowance_id = None
+        if source == "personal" and member_id is not None and cost_usd:
+            allowance_id = await self._paying_group(member_id)
         record = CallRecord(
             id=str(ULID()),
             request_id=request_id or "unknown",
@@ -61,7 +68,8 @@ class RecordsService:
             org_id=org_id,
             member_id=member_id,
             credential_id=credential_id,
-            allowance_source=source,
+            allowance_source="group" if allowance_id else source,
+            allowance_id=allowance_id,
         )
         self._s.add(record)
         await self._s.flush()
@@ -91,6 +99,17 @@ class RecordsService:
             return None, None, None
         org_id = await self._s.scalar(select(Member.org_id).where(Member.id == member_id))
         return member_id, org_id, source
+
+    async def _paying_group(self, member_id: str) -> str | None:
+        """Chosen when the cost is known. Never loses the record: falls back to personal."""
+        try:
+            async with self._s.begin_nested():
+                pots = await group_allowance.of_member(self._s, member_id, spending.utcnow())
+        except Exception:
+            logger.exception("group allowance unavailable; recording as personal use")
+            return None
+        first = group_allowance.payer(pots)
+        return first.group_id if first else None
 
     async def list_for_allocation(
         self,

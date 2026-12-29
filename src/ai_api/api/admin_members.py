@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.api.deps import get_db_session, require_admin_token
+from ai_api.api.deps import admin_id, get_db_session, require_admin_token
 from ai_api.auth.identifier import validate_identifier
 from ai_api.auth.sessions import revoke_all_for_member
 from ai_api.models import (
@@ -88,6 +88,8 @@ def _member_admin(m: Member) -> dict[str, Any]:
         "created_by": m.created_by,
         "has_password": m.password_hash is not None,
         "is_admin": m.is_admin,
+        "is_temporary": m.is_temporary,
+        "expires_at": m.expires_at.isoformat() if m.expires_at else None,
     }
 
 
@@ -557,3 +559,18 @@ async def revoke_member_sessions(
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
     await revoke_all_for_member(session, member_id, reason="manual")
+
+
+@router.post("/members/{member_id}/make-permanent")
+async def make_permanent(
+    member_id: str,
+    by: str | None = Depends(admin_id),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """A temporary account becomes an ordinary one: no end, and the usual monthly quota."""
+    member = await MemberService(session).make_permanent(member_id, by=by)
+    if member is None:
+        raise HTTPException(
+            status_code=404, detail={"error": {"code": "not_found", "message": "member not found"}}
+        )
+    return _member_admin(member)

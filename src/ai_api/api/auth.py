@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from ipaddress import ip_address
 from typing import Any, Literal
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
@@ -61,7 +62,7 @@ _INVITATION_INVALID_HTML = (
 )
 
 
-def _set_session_cookie(response: Response, plaintext: str) -> None:
+def set_session_cookie(response: Response, plaintext: str) -> None:
     settings = get_settings()
     # Phase 3a FR-016: cross-origin SPAs require SameSite=None + Secure.
     cors_enabled = bool(settings.cors_origins)
@@ -95,15 +96,23 @@ def _clear_session_cookie(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
-def _client_ip(request: Request) -> str | None:
-    return (
-        request.client.host
-        if request.client is not None
-        else request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or None
-    )
+def client_ip(request: Request) -> str | None:
+    """Who is calling, past our own proxies.
+
+    Each proxy adds the address it saw on the right, so the first public one from the
+    right was written by us; anything further left came from the caller. Without one,
+    use the direct peer (in a cluster that hides callers, that is one address for all).
+    """
+    for part in reversed(request.headers.get("X-Forwarded-For", "").split(",")):
+        try:
+            if ip_address(part.strip()).is_global:
+                return part.strip()
+        except ValueError:
+            break
+    return request.client.host if request.client is not None else None
 
 
-def _error_response(code: str, message: str, http_status: int) -> JSONResponse:
+def error_response(code: str, message: str, http_status: int) -> JSONResponse:
     return JSONResponse(
         status_code=http_status,
         content={"error": {"code": code, "message": message}},
@@ -121,11 +130,11 @@ async def oidc_start(
 ) -> Response:
     settings = get_settings()
     if not settings.google_oauth_client_id:
-        return _error_response("provider_not_configured", "Google OIDC not configured", 503)
+        return error_response("provider_not_configured", "Google OIDC not configured", 503)
     # Source restriction
-    ip = _client_ip(request)
+    ip = client_ip(request)
     if not await policy.is_source_allowed(session, ip):
-        return _error_response("source_not_allowed", "this source is not allowed", 401)
+        return error_response("source_not_allowed", "this source is not allowed", 401)
     if not next.startswith("/"):
         next = "/me"
     provider = GoogleOidcProvider()
@@ -155,10 +164,10 @@ async def oidc_callback(
     settings = get_settings()
     state_row = await session.get(OidcState, state)
     if state_row is None:
-        return _error_response("invalid_state", "state expired or invalid", 401)
+        return error_response("invalid_state", "state expired or invalid", 401)
     _exp = state_row.expires_at if state_row.expires_at.tzinfo else state_row.expires_at.replace(tzinfo=UTC)
     if _exp <= datetime.now(UTC):
-        return _error_response("invalid_state", "state expired or invalid", 401)
+        return error_response("invalid_state", "state expired or invalid", 401)
     # Capture attributes before deletion (SQLA may expire them post-flush).
     redirect_to = state_row.redirect_to
     code_verifier = state_row.code_verifier
@@ -185,10 +194,10 @@ async def oidc_callback(
             session,
             event_type=AuditEventType.login_failure,
             actor_type=ActorType.anonymous,
-            source_ip=_client_ip(request),
+            source_ip=client_ip(request),
             details={"reason": exc.code, "stage": "oidc", "message": exc.message},
         )
-        return _error_response("invalid_credentials", "auth failed", 401)
+        return error_response("invalid_credentials", "auth failed", 401)
 
     # policy gate
     if not await policy.is_email_allowed(session, result.email):
@@ -196,20 +205,20 @@ async def oidc_callback(
             session,
             event_type=AuditEventType.login_failure,
             actor_type=ActorType.anonymous,
-            source_ip=_client_ip(request),
+            source_ip=client_ip(request),
             details={"reason": "not_allowed", "email": result.email},
         )
-        return _error_response("not_allowed", "this account is not authorised on this platform", 401)
+        return error_response("not_allowed", "this account is not authorised on this platform", 401)
 
     member = await _find_or_create_oidc_member(session, result)
-    if member.status != MemberStatus.active:
-        return _error_response("disabled", "account disabled", 401)
+    if not member.usable:
+        return error_response("disabled", "account disabled", 401)
 
     await JoinRuleService(session).on_sign_in(member)
     issued = await sessions.create_session(
         session,
         member.id,
-        source_ip=_client_ip(request),
+        source_ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     await audit.record(
@@ -217,11 +226,11 @@ async def oidc_callback(
         event_type=AuditEventType.login_success,
         actor_type=ActorType.member,
         actor_id=member.id,
-        source_ip=_client_ip(request),
+        source_ip=client_ip(request),
         details={"provider": "google_oidc"},
     )
     response = RedirectResponse(url=redirect_to, status_code=302)
-    _set_session_cookie(response, issued.plaintext)
+    set_session_cookie(response, issued.plaintext)
     return response
 
 
@@ -276,13 +285,13 @@ async def local_login(
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
     email = normalize_identifier(payload.email)
-    ip = _client_ip(request)
+    ip = client_ip(request)
     if not await policy.is_source_allowed(session, ip):
-        return _error_response("source_not_allowed", "this source is not allowed", 401)
+        return error_response("source_not_allowed", "this source is not allowed", 401)
     if await is_ip_locked(session, ip):
-        return _error_response("rate_limited", "too many attempts from this source", 429)
+        return error_response("rate_limited", "too many attempts from this source", 429)
     if await is_locked(session, email):
-        return _error_response("rate_limited", "too many attempts; try again later", 429)
+        return error_response("rate_limited", "too many attempts; try again later", 429)
 
     member = (
         await session.execute(select(Member).where(Member.email == email))
@@ -296,15 +305,17 @@ async def local_login(
             source_ip=ip,
             details={"reason": "unknown_email", "email": email},
         )
-        return _error_response("invalid_credentials", "invalid email or password", 401)
+        return error_response("invalid_credentials", "invalid email or password", 401)
 
     if member.provider != MemberProvider.local_password or member.password_hash is None:
         await record_attempt(session, email, AttemptOutcome.bad_password, source_ip=ip)
-        return _error_response("invalid_credentials", "invalid email or password", 401)
+        return error_response("invalid_credentials", "invalid email or password", 401)
 
-    if member.status != MemberStatus.active:
+    if not member.usable:
         await record_attempt(session, email, AttemptOutcome.disabled, source_ip=ip)
-        return _error_response("invalid_credentials", "invalid email or password", 401)
+        if member.is_temporary and local.verify_password(member.password_hash, payload.password):
+            return error_response("account_ended", "這個暫時帳號已到期。需要繼續使用請找主辦人。", 401)
+        return error_response("invalid_credentials", "invalid email or password", 401)
 
     if not local.verify_password(member.password_hash, payload.password):
         await record_attempt(session, email, AttemptOutcome.bad_password, source_ip=ip)
@@ -316,7 +327,7 @@ async def local_login(
             source_ip=ip,
             details={"reason": "bad_password", "email": email},
         )
-        return _error_response("invalid_credentials", "invalid email or password", 401)
+        return error_response("invalid_credentials", "invalid email or password", 401)
 
     await record_attempt(session, email, AttemptOutcome.success, source_ip=ip)
     await JoinRuleService(session).on_sign_in(member)
@@ -342,7 +353,7 @@ async def local_login(
         "status": member.status,
     }
     response = JSONResponse(content=body)
-    _set_session_cookie(response, issued.plaintext)
+    set_session_cookie(response, issued.plaintext)
     return response
 
 
@@ -391,11 +402,11 @@ async def invitation_accept(
     try:
         local.enforce_policy(payload.password)
     except ValueError as exc:
-        return _error_response("weak_password", str(exc), 400)
+        return error_response("weak_password", str(exc), 400)
 
     member = await consume_invite(session, token)
     if member is None:
-        return _error_response("invalid_token", "invitation invalid or expired", 404)
+        return error_response("invalid_token", "invitation invalid or expired", 404)
 
     member.password_hash = local.hash_password(payload.password)
     await session.flush()
@@ -404,14 +415,14 @@ async def invitation_accept(
         event_type=AuditEventType.invitation_used,
         actor_type=ActorType.member,
         actor_id=member.id,
-        source_ip=_client_ip(request),
+        source_ip=client_ip(request),
     )
 
     await JoinRuleService(session).on_sign_in(member)
     issued = await sessions.create_session(
         session,
         member.id,
-        source_ip=_client_ip(request),
+        source_ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     body = {
@@ -422,5 +433,5 @@ async def invitation_accept(
         "status": member.status,
     }
     response = JSONResponse(content=body)
-    _set_session_cookie(response, issued.plaintext)
+    set_session_cookie(response, issued.plaintext)
     return response

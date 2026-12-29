@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -117,3 +117,24 @@ async def is_locked(db: AsyncSession, email: str) -> bool:
         await record_attempt(db, email, AttemptOutcome.locked)
         return True
     return False
+
+
+# Join codes are counted apart from passwords, and only for a minute: a whole room
+# joins from one address, and mistyped codes must not lock anybody's sign-in. At
+# this pace a 49-bit code cannot be found by trying.
+BAD_CODES_PER_MINUTE = 30
+
+
+async def record_bad_code(db: AsyncSession, source_ip: str | None) -> None:
+    await record_attempt(db, "(join-code)", AttemptOutcome.bad_code, source_ip=source_ip)
+
+
+async def too_many_bad_codes(db: AsyncSession, source_ip: str | None) -> bool:
+    recent = await db.scalar(
+        select(func.count()).select_from(PasswordAttempt).where(
+            PasswordAttempt.outcome == AttemptOutcome.bad_code,
+            PasswordAttempt.source_ip == source_ip,
+            PasswordAttempt.attempted_at >= datetime.now(UTC) - WINDOW,
+        )
+    )
+    return int(recent or 0) >= BAD_CODES_PER_MINUTE

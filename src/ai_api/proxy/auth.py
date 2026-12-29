@@ -29,6 +29,8 @@ KEY_EXPIRED = (
 
 async def explain_unusable(token: str, service: AllocationService) -> tuple[str, str]:
     """(code, message) for a token that no longer works."""
+    if await service.account_ended(token):
+        return "account_ended", "這個暫時帳號已到期，金鑰也一起停用。需要繼續使用請找主辦人。"
     if await service.token_ran_out(token):
         return "key_expired", KEY_EXPIRED
     return "unauthorized", "invalid credential"

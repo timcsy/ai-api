@@ -323,7 +323,7 @@ class AllocationService:
                 .where(
                     Credential.token_fingerprint == fp,
                     Credential.revoked_at.is_(None),
-                    Member.status == MemberStatus.active,
+                    Member.usable_now(),
                 )
             )
         ).scalar_one_or_none()
@@ -336,6 +336,19 @@ class AllocationService:
         if last is None or (now - last).total_seconds() > 300:
             cred.last_used_at = now
         return cred
+
+    async def account_ended(self, plaintext: str) -> bool:
+        """Whether this is a real key whose temporary account is over."""
+        found = await self._s.scalar(
+            select(Credential.id)
+            .join(Member, Member.id == Credential.member_id)
+            .where(
+                Credential.token_fingerprint == fingerprint_for(plaintext),
+                Member.is_temporary.is_(True),
+                Member.expires_at <= datetime.now(UTC),
+            )
+        )
+        return found is not None
 
     async def token_ran_out(self, plaintext: str) -> bool:
         """Whether an unusable token is a real key that expired or was switched off."""

@@ -56,6 +56,10 @@ class AuditEventType(enum.StrEnum):
     group_members_added = "group_members_added"
     group_members_removed = "group_members_removed"
     join_rule_changed = "join_rule_changed"
+    join_code_created = "join_code_created"
+    join_code_disabled = "join_code_disabled"
+    member_made_permanent = "member_made_permanent"
+    member_password_reset = "member_password_reset"
     model_access_policy_updated = "model_access_policy_updated"
     # Phase 6: self-service allocation
     self_service_claimed = "self_service_claimed"

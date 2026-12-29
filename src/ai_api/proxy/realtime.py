@@ -439,7 +439,7 @@ async def _bill_session(sess: RealtimeSession) -> None:
 # --- Allocation status re-check (used as check_active) ----------------------
 async def _allocation_is_active(allocation_id: str) -> bool:
     from ai_api.db import get_sessionmaker
-    from ai_api.models import Allocation, AllocationStatus, Member, MemberStatus
+    from ai_api.models import Allocation, AllocationStatus, Member
 
     try:
         async with get_sessionmaker()() as s:
@@ -447,7 +447,7 @@ async def _allocation_is_active(allocation_id: str) -> bool:
             if alloc is None or alloc.status != AllocationStatus.active:
                 return False
             member = await s.get(Member, alloc.member_id)
-            return member is not None and member.status == MemberStatus.active
+            return member is not None and member.usable
     except Exception:
         logger.exception("realtime allocation re-check query failed")
         # Fail-open on a transient DB error: do NOT kill a live connection on a

@@ -25,25 +25,26 @@
 `PATCH /admin/catalog/models/{slug}/access` 改收 `allowed_groups`、`denied_groups`；影響預覽端點同步改用群組。
 `/admin/tags*`、`/admin/tag-rules*`、`/admin/members/{id}/tags*` 移除。
 
-## 群組管理者 `/groups`（B）
+## 群組管理者 `/me/groups`（B）
+掛在 `/me`、`/auth` 底下，正式環境的轉送規則就不用改；`/groups`、`/join` 留給網頁。
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| GET | /groups | 我管理的群組；`can_open` 說明能否自行開設與上限 |
-| POST | /groups | 自行開設；受上限約束 |
-| GET | /groups/{id} | 期間、額度、名單、群組內每人用量 |
-| PATCH | /groups/{id} | 只能改名稱、說明；自行開設者另可縮短期間 |
-| GET / POST | /groups/{id}/codes | `{max_uses, expires_at}` |
-| DELETE | /groups/{id}/codes/{code_id} | 停用；`?remove_joined=true` 一併移出由它加入的人 |
-| DELETE | /groups/{id}/members/{member_id} | |
-| POST | /groups/{id}/members/{member_id}/password | 只限暫時帳號，且所有有效群組都由本人管理；回傳一次性新密碼並登出該帳號 |
+| GET | /me/groups | 我管理的群組；`can_open` 說明能否自行開設與上限 |
+| POST | /me/groups | 自行開設；受上限約束 |
+| GET | /me/groups/{id} | 期間、額度、名單、群組內每人用量 |
+| PATCH | /me/groups/{id} | 只能改名稱、說明；自行開設者另可縮短期間 |
+| GET / POST | /me/groups/{id}/codes | `{max_uses, expires_at}` |
+| DELETE | /me/groups/{id}/codes/{code_id} | 停用；`?remove_joined=true` 一併移出由它加入的人 |
+| DELETE | /me/groups/{id}/members/{member_id} | |
+| POST | /me/groups/{id}/members/{member_id}/password | 只限暫時帳號，且所有有效群組都由本人管理；回傳一次性新密碼並登出該帳號 |
 - 不是管理者一律 404。回應不含金鑰、email 以外的登入資訊、群組外用量。
 
 ## 參加者（B）
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| POST | /join/check | `{code}` → `{group, ends_at, new_accounts}`；無效 404，同一來源失敗過多 429 |
-| POST | /join | 已登入：加入群組 |
-| POST | /join/account | 未登入：`{code, display_name, password}` → 201 `{login_name}` 並登入 |
+| POST | /auth/join/check | `{code}` → `{group, ends_at, new_accounts}`；無效 404，同一來源失敗過多 429 |
+| POST | /auth/join | 已登入：加入群組 |
+| POST | /auth/join/account | 未登入：`{code, display_name, password}` → 201 `{login_name}` 並登入 |
 
 ## GET /me/spending（B 擴充）
 `quota` 增加 `sources: [{kind: "personal"|"group", name, percent, expires_on, note}]`；`status` 增加 `stopped`（暫時帳號用完或到期）。原欄位不變。

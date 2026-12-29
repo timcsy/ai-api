@@ -163,7 +163,6 @@ async def admin_list_models(
     from ai_api.models import (
         Allocation,
         Member,
-        MemberStatus,
         ProviderCredential,
         ProviderCredentialStatus,
     )
@@ -183,7 +182,7 @@ async def admin_list_models(
 
     # All active members + their tag sets (small N for org-internal).
     members_q = await session.execute(
-        select(Member).where(Member.status == MemberStatus.active)
+        select(Member).where(Member.usable_now())
     )
     members = list(members_q.scalars().all())
     groups_by_member = await GroupService(session).ids_by_member()
@@ -237,7 +236,6 @@ async def admin_preview_access(
 
     from ai_api.models import (
         Member,
-        MemberStatus,
         ProviderCredential,
         ProviderCredentialStatus,
     )
@@ -256,7 +254,7 @@ async def admin_preview_access(
     provider_has_cred = has_cred_q.scalar_one_or_none() is not None
 
     members_q = await session.execute(
-        select(Member).where(Member.status == MemberStatus.active)
+        select(Member).where(Member.usable_now())
     )
     members = list(members_q.scalars().all())
     groups_by_member = await GroupService(session).ids_by_member()

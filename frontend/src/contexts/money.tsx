@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 
 import { ApiError, api } from "@/lib/api-client";
-import { formatCost, type CostOptions } from "@/lib/money";
+import { formatCost, round, type CostOptions } from "@/lib/money";
 
 export type Currency = "TWD" | "USD";
 const KEY = "ai-api:currency";
@@ -15,6 +15,9 @@ interface Money {
   setCurrency: (c: Currency) => void;
   /** Amounts are stored in USD everywhere; this is the only place they change. */
   format: (usd: number, options?: CostOptions) => string;
+  /** For inputs: between the shown currency and the stored one, rounded to what each keeps. */
+  fromUsd: (usd: number) => number;
+  toUsd: (shown: number) => number;
 }
 
 const MoneyContext = React.createContext<Money>({
@@ -22,6 +25,8 @@ const MoneyContext = React.createContext<Money>({
   rate: null,
   setCurrency: () => {},
   format: (usd, options) => formatCost(usd, null, options),
+  fromUsd: (usd) => usd,
+  toUsd: (shown) => shown,
 });
 
 export const useMoney = () => React.useContext(MoneyContext);
@@ -59,6 +64,8 @@ export function MoneyProvider({ children }: { children: React.ReactNode }) {
         }
       },
       format: (usd, options) => formatCost(usd, currency === "TWD" ? rate : null, options),
+      fromUsd: (usd) => round(usd * (currency === "TWD" && rate ? rate : 1), 2),
+      toUsd: (shown) => round(shown / (currency === "TWD" && rate ? rate : 1), 4),
     };
   }, [inAdmin, chosen, rate]);
   return <MoneyContext.Provider value={value}>{children}</MoneyContext.Provider>;

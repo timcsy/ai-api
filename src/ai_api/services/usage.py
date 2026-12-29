@@ -1,12 +1,13 @@
 """Usage aggregation service."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import Integer, func, or_, select
+from sqlalchemy import Integer, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.models import (
@@ -471,3 +472,25 @@ async def usage_heatmap(
         )
         for r in rows
     ]
+
+
+async def spent_from_groups(
+    db: AsyncSession, group_ids: Sequence[str], member_id: str | None = None
+) -> dict[str, tuple[Decimal, Decimal]]:
+    """Per group: (what `member_id` used of its money, what everybody did)."""
+    mine = case((CallRecord.member_id == member_id, CallRecord.cost_usd), else_=0)
+    rows = await db.execute(
+        select(CallRecord.allowance_id, func.sum(mine), func.sum(CallRecord.cost_usd))
+        .where(CallRecord.allowance_id.in_(group_ids))
+        .group_by(CallRecord.allowance_id)
+    )
+    return {g: (Decimal(str(m or 0)), Decimal(str(e or 0))) for g, m, e in rows}
+
+
+async def spent_from_group_by_member(db: AsyncSession, group_id: str) -> dict[str, Decimal]:
+    rows = await db.execute(
+        select(CallRecord.member_id, func.sum(CallRecord.cost_usd))
+        .where(CallRecord.allowance_id == group_id, CallRecord.member_id.is_not(None))
+        .group_by(CallRecord.member_id)
+    )
+    return {m: Decimal(str(c or 0)) for m, c in rows}

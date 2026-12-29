@@ -94,7 +94,7 @@ async def _active_days(db: AsyncSession, member_id: str | None = None) -> dict[s
         )
         .where(
             CallRecord.member_id == member_id if member_id else CallRecord.member_id.is_not(None),
-            CallRecord.allowance_source == "personal",
+            CallRecord.allowance_source.in_(("personal", "group")),
             CallRecord.outcome == CallOutcome.success,
             CallRecord.completion_tokens > 0,
             CallRecord.prompt_tokens > 0,

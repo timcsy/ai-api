@@ -28,8 +28,10 @@ from ai_api.api import (
     catalog,
     credentials,
     device,
+    groups,
     health,
     install,
+    join,
     me,
     oauth,
     quota_pool,
@@ -79,6 +81,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router, tags=[])
     app.include_router(auth.router, tags=["auth"])
     app.include_router(me.router, tags=["me"])
+    app.include_router(join.router, tags=["join"])
+    app.include_router(groups.router, tags=["groups"])
     app.include_router(device.router, tags=["device"])
     app.include_router(oauth.router, tags=["oauth"])
     app.include_router(admin_oauth.router, prefix="/admin", tags=["admin-oauth"])

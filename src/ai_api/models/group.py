@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     UniqueConstraint,
@@ -73,6 +74,29 @@ class GroupMember(Base):
     added_by: Mapped[str] = mapped_column(String(64), nullable=False)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     removed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class JoinCode(Base):
+    """Lets whoever has it join one group. The code itself is only kept encrypted."""
+
+    __tablename__ = "join_codes"
+    __table_args__ = (
+        UniqueConstraint("code_hash", name="uq_join_codes_hash"),
+        Index("idx_join_codes_group", "group_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    group_id: Mapped[str] = mapped_column(
+        String(26), ForeignKey("groups.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    code_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    max_uses: Mapped[int] = mapped_column(Integer, nullable=False)
+    uses: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class JoinRule(Base):

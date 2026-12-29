@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.models import (
     DefaultAccess,
     Member,
-    MemberStatus,
     ModelCatalog,
     ProviderCredential,
     ProviderCredentialStatus,
@@ -119,7 +118,7 @@ class ModelAccessService:
         inside = {m: ids for m, ids in (await GroupService(self._s).ids_by_member()).items() if group_id in ids}
         people = await self._s.scalars(
             select(Member)
-            .where(Member.id.in_(inside), Member.status == MemberStatus.active)
+            .where(Member.id.in_(inside), Member.usable_now())
             .order_by(Member.email)
         )
         out = []
