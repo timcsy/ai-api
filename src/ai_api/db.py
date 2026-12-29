@@ -80,6 +80,16 @@ async def get_session() -> AsyncIterator[AsyncSession]:
             raise
 
 
+async def release(session: AsyncSession) -> None:
+    """Give the connection back before a long wait, such as a model's answer.
+
+    A request that waits inside a transaction keeps a lock on every table it read.
+    A schema change queues behind it, and everyone else queues behind the change.
+    Loaded objects stay readable; the session opens a new transaction when next used.
+    """
+    await session.commit()
+
+
 async def dispose_engine() -> None:
     global _engine, _sessionmaker
     if _engine is not None:

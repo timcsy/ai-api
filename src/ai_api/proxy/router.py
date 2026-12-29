@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import get_db_session
 from ai_api.config import get_settings
-from ai_api.db import get_sessionmaker
+from ai_api.db import get_sessionmaker, release
 from ai_api.models import Allocation, CallOutcome
 from ai_api.observability.logging import redact_string
 from ai_api.observability.request_id import current_request_id
@@ -278,6 +278,8 @@ async def proxy_chat_completions(
             total_tokens=usage_obj.get("total_tokens"),
             cost_usd=cost,
         )
+
+    await release(session)
 
     # 4a. Streaming (SSE, billed mid-stream from the final usage chunk)
     if bool(body.get("stream")):

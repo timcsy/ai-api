@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import get_db_session
 from ai_api.config import get_settings
-from ai_api.db import get_sessionmaker
+from ai_api.db import get_sessionmaker, release
 from ai_api.models import CallOutcome
 from ai_api.observability.logging import redact_string
 from ai_api.observability.request_id import current_request_id
@@ -405,6 +405,8 @@ async def proxy_responses(
     # request-scoped `session`/ORM objects after the handler returns).
     alloc_id = allocation.id
     alloc_subject = allocation.subject_snapshot
+
+    await release(session)
 
     # 6a. Streaming
     if stream:

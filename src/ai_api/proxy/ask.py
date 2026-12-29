@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
 from ai_api.config import get_settings
+from ai_api.db import release
 from ai_api.models import CallOutcome
 from ai_api.proxy import upstream
 from ai_api.proxy.preflight import PreflightRejection, preflight_for_member
@@ -66,6 +67,7 @@ async def ask(
 
 async def _call(session: AsyncSession, ready: Any, messages: list[dict[str, str]]) -> str:
     started = datetime.now(UTC)
+    await release(session)
     answer = await upstream.acompletion(
         model=ready.upstream_model,
         messages=messages,

@@ -152,6 +152,13 @@
   部署腳本固定帶必要的開關，並用 `--reset-then-reuse-values`。
 - **來源**：commit 0f2de03（`/readyz`、`tests/integration/test_readiness.py`）；2026-12-29 rev 47；Arc 10。
 
+### 等鎖的變更本身就是鎖：改結構要有等待上限，等外部回應前要先放掉資料庫
+- **情境**：加三個可為空的欄位，本來是瞬間的事。部署時它在等一個還在等模型回答的請求，之後所有查成員資料的請求都排在它後面；約兩分半內使用者的請求都卡住，直到人工取消那次變更。
+- **原因**：請求在等上游的幾十秒裡一直開著交易；只讀過的表也算佔著。「變更很快」只計算了執行時間，沒算等待時間。測試環境沒有同時進行的請求，所以每次都瞬間完成。
+- **準則**：判斷一個結構變更安不安全，看的是「它等待時誰會跟著等」，不是它要跑多久。等待上限要比使用者能忍受的時間短，等不到就退讓再試。任何要等外部服務的地方，等待前不可持有資料庫連線。
+- 取消之後要再查一次有沒有殘留：自動重試的那一次又排了隊。
+- 來源：`tests/integration/test_nothing_held_while_waiting.py`、`tests/integration/test_migrations_postgres.py`、`alembic/env.py`（2026-12-29）。
+
 ### 會刪改使用者內容的補救，成功標準是「保留了多少」，不是「回了 200」
 - **理論說**：上游拒絕就改寫請求再試一次，通過就算修好。
 - **實際發生**：為了避開加密內容錯誤，把帶加密欄位的項目整項刪掉；請求都回 200，但線上結構統計顯示平均丟掉約九成項目，
@@ -190,6 +197,7 @@
 | 首位 admin / fail-fast / 部署驗收 | `history/004-bootstrap-admin-token從主要保護降為break-glass.md` |
 | 串流計費 / CancelledError / usage chunk | `concepts/串流的事後記帳要綁在收到usage那一刻.md` |
 | 部署順序 / migration / readiness / `--reuse-values` | experience「新版接流量的條件」；`/readyz` |
+| migration 卡住 / 鎖 / idle in transaction / lock_timeout | experience「等鎖的變更本身就是鎖」；`alembic/env.py` |
 | 早期工具坑（TS/Vitest/ESLint/tz/httpx） | `history/lessons-archive.md` |
 | SQLite vs Postgres 差異 | `history/lessons-archive.md`、`history/006-*.md` |
 | 三軸 / responses / overload | `concepts/模型資訊的三軸要正交不可overload一個欄位.md` |

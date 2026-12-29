@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
 from ai_api.config import get_settings
+from ai_api.db import release
 from ai_api.models import Allocation, CallOutcome
 from ai_api.observability.request_id import current_request_id
 from ai_api.proxy.auth import parse_bearer_token
@@ -127,6 +128,7 @@ async def run_endpoint(
     requested_model = result.canonical_model
 
     # 4. Upstream call (per spec)
+    await release(session)
     try:
         upstream_result = await spec.call(fields, resolved, result.upstream_model)
     except Exception as e:
