@@ -28,10 +28,10 @@ OWNER = {
 SERVICE = {
     "identity": "members people credentials device_flow oauth crypto",
     "organization": "organizations org_rules groups join_codes join_rules rule_writer access_control",
-    "allowance": "org_budget budget budget_gate budget_math group_allowance quota quota_pool",
+    "allowance": "org_budget budget budget_gate budget_math group_allowance quota",
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
     "litellm_registry responses_support model_test catalog_estimates",
-    "access": "access allocations self_service",
+    "access": "access allocations",
     "ledger": "records usage spending habits stored_responses anomaly upstream_burst_detector key_upkeep",
     "notify": "notifications notifier notifier_email notifier_hook spending_alerts",
 }

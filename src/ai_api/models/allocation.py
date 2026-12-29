@@ -62,8 +62,7 @@ class Allocation(Base):
     quota_tokens_per_month: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # Phase 33 (046): per-allocation monthly SPEND cap (USD). NULL ⇒ no cost cap.
     # Governs all endpoints via the cost (USD) common denominator — token + non-token
-    # (page/image/second/minute/character). Independent hard cap; NOT rebalanced by
-    # the adaptive quota pool (which only redistributes quota_tokens_per_month).
+    # (page/image/second/minute/character). Independent hard cap.
     quota_cost_usd_per_month: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)
     is_service_allocation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Phase 3c

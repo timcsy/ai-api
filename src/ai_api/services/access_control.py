@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
-from ai_api.models import AutoRegisterRule, EmailWhitelist, RuleType, SourceRestriction
+from ai_api.models import AutoRegisterRule, EmailWhitelist, RuleType
 
 
 class WhitelistService:
@@ -83,38 +83,5 @@ class RuleService:
         if rule is None:
             return False
         await self._db.delete(rule)
-        await self._db.flush()
-        return True
-
-
-class SourceRestrictionService:
-    def __init__(self, db: AsyncSession) -> None:
-        self._db = db
-
-    async def list(self) -> list[SourceRestriction]:
-        return list(
-            (await self._db.execute(select(SourceRestriction).order_by(SourceRestriction.created_at))).scalars()
-        )
-
-    async def create(
-        self, *, cidr: str, enabled: bool = True, created_by: str, note: str | None = None
-    ) -> SourceRestriction:
-        item = SourceRestriction(
-            id=str(ULID()),
-            cidr=cidr,
-            enabled=enabled,
-            created_at=datetime.now(UTC),
-            created_by=created_by,
-            note=note,
-        )
-        self._db.add(item)
-        await self._db.flush()
-        return item
-
-    async def delete(self, item_id: str) -> bool:
-        item = await self._db.get(SourceRestriction, item_id)
-        if item is None:
-            return False
-        await self._db.delete(item)
         await self._db.flush()
         return True

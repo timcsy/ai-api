@@ -1,8 +1,4 @@
-"""RebalanceLog ORM model — append-only audit of successful quota-pool rebalances.
-
-Phase 3c FR-011~FR-013. Failures do NOT write here; they go to AuthAuditLog
-as `rebalance_failed`.
-"""
+"""Not used since spec 065; the table stays until the maintainer agrees to drop it."""
 from __future__ import annotations
 
 from datetime import datetime

@@ -1,4 +1,4 @@
-"""Admin access control endpoints: whitelist / rules / source restrictions."""
+"""Admin access control endpoints: whitelist / rules."""
 from __future__ import annotations
 
 from typing import Any
@@ -11,7 +11,6 @@ from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.models import RuleType
 from ai_api.services.access_control import (
     RuleService,
-    SourceRestrictionService,
     WhitelistService,
 )
 
@@ -121,62 +120,4 @@ async def delete_rule(rule_id: str, session: AsyncSession = Depends(get_db_sessi
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "not_found", "message": "rule not found"}},
-        )
-
-
-# --- source restrictions ---
-class CreateSourceRestrictionRequest(BaseModel):
-    cidr: str
-    enabled: bool = True
-    note: str | None = None
-
-
-@router.get("/source-restrictions")
-async def list_source_restrictions(
-    session: AsyncSession = Depends(get_db_session),
-) -> list[dict[str, Any]]:
-    items = await SourceRestrictionService(session).list()
-    return [
-        {
-            "id": r.id,
-            "cidr": r.cidr,
-            "enabled": r.enabled,
-            "created_at": r.created_at.isoformat(),
-            "created_by": r.created_by,
-            "note": r.note,
-        }
-        for r in items
-    ]
-
-
-@router.post("/source-restrictions", status_code=status.HTTP_201_CREATED)
-async def create_source_restriction(
-    payload: CreateSourceRestrictionRequest,
-    session: AsyncSession = Depends(get_db_session),
-) -> dict[str, Any]:
-    item = await SourceRestrictionService(session).create(
-        cidr=payload.cidr,
-        enabled=payload.enabled,
-        created_by="bootstrap-admin",
-        note=payload.note,
-    )
-    return {
-        "id": item.id,
-        "cidr": item.cidr,
-        "enabled": item.enabled,
-        "created_at": item.created_at.isoformat(),
-        "created_by": item.created_by,
-        "note": item.note,
-    }
-
-
-@router.delete("/source-restrictions/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_source_restriction(
-    item_id: str, session: AsyncSession = Depends(get_db_session)
-) -> None:
-    ok = await SourceRestrictionService(session).delete(item_id)
-    if not ok:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error": {"code": "not_found", "message": "restriction not found"}},
         )

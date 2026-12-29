@@ -51,9 +51,6 @@ async def test_pause_preserves_token_and_quota(app_client: AsyncClient, admin_he
     row = next(a for a in listed if a["id"] == alloc["id"])
     assert row["token_prefix"] == alloc["token_prefix"]  # token unchanged
     assert row["quota_tokens_per_month"] == alloc["quota_tokens_per_month"]
-    # no reclaim lock created (pause is not revoke)
-    locks = (await app_client.get("/admin/self-service-locks", headers=admin_headers)).json()
-    assert all(lk.get("model_slug") != alloc["resource_model"] for lk in locks)
 
 
 # T007 — proxy rejects a paused allocation's calls with allocation_paused

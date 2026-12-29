@@ -1,10 +1,4 @@
-"""Phase 39 (spec 053): adaptive quota-pool settings as a DB singleton.
-
-Holds the pool total T and per-allocation floor — moved out of Helm/env so admins
-can edit them in the UI. Exactly one row, enforced via CHECK (id = 1) (same idiom
-as notification_config). The read path (services.quota_pool.get_pool_config)
-lazy-seeds this row from settings on first access, so first run is a no-op change.
-"""
+"""Not used since spec 065; the table stays until the maintainer agrees to drop it."""
 from __future__ import annotations
 
 from datetime import datetime

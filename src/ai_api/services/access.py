@@ -25,7 +25,6 @@ from ai_api.models import (
     CredentialAllocation,
     Member,
     ModelCatalog,
-    SelfServiceReclaimLock,
 )
 from ai_api.services import pricing
 from ai_api.services.model_access import ModelAccessService, open_to_org
@@ -48,7 +47,6 @@ class _Scope:
     owned: list[Allocation]  # the person's non-service entries, newest first
     open: dict[str, ModelCatalog]  # models open to the person
     fixed: bool  # a service key
-    locks: frozenset[str] = frozenset()  # taken away and not yet unlocked by an admin
 
     def slugs(self) -> set[str]:
         granted = (AllocationStatus.active, *_BLOCKED)
@@ -73,8 +71,6 @@ class _Scope:
             a
             for a in rows
             if a.status == AllocationStatus.revoked
-            # Unlocking a self-service entry means "may use it again".
-            and (a.origin != AllocationOrigin.self_service or slug in self.locks)
         ]
         # The latest decision wins: taking the model away also covers any duplicate
         # entry granted before that, and granting it again afterwards restores it.
@@ -150,17 +146,11 @@ class AccessService:
             if member is not None
             else []
         )
-        locks = await self._s.execute(
-            select(SelfServiceReclaimLock.model_slug).where(
-                SelfServiceReclaimLock.member_id == member_id
-            )
-        )
         return _Scope(
             {m: a for m, a in linked.items() if m not in closed},
             [a for a in owned.scalars() if a.resource_model not in closed],
             {m.slug: m for m in models},
             fixed=False,
-            locks=frozenset(locks.scalars()),
         )
 
     async def models_for(self, member_id: str) -> dict[str, Allocation | None]:

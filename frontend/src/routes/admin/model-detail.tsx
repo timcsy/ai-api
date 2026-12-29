@@ -560,7 +560,7 @@ export function AdminModelDetailPage() {
                 onChange={(e) => setSsQuota(e.target.value)}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                成員第一次使用時套用；之後比照一般分配進配額池調整。
+                成員第一次使用時套用，之後可個別調整。
               </p>
             </div>
           )}

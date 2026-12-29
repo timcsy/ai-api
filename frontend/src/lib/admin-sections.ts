@@ -46,8 +46,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { to: "/admin/oauth", label: "應用授權" },
       { to: "/admin/notifications", label: "通知" },
       { to: "/admin/observability/anomaly", label: "異常偵測" },
-      { to: "/admin/observability/quota", label: "配額池" },
-      { to: "/admin/observability/rebalance", label: "重新平衡記錄" },
     ],
   },
 ];

@@ -221,8 +221,7 @@ export function AdminHomePage() {
             <Link className="text-primary hover:underline" to="/admin/group">群組</Link>
             <Link className="text-primary hover:underline" to="/admin/model">模型</Link>
             <Link className="text-primary hover:underline" to="/admin/usage">用量</Link>
-            <Link className="text-primary hover:underline" to="/admin/observability/quota">配額池</Link>
-            <Link className="text-primary hover:underline" to="/admin/observability/rebalance">重新平衡記錄</Link>
+            <Link className="text-primary hover:underline" to="/admin/observability/budget">預算與額度</Link>
             <Link className="text-primary hover:underline" to="/admin/observability/audit">稽核紀錄</Link>
           </div>
         </CardContent>

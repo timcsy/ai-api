@@ -186,8 +186,7 @@ class AllocationService:
             allocation.status = AllocationStatus.revoked
             allocation.revoked_at = datetime.now(UTC)
             await self._s.flush()
-            # Phase 6: revoking a self-service allocation locks the member from
-            # re-claiming this model until an admin unlocks.
+            # Only the version before spec 065 reads this; here revoked is enough.
             if allocation.origin == AllocationOrigin.self_service:
                 await self._lock_reclaim(allocation, revoked_by=revoked_by)
         return allocation

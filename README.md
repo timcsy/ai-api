@@ -23,12 +23,12 @@
     — 讓 **OpenAI Codex** 等 agent CLI 用平台憑證即可使用
 - **多供應商**：經 `litellm`（library form）統一抽象；OpenAI/Azure 原生高保真、其他家自動橋接
 - **可撤回分配憑證**：每筆分配發行獨立 token；撤回後即時生效（不等過期），也可**暫停 / 恢復**
-- **身份與成員管理**：Google Workspace SSO + 本機密碼；白名單 / 自動註冊規則 / 來源限制
+- **身份與成員管理**：Google Workspace SSO + 本機密碼；白名單 / 自動註冊規則
 - **模型目錄**：以「模型」為第一公民，多面向 filter；可見性 = 已配置 credential ∩ 存取政策
 - **Tag-based 存取規則**：用 tag 批次授權；新成員可依規則自動貼 tag
 - **自助領取憑證**：被授權的成員可對開放的 model 一鍵領取；亦可自助暫停/恢復自己的憑證
 - **用量觀測與計費**：point-in-time 計費，分項記錄 input / output / **reasoning / cached** token；
-  月度配額、自適應配額池、CSV/JSON 匯出
+  月度配額、年度預算、CSV/JSON 匯出
 - **管理員 Web UI**：成員、分配、用量、配額、價目、Provider 憑證、稽核紀錄
 - **安全加固**：Provider key 以 Fernet 加密落 DB（金鑰由 K8s Secret 提供，pod 啟動即驗證）、
   K8s NetworkPolicy、CI Trivy 掃描 + SBOM、distroless runtime

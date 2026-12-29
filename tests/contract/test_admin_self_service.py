@@ -1,8 +1,4 @@
-"""Phase 6 T008 / US1: PATCH /admin/catalog/models/{slug}/self-service
-+ GET /admin/self-service-locks + POST unlock.
-
-Contract: specs/015-self-service-allocation/contracts/admin-self-service.yaml
-"""
+"""PATCH /admin/catalog/models/{slug}/self-service: opening a model to members."""
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -86,10 +82,3 @@ async def test_requires_admin(app_client: AsyncClient) -> None:
         "/admin/catalog/models/x/self-service", json={"enabled": False}
     )
     assert r.status_code in (401, 403)
-
-
-@pytest.mark.asyncio
-async def test_locks_list_empty(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
-    r = await app_client.get("/admin/self-service-locks", headers=admin_headers)
-    assert r.status_code == 200
-    assert r.json() == []

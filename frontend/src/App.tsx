@@ -24,16 +24,11 @@ import { AdminModelDetailPage } from "@/routes/admin/model-detail";
 import { AdminPricesPage } from "@/routes/admin/prices";
 import { AdminProvidersPage } from "@/routes/admin/providers";
 import { AdminBudgetPage } from "@/routes/admin/budget";
-import { AdminQuotaPoolPage } from "@/routes/admin/quota-pool";
 import { AdminGroupDetailPage } from "@/routes/admin/group-detail";
 import { AdminGroupsPage } from "@/routes/admin/groups";
 import { AdminOrganizationDetailPage, MyOrganizationPage } from "@/routes/admin/organization-detail";
 import { AdminOrganizationsPage } from "@/routes/admin/organizations";
 import { AdminJoinRulesPage } from "@/routes/admin/join-rules";
-import {
-  AdminRebalanceLogDetailPage,
-  AdminRebalanceLogListPage,
-} from "@/routes/admin/rebalance-log";
 import { AdminUsagePage } from "@/routes/admin/usage";
 import { AllocationDetailPage } from "@/routes/allocation-detail";
 import { CatalogPage } from "@/routes/catalog";
@@ -113,10 +108,7 @@ export function App() {
                   <Route path="records" element={<AdminRecordsPage />} />
                   <Route path="allocations" element={<AdminAllocationsPage />} />
                   <Route path="budget" element={<AdminBudgetPage />} />
-                  <Route path="quota" element={<AdminQuotaPoolPage />} />
                   <Route path="anomaly" element={<AdminAnomalyPage />} />
-                  <Route path="rebalance" element={<AdminRebalanceLogListPage />} />
-                  <Route path="rebalance/:id" element={<AdminRebalanceLogDetailPage />} />
                   <Route path="audit" element={<AdminAuditPage />} />
                 </Route>
 

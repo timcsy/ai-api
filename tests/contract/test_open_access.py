@@ -181,7 +181,7 @@ async def test_latest_grant_or_revoke_decides(app_client: AsyncClient) -> None:
     assert (await _call(app_client, token, B)).status_code == 200
 
 
-async def test_unlocking_lets_the_member_use_the_model_again(app_client: AsyncClient) -> None:
+async def test_taken_away_stays_away_until_granted_again(app_client: AsyncClient) -> None:
     await _seed()
     member_id, token, _ = await _member_key(A)
     assert (await _call(app_client, token, B)).status_code == 200
@@ -191,7 +191,12 @@ async def test_unlocking_lets_the_member_use_the_model_again(app_client: AsyncCl
         await s.commit()
     assert (await _call(app_client, token, B)).json()["error"]["code"] == "allocation_revoked"
     async with get_sessionmaker()() as s:
+        # Still written for the previous version, but no longer what blocks.
         await s.delete(await s.get_one(SelfServiceReclaimLock, (member_id, B)))
+        await s.commit()
+    assert (await _call(app_client, token, B)).json()["error"]["code"] == "allocation_revoked"
+    async with get_sessionmaker()() as s:
+        await AllocationService(s).create(member_id=member_id, resource_model=B)
         await s.commit()
     assert (await _call(app_client, token, B)).status_code == 200
 

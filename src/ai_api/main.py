@@ -36,7 +36,6 @@ from ai_api.api import (
     join,
     me,
     oauth,
-    quota_pool,
     records,
     usage,
 )
@@ -114,7 +113,6 @@ def create_app() -> FastAPI:
         admin_notifications.router, prefix="/admin/notifications", tags=["admin-notifications"]
     )
     app.include_router(usage.router, prefix="/admin", tags=["admin-usage"])
-    app.include_router(quota_pool.router, prefix="/admin", tags=["admin-quota-pool"])
     app.include_router(anomaly.router, prefix="/admin", tags=["admin-anomaly"])
     app.include_router(catalog.router, prefix="/catalog", tags=["catalog"])
     app.include_router(proxy_router, prefix="/v1", tags=["proxy"])  # chat (streaming)

@@ -72,7 +72,7 @@ def _configure_oauth(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_oidc_start_302_when_source_allowed(app_client: AsyncClient) -> None:
+async def test_oidc_start_302(app_client: AsyncClient) -> None:
     with respx.mock(base_url="https://accounts.google.com") as r:
         r.get("/.well-known/openid-configuration").mock(
             return_value=httpx.Response(200, json=_discovery())
@@ -83,21 +83,6 @@ async def test_oidc_start_302_when_source_allowed(app_client: AsyncClient) -> No
     qs = parse_qs(urlparse(resp.headers["location"]).query)
     assert qs["client_id"] == ["test-client-id"]
     assert qs["state"]
-
-
-@pytest.mark.asyncio
-async def test_oidc_start_blocked_by_source_restriction(
-    app_client: AsyncClient, admin_headers: dict[str, str]
-) -> None:
-    # Add a restriction that does NOT cover loopback / 127.0.0.1
-    await app_client.post(
-        "/admin/source-restrictions",
-        headers=admin_headers,
-        json={"cidr": "10.0.0.0/8"},
-    )
-    resp = await app_client.get("/auth/oidc/start")
-    assert resp.status_code == 401
-    assert resp.json()["error"]["code"] == "source_not_allowed"
 
 
 @pytest.mark.asyncio

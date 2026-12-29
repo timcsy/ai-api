@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.auth import client_ip, error_response, set_session_cookie
 from ai_api.api.deps import current_member, get_db_session, require_csrf
-from ai_api.auth import audit, local, policy, sessions
+from ai_api.auth import audit, local, sessions
 from ai_api.auth.ratelimit import record_bad_code, too_many_bad_codes
 from ai_api.models import ActorType, AuditEventType
 from ai_api.services.join_codes import CodeError, JoinCodeService, new_accounts_allowed
@@ -34,8 +34,6 @@ class AccountIn(CodeIn):
 
 async def _refused(session: AsyncSession, request: Request) -> Response | None:
     ip = client_ip(request)
-    if not await policy.is_source_allowed(session, ip):
-        return error_response("source_not_allowed", "這個網路不能使用本平台。", 401)
     if await too_many_bad_codes(session, ip):
         return error_response("rate_limited", "輸入錯誤的次數太多，請一分鐘後再試。", 429)
     return None

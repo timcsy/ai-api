@@ -132,10 +132,6 @@ async def oidc_start(
     settings = get_settings()
     if not settings.google_oauth_client_id:
         return error_response("provider_not_configured", "Google OIDC not configured", 503)
-    # Source restriction
-    ip = client_ip(request)
-    if not await policy.is_source_allowed(session, ip):
-        return error_response("source_not_allowed", "this source is not allowed", 401)
     if not next.startswith("/"):
         next = "/me"
     provider = GoogleOidcProvider()
@@ -288,8 +284,6 @@ async def local_login(
 ) -> Response:
     email = normalize_identifier(payload.email)
     ip = client_ip(request)
-    if not await policy.is_source_allowed(session, ip):
-        return error_response("source_not_allowed", "this source is not allowed", 401)
     if await is_ip_locked(session, ip):
         return error_response("rate_limited", "too many attempts from this source", 429)
     if await is_locked(session, email):

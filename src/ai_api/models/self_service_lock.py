@@ -1,10 +1,4 @@
-"""Phase 6: SelfServiceReclaimLock — blocks a member from re-claiming a
-self-service allocation for a model after an admin revoked it, until the
-admin explicitly unlocks.
-
-Composite PK (member_id, model_slug): one lock per pair, upsert-idempotent.
-Admin unlock = delete the row.
-"""
+"""Read only by the version before spec 065; still written so that going back works."""
 from __future__ import annotations
 
 from datetime import datetime

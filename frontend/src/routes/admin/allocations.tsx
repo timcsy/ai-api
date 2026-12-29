@@ -52,7 +52,6 @@ interface AdminAllocation {
   quota_tokens_per_month: number | null;
   quota_cost_usd_per_month: string | null;
   is_service_allocation: boolean;
-  quota_locked: boolean;
   token_prefix: string;
   created_at: string;
 }
@@ -400,7 +399,6 @@ export function AdminAllocationsPage() {
                 <TableCell data-label="配額">{a.quota_tokens_per_month ?? "無限額"}</TableCell>
                 <TableCell className="space-x-1" data-label="標籤">
                   {a.is_service_allocation && <Badge variant="outline">服務型</Badge>}
-                  {a.quota_locked && <Badge variant="outline">已鎖定</Badge>}
                 </TableCell>
                 <TableCell className="font-mono text-xs" data-label="Token 前綴">{a.token_prefix}…</TableCell>
                 <TableCell className="text-right" data-label="操作">
@@ -419,13 +417,6 @@ export function AdminAllocationsPage() {
                         }}
                       >
                         調整配額
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() =>
-                          patchMut.mutate({ id: a.id, body: { quota_locked: !a.quota_locked } })
-                        }
-                      >
-                        切換鎖定配額
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() =>

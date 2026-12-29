@@ -26,8 +26,12 @@ const cases: Array<[string, string]> = [
   ["/admin/tag/rules", "/admin/group/rules"],
   ["/admin/tag/some-name", "/admin/group"],
   ["/admin/usage", "/admin/observability/usage"],
-  ["/admin/quota-pool", "/admin/observability/quota"],
-  ["/admin/rebalance-log", "/admin/observability/rebalance"],
+  ["/admin/quota-pool", "/admin/observability/budget"],
+  ["/admin/rebalance-log", "/admin/observability/budget"],
+  ["/admin/rebalance-log/abc", "/admin/observability/budget"],
+  ["/admin/observability/quota", "/admin/observability/budget"],
+  ["/admin/observability/rebalance", "/admin/observability/budget"],
+  ["/admin/observability/rebalance/abc", "/admin/observability/budget"],
   ["/admin/audit", "/admin/observability/audit"],
 ];
 

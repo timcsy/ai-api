@@ -76,10 +76,6 @@ class Settings(BaseSettings):
     # Phase 3a: usage & billing
     cors_origins: list[str] = Field(default=[], alias="CORS_ORIGINS")
 
-    # Phase 3c: adaptive quota pool
-    pool_total_tokens_per_month: int = Field(default=0, alias="POOL_TOTAL_TOKENS_PER_MONTH")
-    pool_floor_per_allocation: int = Field(default=1000, alias="POOL_FLOOR_PER_ALLOCATION")
-
     # Phase 13: subscription override for which audit event types trigger emails.
     # Empty list = use built-in default (allocation_quarantined / responses_upstream_error_burst
     # / provider_credential_auth_failed). Operator can override at deploy time via

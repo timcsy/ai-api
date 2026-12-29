@@ -1,7 +1,5 @@
-"""Access policy: source restriction + whitelist + auto-register rule evaluation."""
+"""Access policy: whitelist + auto-register rule evaluation."""
 from __future__ import annotations
-
-import ipaddress
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,42 +10,11 @@ from ai_api.models import (
     Member,
     MemberStatus,
     RuleType,
-    SourceRestriction,
 )
 
 
 def normalize_email(raw: str) -> str:
     return raw.strip().lower()
-
-
-async def is_source_allowed(session: AsyncSession, source_ip: str | None) -> bool:
-    """Return True if source_ip passes restrictions.
-
-    Behaviour:
-    - No restrictions enabled → allow all.
-    - Any enabled restriction → source must match at least one.
-    - source_ip None → treated as not matching (deny if any restriction).
-    """
-    restrictions = (
-        await session.execute(
-            select(SourceRestriction).where(SourceRestriction.enabled.is_(True))
-        )
-    ).scalars().all()
-    if not restrictions:
-        return True
-    if not source_ip:
-        return False
-    try:
-        ip = ipaddress.ip_address(source_ip)
-    except ValueError:
-        return False
-    for r in restrictions:
-        try:
-            if ip in ipaddress.ip_network(r.cidr, strict=False):
-                return True
-        except ValueError:
-            continue
-    return False
 
 
 async def is_email_allowed(session: AsyncSession, email: str) -> bool:
