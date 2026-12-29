@@ -30,7 +30,7 @@ from ai_api.services.crypto import encrypt_str
 A, B = "azure/model-a", "azure/model-b"
 
 
-async def _seed(*, open_b: bool = True, quota_b: int | None = 500, tags_b: list[str] | None = None) -> None:
+async def _seed(*, open_b: bool = True, quota_b: int | None = 500, groups_b: list[str] | None = None) -> None:
     now = datetime.now(UTC)
     async with get_sessionmaker()() as s:
         s.add(
@@ -47,8 +47,8 @@ async def _seed(*, open_b: bool = True, quota_b: int | None = 500, tags_b: list[
                     modality_input=["text"], modality_output=["text"], capabilities=[],
                     context_window=1, cost_tier="low", recommended_for="x", example_request={},
                     official_doc_url="https://x", status="active", created_at=now, updated_at=now,
-                    default_access="restricted" if slug == B and tags_b else "open",
-                    tags=[], allowed_tags=(tags_b or []) if slug == B else [], denied_tags=[],
+                    default_access="restricted" if slug == B and groups_b else "open",
+                    tags=[], allowed_groups=(groups_b or []) if slug == B else [], denied_groups=[],
                     self_service_enabled=is_open, self_service_default_quota=quota,
                 )
             )
@@ -126,7 +126,7 @@ async def test_first_use_gets_the_same_quota_as_claiming_did(app_client: AsyncCl
     assert r.json()["error"]["code"] == "quota_exceeded"
 
 
-@pytest.mark.parametrize("seed", [{"open_b": False}, {"tags_b": ["staff"]}])
+@pytest.mark.parametrize("seed", [{"open_b": False}, {"groups_b": ["staff"]}])
 async def test_model_not_open_to_the_member_stays_hidden(app_client: AsyncClient, seed: dict[str, Any]) -> None:
     await _seed(**seed)
     _m, token, _ = await _member_key(A)

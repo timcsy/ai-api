@@ -14,11 +14,11 @@ from ai_api.models import (
     CallOutcome,
     CallRecord,
     Member,
-    MemberTag,
     ModelCatalog,
 )
+from ai_api.services.groups import memberships
 
-GroupBy = Literal["member", "allocation", "model", "tag", "provider"]
+GroupBy = Literal["member", "allocation", "model", "group", "provider"]
 Bucket = Literal["hour", "day"]
 
 
@@ -157,14 +157,14 @@ async def aggregate_usage(
             for r in alloc_rows
         ]
 
-    if group_by == "tag":
-        # Phase 15: aggregate by MemberTag.tag. JOIN member_tags so a member in
-        # N tags contributes to each (intended overlap — a tag total = sum of its
-        # members' usage; a member in two tags counts in both). Independent
-        # variable names per the multi-branch-select type lesson.
-        tag_stmt = (
+    if group_by == "group":
+        # Someone in several groups counts in each, so the rows can add up to
+        # more than the total.
+        inside = memberships().subquery()
+        group_stmt = (
             select(
-                MemberTag.tag,
+                inside.c.group_id,
+                inside.c.group_name,
                 sum_total,
                 sum_prompt,
                 sum_completion,
@@ -174,27 +174,27 @@ async def aggregate_usage(
                 sum_cached,
             )
             .join(Allocation, Allocation.id == CallRecord.allocation_id)
-            .join(MemberTag, MemberTag.member_id == Allocation.member_id)
+            .join(inside, inside.c.member_id == Allocation.member_id)
             .where(*base_filters)
-            .group_by(MemberTag.tag)
+            .group_by(inside.c.group_id, inside.c.group_name)
             .order_by(sum_total.desc())
         )
         if service_only:
-            tag_stmt = tag_stmt.where(Allocation.is_service_allocation.is_(True))
-        tag_rows = (await db.execute(tag_stmt)).all()
+            group_stmt = group_stmt.where(Allocation.is_service_allocation.is_(True))
+        group_rows = (await db.execute(group_stmt)).all()
         return [
             UsageItem(
                 group_key=r[0],
-                display_name=r[0],
-                total_tokens=int(r[1] or 0),
-                prompt_tokens=int(r[2] or 0),
-                completion_tokens=int(r[3] or 0),
-                total_cost_usd=Decimal(r[4] or 0),
-                call_count=int(r[5]),
-                reasoning_tokens=int(r[6] or 0),
-                cached_tokens=int(r[7] or 0),
+                display_name=r[1],
+                total_tokens=int(r[2] or 0),
+                prompt_tokens=int(r[3] or 0),
+                completion_tokens=int(r[4] or 0),
+                total_cost_usd=Decimal(r[5] or 0),
+                call_count=int(r[6]),
+                reasoning_tokens=int(r[7] or 0),
+                cached_tokens=int(r[8] or 0),
             )
-            for r in tag_rows
+            for r in group_rows
         ]
 
     if group_by == "provider":
@@ -273,19 +273,15 @@ async def aggregate_usage(
     ]
 
 
-async def aggregate_usage_for_tag_members(
+async def aggregate_usage_for_group_members(
     db: AsyncSession,
     *,
-    tag: str,
+    group_id: str,
     from_: datetime,
     to: datetime,
     service_only: bool = False,
 ) -> list[UsageItem]:
-    """Phase 15 drill-down: per-member usage for members belonging to `tag`.
-
-    Reuses the member-dimension aggregation, scoped to members that carry the
-    given tag. Returns the same UsageItem shape as group_by=member.
-    """
+    """Per-member usage of the people in one group."""
     sum_total = func.coalesce(func.sum(CallRecord.total_tokens), 0).label("total")
     sum_prompt = func.coalesce(func.sum(CallRecord.prompt_tokens), 0).label("prompt")
     sum_completion = func.coalesce(func.sum(CallRecord.completion_tokens), 0).label("completion")
@@ -294,7 +290,8 @@ async def aggregate_usage_for_tag_members(
     sum_cached = func.coalesce(func.sum(CallRecord.cached_tokens), 0).label("cached")
     cnt = func.count().label("cnt")
 
-    tag_member_ids = select(MemberTag.member_id).where(MemberTag.tag == tag)
+    inside = memberships().subquery()
+    group_member_ids = select(inside.c.member_id).where(inside.c.group_id == group_id)
 
     stmt = (
         select(
@@ -315,7 +312,7 @@ async def aggregate_usage_for_tag_members(
             CallRecord.outcome == CallOutcome.success,
             CallRecord.started_at >= from_,
             CallRecord.started_at < to,
-            Allocation.member_id.in_(tag_member_ids),
+            Allocation.member_id.in_(group_member_ids),
         )
         .group_by(Member.id, Member.email, Member.display_name)
         .order_by(sum_total.desc())

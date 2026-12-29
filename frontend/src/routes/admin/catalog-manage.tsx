@@ -55,8 +55,8 @@ interface CatalogModel {
   capabilities: string[];
   status: string;
   default_access: "open" | "restricted";
-  allowed_tags: string[];
-  denied_tags: string[];
+  allowed_groups: string[];
+  denied_groups: string[];
   role?: ModelRole | null;
   is_install_default?: boolean;
   visibility?: {
@@ -236,7 +236,7 @@ export function AdminCatalogManagePage() {
 
       <p className="text-sm text-muted-foreground">
         這裡列出本平台已知的所有模型。成員在「模型目錄」看到的會再經過
-        credential gate（供應商必須有使用中的憑證）與 access policy（標籤）兩段過濾。
+        供應商要有使用中的憑證，而且成員所在的群組可以用。
         若模型對應的供應商尚無憑證，模型仍然存在於目錄但對成員隱藏。
       </p>
 
@@ -293,9 +293,9 @@ export function AdminCatalogManagePage() {
                 <Badge variant={m.default_access === "open" ? "default" : "secondary"}>
                   {accessLabel(m.default_access)}
                 </Badge>
-                {(m.allowed_tags.length > 0 || m.denied_tags.length > 0) && (
+                {(m.allowed_groups.length > 0 || m.denied_groups.length > 0) && (
                   <span className="ml-1 text-xs text-muted-foreground">
-                    +{m.allowed_tags.length}/-{m.denied_tags.length}
+                    +{m.allowed_groups.length}/-{m.denied_groups.length}
                   </span>
                 )}
               </TableCell>

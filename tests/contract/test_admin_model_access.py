@@ -41,35 +41,37 @@ async def _seed_model(slug: str = "test-model") -> None:
 
 @pytest.mark.asyncio
 async def test_patch_full_policy(
-    app_client: AsyncClient, admin_headers: dict[str, str]
+    app_client: AsyncClient, admin_headers: dict[str, str], make_group
 ) -> None:
     await _seed_model()
+    eng, contractor = await make_group("eng"), await make_group("contractor")
     r = await app_client.patch(
         "/admin/catalog/models/test-model/access",
         headers=admin_headers,
         json={
             "default_access": "restricted",
-            "allowed_tags": ["eng"],
-            "denied_tags": ["contractor"],
+            "allowed_groups": [eng],
+            "denied_groups": [contractor],
         },
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["slug"] == "test-model"
     assert body["default_access"] == "restricted"
-    assert body["allowed_tags"] == ["eng"]
-    assert body["denied_tags"] == ["contractor"]
+    assert body["allowed_groups"] == [eng]
+    assert body["denied_groups"] == [contractor]
 
 
 @pytest.mark.asyncio
 async def test_patch_partial_policy(
-    app_client: AsyncClient, admin_headers: dict[str, str]
+    app_client: AsyncClient, admin_headers: dict[str, str], make_group
 ) -> None:
     await _seed_model("partial-model")
+    eng = await make_group("eng")
     r = await app_client.patch(
         "/admin/catalog/models/partial-model/access",
         headers=admin_headers,
-        json={"allowed_tags": ["eng"]},
+        json={"allowed_groups": [eng]},
     )
     assert r.status_code == 200
     assert r.json()["default_access"] == "open"  # unchanged
@@ -88,14 +90,14 @@ async def test_patch_unknown_model_returns_404(
 
 
 @pytest.mark.asyncio
-async def test_patch_invalid_tag_format_returns_422(
+async def test_patch_unknown_group_returns_422(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
     await _seed_model("invalid-tag-model")
     r = await app_client.patch(
         "/admin/catalog/models/invalid-tag-model/access",
         headers=admin_headers,
-        json={"allowed_tags": ["BAD"]},
+        json={"allowed_groups": ["nope"]},
     )
     assert r.status_code == 422
-    assert r.json()["detail"]["error"]["code"] == "invalid_tag"
+    assert r.json()["detail"]["error"]["code"] == "unknown_group"

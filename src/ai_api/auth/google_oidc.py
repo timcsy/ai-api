@@ -144,7 +144,7 @@ class GoogleOidcProvider(AuthProvider):
             raise AuthError("invalid_credentials", "no id_token from upstream")
         claims = await self.verify_id_token(id_token, expected_nonce=credentials["nonce"])
         email = claims.get("email")
-        if not email or not claims.get("email_verified", True):
+        if not email or not claims.get("email_verified"):
             raise AuthError("invalid_credentials", "email missing or unverified")
         return AuthResult(
             provider=self.name,

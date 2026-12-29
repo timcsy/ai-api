@@ -16,6 +16,7 @@ from ai_api.models import (
     MemberProvider,
     MemberStatus,
 )
+from ai_api.services.join_rules import JoinRuleService
 
 
 @dataclass(frozen=True)
@@ -96,10 +97,8 @@ class MemberService:
         except IntegrityError as exc:
             raise MemberAlreadyExists(email_n) from exc
 
-        # Phase 5.2: auto-tag the new member by admin-defined rules.
-        from ai_api.services.tag_rules import TagRuleService
-
-        await TagRuleService(self._db).apply_to_new_member(member.id, member.email)
+        # So an admin sees the groups at once, not only after the first sign-in.
+        await JoinRuleService(self._db).on_sign_in(member)
 
         if (
             provider == MemberProvider.local_password

@@ -218,8 +218,8 @@ export function AdminHomePage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
-            <Link className="text-primary hover:underline" to="/admin/tags">標籤管理</Link>
-            <Link className="text-primary hover:underline" to="/admin/model-access">模型存取規則</Link>
+            <Link className="text-primary hover:underline" to="/admin/group">群組</Link>
+            <Link className="text-primary hover:underline" to="/admin/model">模型</Link>
             <Link className="text-primary hover:underline" to="/admin/usage">用量</Link>
             <Link className="text-primary hover:underline" to="/admin/observability/quota">配額池</Link>
             <Link className="text-primary hover:underline" to="/admin/observability/rebalance">重新平衡記錄</Link>

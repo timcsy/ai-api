@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { MoreHorizontal } from "lucide-react";
 import { z } from "zod";
 
+import { GroupPicker } from "@/components/group-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -51,6 +52,11 @@ import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
 import { statusLabel } from "@/lib/status-label";
 
+interface MemberGroup {
+  id: string;
+  name: string;
+}
+
 interface AdminMember {
   id: string;
   email: string;
@@ -59,7 +65,7 @@ interface AdminMember {
   is_admin: boolean;
   created_at: string;
   has_password: boolean;
-  tags: string[];
+  groups: MemberGroup[];
 }
 
 interface BulkOpResult {
@@ -96,14 +102,14 @@ export function AdminMembersPage() {
   const [createOpen, setCreateOpen] = React.useState(false);
   const [batchCreateOpen, setBatchCreateOpen] = React.useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = React.useState(false);
-  const [batchTagsOpen, setBatchTagsOpen] = React.useState(false);
+  const [batchGroupsOpen, setBatchGroupsOpen] = React.useState(false);
   const [batchAllocateOpen, setBatchAllocateOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   // Filters (client-side; member counts are small). search matches email/label.
   const [search, setSearch] = React.useState("");
   const [statusF, setStatusF] = React.useState("all");
   const [providerF, setProviderF] = React.useState("all");
-  const [tagF, setTagF] = React.useState("all");
+  const [groupF, setGroupF] = React.useState("all");
   const [adminOnly, setAdminOnly] = React.useState(false);
   const [confirm, setConfirm] = React.useState<
     | { kind: "demote"; member: AdminMember }
@@ -201,7 +207,7 @@ export function AdminMembersPage() {
       variant: r.failed ? "destructive" : "default",
     });
     void queryClient.invalidateQueries({ queryKey: ["admin", "members"] });
-    void queryClient.invalidateQueries({ queryKey: ["admin", "tags"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "groups"] });
     setSelected(new Set());
   };
 
@@ -215,17 +221,17 @@ export function AdminMembersPage() {
     onError: (e) => toast({ title: "批次狀態變更失敗", description: e.message, variant: "destructive" }),
   });
 
-  const bulkTagsMut = useMutation<BulkOpResult, ApiError, { ids: string[]; add: string[]; remove: string[] }>({
+  const bulkGroupsMut = useMutation<BulkOpResult, ApiError, { ids: string[]; add: string[]; remove: string[] }>({
     mutationFn: ({ ids, add, remove }) =>
-      api<BulkOpResult>("/admin/members/bulk-tags", {
+      api<BulkOpResult>("/admin/members/bulk-groups", {
         method: "POST",
         body: JSON.stringify({ member_ids: ids, add, remove }),
       }),
     onSuccess: (r) => {
-      bulkToast("已更新標籤", r);
-      setBatchTagsOpen(false);
+      bulkToast("已更新群組", r);
+      setBatchGroupsOpen(false);
     },
-    onError: (e) => toast({ title: "批次標籤失敗", description: e.message, variant: "destructive" }),
+    onError: (e) => toast({ title: "批次群組失敗", description: e.message, variant: "destructive" }),
   });
 
   const bulkAllocateMut = useMutation<
@@ -245,10 +251,10 @@ export function AdminMembersPage() {
     onError: (e) => toast({ title: "批次開通失敗", description: e.message, variant: "destructive" }),
   });
 
-  const allTags = React.useMemo(() => {
-    const s = new Set<string>();
-    (query.data ?? []).forEach((m) => (m.tags ?? []).forEach((t) => s.add(t)));
-    return Array.from(s).sort();
+  const allGroups = React.useMemo(() => {
+    const seen = new Map<string, string>();
+    (query.data ?? []).forEach((m) => (m.groups ?? []).forEach((g) => seen.set(g.id, g.name)));
+    return Array.from(seen).sort((a, b) => a[1].localeCompare(b[1], "zh-TW"));
   }, [query.data]);
 
   const filtered = React.useMemo(() => {
@@ -257,11 +263,11 @@ export function AdminMembersPage() {
       if (term && !m.email.toLowerCase().includes(term)) return false;
       if (statusF !== "all" && m.status !== statusF) return false;
       if (providerF !== "all" && m.provider !== providerF) return false;
-      if (tagF !== "all" && !(m.tags ?? []).includes(tagF)) return false;
+      if (groupF !== "all" && !(m.groups ?? []).some((g) => g.id === groupF)) return false;
       if (adminOnly && !m.is_admin) return false;
       return true;
     });
-  }, [query.data, search, statusF, providerF, tagF, adminOnly]);
+  }, [query.data, search, statusF, providerF, groupF, adminOnly]);
 
   const filteredIds = filtered.map((m) => m.id);
   const allFilteredSelected = filtered.length > 0 && filteredIds.every((id) => selected.has(id));
@@ -312,12 +318,12 @@ export function AdminMembersPage() {
             <SelectItem value="external">external</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={tagF} onValueChange={setTagF}>
-          <SelectTrigger className="h-9 w-[130px]"><SelectValue placeholder="標籤" /></SelectTrigger>
+        <Select value={groupF} onValueChange={setGroupF}>
+          <SelectTrigger className="h-9 w-[130px]"><SelectValue placeholder="群組" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">全部標籤</SelectItem>
-            {allTags.map((t) => (
-              <SelectItem key={t} value={t}>{t}</SelectItem>
+            <SelectItem value="all">全部群組</SelectItem>
+            {allGroups.map(([id, name]) => (
+              <SelectItem key={id} value={id}>{name}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -329,7 +335,7 @@ export function AdminMembersPage() {
         >
           僅管理員
         </Button>
-        {(search || statusF !== "all" || providerF !== "all" || tagF !== "all" || adminOnly) && (
+        {(search || statusF !== "all" || providerF !== "all" || groupF !== "all" || adminOnly) && (
           <Button
             variant="ghost"
             size="sm"
@@ -338,7 +344,7 @@ export function AdminMembersPage() {
               setSearch("");
               setStatusF("all");
               setProviderF("all");
-              setTagF("all");
+              setGroupF("all");
               setAdminOnly(false);
             }}
           >
@@ -357,7 +363,7 @@ export function AdminMembersPage() {
             <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>清除選取</Button>
             <Button variant="outline" size="sm" onClick={() => bulkStatusMut.mutate({ ids: Array.from(selected), status: "active" })}>批次啟用</Button>
             <Button variant="outline" size="sm" onClick={() => bulkStatusMut.mutate({ ids: Array.from(selected), status: "disabled" })}>批次停用</Button>
-            <Button variant="outline" size="sm" onClick={() => setBatchTagsOpen(true)}>批次標籤</Button>
+            <Button variant="outline" size="sm" onClick={() => setBatchGroupsOpen(true)}>批次群組</Button>
             <Button variant="outline" size="sm" onClick={() => setBatchAllocateOpen(true)}>批次開通模型</Button>
             <Button variant="destructive" size="sm" onClick={() => setBatchDeleteOpen(true)}>批次刪除</Button>
           </div>
@@ -393,7 +399,7 @@ export function AdminMembersPage() {
               <TableHead>登入方式</TableHead>
               <TableHead>狀態</TableHead>
               <TableHead>管理員</TableHead>
-              <TableHead>標籤</TableHead>
+              <TableHead>群組</TableHead>
               <TableHead>建立時間</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
@@ -420,8 +426,8 @@ export function AdminMembersPage() {
                 <TableCell data-label="管理員">
                   {m.is_admin && <Badge>admin</Badge>}
                 </TableCell>
-                <TableCell data-label="標籤">
-                  <MemberTagsCell memberId={m.id} tags={m.tags ?? []} />
+                <TableCell data-label="群組">
+                  <MemberGroupsCell groups={m.groups ?? []} />
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground" data-label="建立時間">
                   {new Date(m.created_at).toLocaleDateString("zh-TW")}
@@ -536,14 +542,14 @@ export function AdminMembersPage() {
 
       <BatchCreateMembersDialog open={batchCreateOpen} onOpenChange={setBatchCreateOpen} />
 
-      <BatchTagsDialog
-        open={batchTagsOpen}
-        onOpenChange={setBatchTagsOpen}
-        count={selected.size}
-        allTags={allTags}
-        pending={bulkTagsMut.isPending}
-        onSubmit={(add, remove) => bulkTagsMut.mutate({ ids: Array.from(selected), add, remove })}
-      />
+      {batchGroupsOpen && (
+        <BatchGroupsDialog
+          count={selected.size}
+          pending={bulkGroupsMut.isPending}
+          onClose={() => setBatchGroupsOpen(false)}
+          onSubmit={(add, remove) => bulkGroupsMut.mutate({ ids: Array.from(selected), add, remove })}
+        />
+      )}
 
       <BatchAllocateDialog
         open={batchAllocateOpen}
@@ -562,86 +568,47 @@ export function AdminMembersPage() {
   );
 }
 
-function BatchTagsDialog({
-  open,
-  onOpenChange,
+function BatchGroupsDialog({
   count,
-  allTags,
   pending,
+  onClose,
   onSubmit,
 }: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
   count: number;
-  allTags: string[];
   pending: boolean;
+  onClose: () => void;
   onSubmit: (add: string[], remove: string[]) => void;
 }) {
-  const [addText, setAddText] = React.useState("");
-  const [remove, setRemove] = React.useState<Set<string>>(new Set());
-  const add = addText
-    .split(/[\s,，、]+/)
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean);
-
+  const [add, setAdd] = React.useState<string[]>([]);
+  const [remove, setRemove] = React.useState<string[]>([]);
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        onOpenChange(o);
-        if (!o) {
-          setAddText("");
-          setRemove(new Set());
-        }
-      }}
-    >
-      <DialogContent>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>批次標籤 · {count} 位</DialogTitle>
-          <DialogDescription>對選取的成員加上或移除標籤。</DialogDescription>
+          <DialogTitle>批次群組 · {count} 位</DialogTitle>
+          <DialogDescription>把選取的成員加入或移出群組。</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-sm font-medium">加標籤</label>
-            <Input
-              value={addText}
-              onChange={(e) => setAddText(e.target.value)}
-              placeholder="以空白或逗號分隔，例如 class-a 三年級"
-            />
-          </div>
-          {allTags.length > 0 && (
-            <div className="space-y-1">
-              <label className="text-sm font-medium">移除標籤（點選）</label>
-              <div className="flex flex-wrap gap-1">
-                {allTags.map((t) => {
-                  const on = remove.has(t);
-                  return (
-                    <Badge
-                      key={t}
-                      variant={on ? "destructive" : "secondary"}
-                      className="cursor-pointer"
-                      onClick={() =>
-                        setRemove((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(t)) next.delete(t);
-                          else next.add(t);
-                          return next;
-                        })
-                      }
-                    >
-                      {t}
-                      {on ? " ✕" : ""}
-                    </Badge>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <GroupPicker
+          label="加入"
+          value={add}
+          onChange={(ids) => {
+            setAdd(ids);
+            setRemove(remove.filter((x) => !ids.includes(x)));
+          }}
+        />
+        <GroupPicker
+          label="移出"
+          hint="移出後，自動加入規則不會把人加回來。"
+          value={remove}
+          onChange={(ids) => {
+            setRemove(ids);
+            setAdd(add.filter((x) => !ids.includes(x)));
+          }}
+        />
         <DialogFooter>
           <Button
-            disabled={pending || (add.length === 0 && remove.size === 0)}
-            onClick={() => onSubmit(add, Array.from(remove))}
+            disabled={pending || (add.length === 0 && remove.length === 0)}
+            onClick={() => onSubmit(add, remove)}
           >
             套用
           </Button>
@@ -727,94 +694,16 @@ function BatchAllocateDialog({
   );
 }
 
-function MemberTagsCell({ memberId, tags }: { memberId: string; tags: string[] }) {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const [open, setOpen] = React.useState(false);
-  const [newTag, setNewTag] = React.useState("");
-
-  // Tags come from the member list row (no per-member N+1); mutations invalidate
-  // the list so the row (and the tag filter) refresh.
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["admin", "members"] });
-    void queryClient.invalidateQueries({ queryKey: ["admin", "tags"] });
-  };
-
-  const addMut = useMutation<string[], ApiError, string>({
-    mutationFn: (tag) =>
-      api<string[]>(`/admin/members/${memberId}/tags`, {
-        method: "POST",
-        body: JSON.stringify({ tags: [tag] }),
-      }),
-    onSuccess: () => {
-      setNewTag("");
-      invalidate();
-    },
-    onError: (e) => toast({ title: "加標籤失敗", description: e.message, variant: "destructive" }),
-  });
-
-  const removeMut = useMutation<void, ApiError, string>({
-    mutationFn: (tag) =>
-      api<void>(`/admin/members/${memberId}/tags?tag=${encodeURIComponent(tag)}`, {
-        method: "DELETE",
-      }),
-    onSuccess: invalidate,
-    onError: (e) => toast({ title: "移除標籤失敗", description: e.message, variant: "destructive" }),
-  });
-
+function MemberGroupsCell({ groups }: { groups: MemberGroup[] }) {
   return (
-    <div className="flex items-center gap-1 flex-wrap">
-      {tags.map((tag) => (
-        <Badge
-          key={tag}
-          variant="secondary"
-          className="cursor-pointer text-xs"
-          title="點擊移除"
-          onClick={() => removeMut.mutate(tag)}
-        >
-          {tag} <span className="ml-1 text-muted-foreground">×</span>
+    <div className="flex flex-wrap gap-1">
+      {groups.map((g) => (
+        <Badge key={g.id} variant="secondary" className="max-w-full whitespace-normal text-left text-xs sm:max-w-64">
+          <Link to={`/admin/group/${g.id}`} className="min-w-0 break-words hover:underline">
+            {g.name}
+          </Link>
         </Badge>
       ))}
-      {!open ? (
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-6 w-6 text-muted-foreground"
-          title="加標籤"
-          onClick={() => setOpen(true)}
-        >
-          +
-        </Button>
-      ) : (
-        <div className="flex items-center gap-1">
-          <Input
-            value={newTag}
-            onChange={(e) => setNewTag(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                const t = newTag.trim().toLowerCase();
-                if (t) addMut.mutate(t);
-              }
-              if (e.key === "Escape") {
-                setOpen(false);
-                setNewTag("");
-              }
-            }}
-            onBlur={() => {
-              const t = newTag.trim().toLowerCase();
-              if (t) {
-                addMut.mutate(t);
-              } else {
-                setOpen(false);
-              }
-            }}
-            autoFocus
-            className="h-7 w-24 text-xs"
-            placeholder="標籤"
-          />
-        </div>
-      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ Used by:
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -14,103 +15,64 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.models import (
     DefaultAccess,
     Member,
-    MemberTag,
+    MemberStatus,
     ModelCatalog,
     ProviderCredential,
     ProviderCredentialStatus,
 )
+from ai_api.services.groups import GroupService
 
 
 def evaluate_visibility(
-    model: Any, member_tags: set[str], active_providers: set[str]
+    model: Any,
+    member_groups: set[str],
+    active_providers: set[str],
+    names: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Phase 5.1 — pure function returning {visible, reason_chain}.
+    """Why someone can or cannot use a model: {visible, reason_chain}. Pure; stops
+    at the first reason that blocks. `names` turns group ids into names."""
+    names = names or {}
 
-    Pure function (works with ORM rows or SimpleNamespace) so it's testable
-    without a DB. `model` only needs `.provider`, `.default_access`,
-    `.allowed_tags`, `.denied_tags`. Short-circuits on first failure.
-    """
+    def say(ids: set[str]) -> list[str]:
+        return sorted(names.get(i, i) for i in ids)
+
     chain: list[dict[str, Any]] = []
-    # 1. Credential gate
     has_cred = model.provider in active_providers
-    chain.append({
-        "check": "credential_gate",
-        "pass": has_cred,
-        "detail": (
-            f"provider {model.provider!r} has at least 1 active credential"
-            if has_cred
-            else f"no active credential for provider {model.provider!r}"
-        ),
-    })
+    chain.append({"check": "credential_gate", "pass": has_cred, "provider": model.provider})
     if not has_cred:
         return {"visible": False, "reason_chain": chain}
 
-    # 2. Default access (informational, not pass/fail)
-    chain.append({
-        "check": "default_access",
-        "pass": True,
-        "detail": f"default_access = {model.default_access.value if hasattr(model.default_access, 'value') else model.default_access}",
-    })
-
-    # 3. Deny tags (deny wins)
-    denied = set(model.denied_tags or [])
-    deny_hits = denied & member_tags
-    chain.append({
-        "check": "deny_tags",
-        "pass": not deny_hits,
-        "detail": (
-            f"member tags ∩ denied = {sorted(deny_hits)} → blocked"
-            if deny_hits
-            else "member tags ∩ denied = ∅"
-        ),
-    })
-    if deny_hits:
+    blocked = set(model.denied_groups or []) & member_groups
+    chain.append({"check": "denied_groups", "pass": not blocked, "groups": say(blocked)})
+    if blocked:
         return {"visible": False, "reason_chain": chain}
 
-    # 4. Allow tags (only matters if restricted)
-    da = model.default_access
-    da_val = da.value if hasattr(da, "value") else da
-    if da_val == "open":
+    is_open = model.default_access == DefaultAccess.open
+    chain.append({"check": "default_access", "pass": True, "open": is_open})
+    if is_open:
         return {"visible": True, "reason_chain": chain}
 
-    allowed = set(model.allowed_tags or [])
-    allow_hits = allowed & member_tags
-    chain.append({
-        "check": "allow_tags",
-        "pass": bool(allow_hits),
-        "detail": (
-            f"member tags {sorted(member_tags)} ∩ allowed {sorted(allowed)} = {sorted(allow_hits)}"
-            if allow_hits
-            else f"member tags {sorted(member_tags)} ∩ allowed {sorted(allowed)} = ∅ → blocked"
-        ),
-    })
-    return {"visible": bool(allow_hits), "reason_chain": chain}
+    allowed = set(model.allowed_groups or [])
+    hits = allowed & member_groups
+    chain.append({"check": "allowed_groups", "pass": bool(hits), "groups": say(hits or allowed)})
+    return {"visible": bool(hits), "reason_chain": chain}
 
 
-def access_policy_allows(model: ModelCatalog, member_tags: set[str]) -> bool:
-    """Pure-function: given a model and member's tag set, return True iff policy permits.
-
-    Logic:
-    - Deny overrides everything: if any denied_tag intersects member_tags → False
-    - default_access == open → True (subject to deny above)
-    - default_access == restricted → True iff any allowed_tag intersects member_tags
-    """
-    denied = set(model.denied_tags or [])
-    if denied & member_tags:
+def access_policy_allows(model: Any, member_groups: set[str]) -> bool:
+    """A denied group always wins; otherwise open to all, or to the allowed groups."""
+    if set(model.denied_groups or []) & member_groups:
         return False
     if model.default_access == DefaultAccess.open:
         return True
-    allowed = set(model.allowed_tags or [])
-    return bool(allowed & member_tags)
+    return bool(set(model.allowed_groups or []) & member_groups)
 
 
 class ModelAccessService:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
 
-    async def get_member_tags(self, member_id: str) -> set[str]:
-        stmt = select(MemberTag.tag).where(MemberTag.member_id == member_id)
-        return set((await self._s.execute(stmt)).scalars().all())
+    async def get_member_groups(self, member_id: str) -> set[str]:
+        return await GroupService(self._s).ids_of(member_id)
 
     async def get_providers_with_active_credentials(self) -> set[str]:
         stmt = select(ProviderCredential.provider).where(
@@ -122,12 +84,12 @@ class ModelAccessService:
         self, member: Member, models: list[ModelCatalog]
     ) -> list[ModelCatalog]:
         """Filter `models` to those this member can see (credential gate ∩ access policy)."""
-        tags = await self.get_member_tags(member.id)
+        groups = await self.get_member_groups(member.id)
         active_providers = await self.get_providers_with_active_credentials()
         return [
             m
             for m in models
-            if m.provider in active_providers and access_policy_allows(m, tags)
+            if m.provider in active_providers and access_policy_allows(m, groups)
         ]
 
     async def is_accessible(self, member: Member, model: ModelCatalog) -> bool:
@@ -135,5 +97,45 @@ class ModelAccessService:
         active = await self.get_providers_with_active_credentials()
         if model.provider not in active:
             return False
-        tags = await self.get_member_tags(member.id)
-        return access_policy_allows(model, tags)
+        return access_policy_allows(model, await self.get_member_groups(member.id))
+
+    async def explain(self, member: Member, models: list[ModelCatalog]) -> list[dict[str, Any]]:
+        groups = GroupService(self._s)
+        mine, names = await groups.ids_of(member.id), await groups.names()
+        providers = await self.get_providers_with_active_credentials()
+        return [evaluate_visibility(m, mine, providers, names) for m in models]
+
+    async def models_using(self, group_id: str) -> list[ModelCatalog]:
+        rows = await self._s.scalars(select(ModelCatalog).order_by(ModelCatalog.slug))
+        return [
+            m for m in rows if group_id in {*(m.allowed_groups or []), *(m.denied_groups or [])}
+        ]
+
+    async def effect_of_leaving(self, group_id: str) -> list[dict[str, Any]]:
+        """Per person: the models they would gain or lose without this group."""
+        models = await self.models_using(group_id)
+        if not models:
+            return []
+        inside = {m: ids for m, ids in (await GroupService(self._s).ids_by_member()).items() if group_id in ids}
+        people = await self._s.scalars(
+            select(Member)
+            .where(Member.id.in_(inside), Member.status == MemberStatus.active)
+            .order_by(Member.email)
+        )
+        out = []
+        for p in people:
+            now, then = inside[p.id], inside[p.id] - {group_id}
+            gains = [m.slug for m in models if not access_policy_allows(m, now) and access_policy_allows(m, then)]
+            loses = [m.slug for m in models if access_policy_allows(m, now) and not access_policy_allows(m, then)]
+            if gains or loses:
+                out.append({
+                    "member_id": p.id, "email": p.email, "display_name": p.display_name,
+                    "gains": gains, "loses": loses,
+                })
+        return out
+
+    async def forget_group(self, group_id: str) -> None:
+        for m in await self.models_using(group_id):
+            m.allowed_groups = [g for g in m.allowed_groups if g != group_id]
+            m.denied_groups = [g for g in m.denied_groups if g != group_id]
+        await self._s.flush()

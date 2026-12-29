@@ -115,12 +115,12 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
       tokens: a.total_tokens,
     }));
 
-  // --- Top 5 tags by spend (US5) — a card, not a chart ---
-  const byTag = useQuery<UsageResponse, ApiError>({
-    queryKey: ["admin", "viz", "tag", { fromIso, toIso }],
-    queryFn: () => api<UsageResponse>(`/admin/usage?group_by=tag&${qs(fromIso, toIso)}`),
+  // --- Top 5 groups by spend (US5) — a card, not a chart ---
+  const byGroup = useQuery<UsageResponse, ApiError>({
+    queryKey: ["admin", "viz", "group", { fromIso, toIso }],
+    queryFn: () => api<UsageResponse>(`/admin/usage?group_by=group&${qs(fromIso, toIso)}`),
   });
-  const topTags = [...(byTag.data?.items ?? [])]
+  const topGroups = [...(byGroup.data?.items ?? [])]
     .sort((a, b) => b.total_cost_usd - a.total_cost_usd)
     .slice(0, 5);
 
@@ -258,28 +258,28 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
         </Card>
       </div>
 
-      {/* US5: Top 5 tags by spend — a plain card placed AFTER the charts so the
+      {/* US5: Top 5 groups by spend — a plain card placed AFTER the charts so the
           ≤3-charts-per-page constraint still holds. */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">前 5 名群組／班級（依花費）</CardTitle>
-          <CardDescription>依標籤加總；成員可掛多個標籤，數字可能重複計算</CardDescription>
+          <CardTitle className="text-base">前 5 名群組（依花費）</CardTitle>
+          <CardDescription>依群組加總；一個人可以在多個群組，數字可能重複計算</CardDescription>
         </CardHeader>
         <CardContent>
-          {byTag.isLoading ? (
+          {byGroup.isLoading ? (
             <p className="text-sm text-muted-foreground">載入中…</p>
-          ) : topTags.length === 0 ? (
-            <p className="text-sm text-muted-foreground">此區間沒有掛標籤的用量</p>
+          ) : topGroups.length === 0 ? (
+            <p className="text-sm text-muted-foreground">此區間沒有群組成員的用量</p>
           ) : (
             <ul className="divide-y text-sm">
-              {topTags.map((t) => (
+              {topGroups.map((t) => (
                 <li key={t.group_key}>
                   <button
                     type="button"
-                    onClick={() => navigate("/admin/usage?group_by=tag")}
+                    onClick={() => navigate("/admin/usage?group_by=group")}
                     className="flex w-full items-center justify-between py-2 hover:bg-muted/50"
                   >
-                    <span className="font-medium">{t.group_key}</span>
+                    <span className="font-medium">{t.display_name ?? t.group_key}</span>
                     <span className="text-muted-foreground">
                       {format(t.total_cost_usd)} · {fmtInt.format(t.total_tokens)} tokens
                     </span>

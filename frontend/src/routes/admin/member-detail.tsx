@@ -46,6 +46,7 @@ import { AdminMemberCredentials } from "@/components/admin-member-credentials";
 import { VisibilityDiagnose } from "@/components/visibility-diagnose";
 import { ApiError, api } from "@/lib/api-client";
 import { copyToClipboard } from "@/lib/clipboard";
+import { JOINED_BY } from "@/lib/groups";
 import { statusLabel } from "@/lib/status-label";
 
 interface AdminMember {
@@ -74,10 +75,11 @@ interface VisibleModel {
   provider: string;
 }
 
-interface MemberTagDetail {
-  tag: string;
-  source: "manual" | "auto";
-  rule_id: string | null;
+interface MemberGroup {
+  id: string;
+  name: string;
+  source: string;
+  active: boolean;
 }
 
 export function AdminMemberDetailPage() {
@@ -90,9 +92,9 @@ export function AdminMemberDetailPage() {
   });
   const member = membersQuery.data?.find((m) => m.id === memberId);
 
-  const tagsQuery = useQuery<MemberTagDetail[], ApiError>({
-    queryKey: ["admin", "members", memberId, "tags", "detail"],
-    queryFn: () => api<MemberTagDetail[]>(`/admin/members/${memberId}/tags/detail`),
+  const groupsQuery = useQuery<MemberGroup[], ApiError>({
+    queryKey: ["admin", "members", memberId, "groups"],
+    queryFn: () => api<MemberGroup[]>(`/admin/members/${memberId}/groups`),
     enabled: !!memberId,
   });
 
@@ -178,26 +180,26 @@ export function AdminMemberDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">標籤</CardTitle>
-          <CardDescription>到「成員」列表 inline 編輯；此處檢視用</CardDescription>
+          <CardTitle className="text-lg">群組</CardTitle>
+          <CardDescription>到群組頁加入或移出</CardDescription>
         </CardHeader>
         <CardContent>
-          {tagsQuery.data?.length === 0 ? (
-            <p className="text-sm text-muted-foreground">無標籤</p>
+          {groupsQuery.data?.length === 0 ? (
+            <p className="text-sm text-muted-foreground">不在任何群組</p>
           ) : (
-            <div className="flex flex-wrap gap-1">
-              {tagsQuery.data?.map((t) => (
-                <Badge key={t.tag} variant="secondary" className="text-xs">
-                  <Link to={`/admin/tag/${t.tag}`} className="hover:underline">{t.tag}</Link>
-                  {t.source === "auto" && (
-                    <span
-                      className="ml-1 rounded bg-primary/15 px-1 text-[10px] text-primary"
-                      title="由自動標籤規則貼上"
-                    >自動</span>
-                  )}
-                </Badge>
+            <ul className="space-y-1 text-sm">
+              {groupsQuery.data?.map((g) => (
+                <li key={g.id}>
+                  <Link to={`/admin/group/${g.id}`} className="text-primary hover:underline">
+                    {g.name}
+                  </Link>
+                  <span className="text-muted-foreground">
+                    ：{JOINED_BY[g.source] ?? g.source}
+                    {!g.active && "，目前不在期間內"}
+                  </span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>

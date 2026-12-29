@@ -138,3 +138,8 @@ async def require_active_member(
             },
         )
     return member
+
+
+async def admin_id(admin: Member | None = Depends(require_admin_token)) -> str | None:
+    """The signed-in admin's id; None for the bootstrap token."""
+    return admin.id if admin else None

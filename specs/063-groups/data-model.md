@@ -40,7 +40,7 @@
 | 欄位 | 規則 |
 |---|---|
 | id, name | |
-| conditions | JSON：`signin`（google/password）、`email_domain`、`email_suffix`、`name_pattern`、`everyone`；至少一項 |
+| conditions | JSON：`everyone`，或 `signin`（google/password）、`email_domain`、`email_suffix`、`name_starts`、`name_ends`、`name_contains`、`name_pattern`、`login_pattern`；至少一項，全部符合才算 |
 | group_ids | JSON，1–10 個，須存在 |
 | description | 可空，描述原文，1000 字內 |
 | enabled | |

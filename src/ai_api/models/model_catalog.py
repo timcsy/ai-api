@@ -59,6 +59,13 @@ class ModelCatalog(Base):
         nullable=False,
         default=DefaultAccess.open,
     )
+    # Group ids (spec 063). The tag columns are only read by the previous version.
+    allowed_groups: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default="[]"
+    )
+    denied_groups: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default="[]"
+    )
     allowed_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     denied_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
 

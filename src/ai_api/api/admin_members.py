@@ -18,11 +18,10 @@ from ai_api.models import (
     Member,
     MemberProvider,
     MemberStatus,
-    MemberTag,
     Session,
 )
 from ai_api.services.allocations import AllocationService
-from ai_api.services.member_tags import MemberTagService, validate_tag
+from ai_api.services.groups import GroupService, in_force
 from ai_api.services.members import (
     CannotDeleteSelfError,
     LastAdminCannotDeleteError,
@@ -63,7 +62,7 @@ class BulkStatusRequest(BaseModel):
     status: MemberStatus  # active | disabled
 
 
-class BulkTagsRequest(BaseModel):
+class BulkGroupsRequest(BaseModel):
     member_ids: list[str]
     add: list[str] = []
     remove: list[str] = []
@@ -134,24 +133,11 @@ async def list_members(
     session: AsyncSession = Depends(get_db_session),
 ) -> list[dict[str, Any]]:
     members = await MemberService(session).list(provider=provider, status=status_q, q=q)
-    # Attach tags in one query (so the admin UI can filter/show by tag without
-    # an N+1). Only the returned members' tags are fetched.
-    ids = [m.id for m in members]
-    tags_by_member: dict[str, list[str]] = {}
-    if ids:
-        rows = (
-            await session.execute(
-                select(MemberTag.member_id, MemberTag.tag)
-                .where(MemberTag.member_id.in_(ids))
-                .order_by(MemberTag.tag)
-            )
-        ).all()
-        for mid, tag in rows:
-            tags_by_member.setdefault(mid, []).append(tag)
+    groups = await GroupService(session).labels_by_member([m.id for m in members])
     out = []
     for m in members:
         row = _member_admin(m)
-        row["tags"] = tags_by_member.get(m.id, [])
+        row["groups"] = groups.get(m.id, [])
         out.append(row)
     return out
 
@@ -422,48 +408,52 @@ async def bulk_set_status(
     return {"changed": changed, "failed": failed, "results": results}
 
 
-@router.post("/members/bulk-tags")
-async def bulk_tags(
-    payload: BulkTagsRequest,
+@router.post("/members/bulk-groups")
+async def bulk_groups(
+    payload: BulkGroupsRequest,
     current_admin: Member | None = Depends(require_admin_token),
+    session: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """Batch add/remove manual tags across members. Per-item independent."""
-    if not payload.member_ids:
+    """Put several people into, or take them out of, several groups (group ids)."""
+    if not payload.member_ids or not (payload.add or payload.remove):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "bad_request", "message": "member_ids must not be empty"}},
+            detail={"error": {"code": "bad_request", "message": "choose people and groups"}},
         )
-    add = [validate_tag(t) for t in payload.add]
-    remove = [t.strip().lower() for t in payload.remove if t.strip()]
-    if not add and not remove:
+    svc = GroupService(session)
+    by = current_admin.id if current_admin else None
+    changed: set[str] = set()
+    try:
+        for group_id in payload.add:
+            changed.update(await svc.add(group_id, payload.member_ids, by=by))
+    except LookupError as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "bad_request", "message": "add or remove must be non-empty"}},
-        )
-    from ai_api.db import get_sessionmaker
+            status_code=404, detail={"error": {"code": "not_found", "message": str(exc)}}
+        ) from exc
+    for group_id in payload.remove:
+        changed.update(await svc.remove(group_id, payload.member_ids, by=by))
+    results = [
+        {"member_id": m, "status": "changed" if m in changed else "skipped", "reason": None}
+        for m in payload.member_ids
+    ]
+    return {"changed": len(changed), "failed": 0, "results": results}
 
-    sm = get_sessionmaker()
-    acting = current_admin.id if current_admin else "admin"
-    results: list[dict[str, Any]] = []
-    changed = failed = 0
-    for mid in payload.member_ids:
-        try:
-            async with sm() as s:
-                svc = MemberTagService(s)
-                if add:
-                    await svc.add(mid, add, added_by=acting)
-                if remove:
-                    await svc.remove(mid, remove, removed_by=acting)
-                await s.commit()
-            results.append({"member_id": mid, "status": "changed", "reason": None})
-            changed += 1
-        except LookupError:
-            results.append({"member_id": mid, "status": "failed", "reason": "not_found"})
-            failed += 1
-        except Exception:
-            results.append({"member_id": mid, "status": "failed", "reason": "internal"})
-            failed += 1
-    return {"changed": changed, "failed": failed, "results": results}
+
+@router.get("/members/{member_id}/groups")
+async def member_groups(
+    member_id: str, session: AsyncSession = Depends(get_db_session)
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": g.id,
+            "name": g.name,
+            "is_manager": gm.is_manager,
+            "source": gm.source,
+            "added_at": gm.added_at.isoformat(),
+            "active": in_force(g),
+        }
+        for g, gm in await GroupService(session).details_of(member_id)
+    ]
 
 
 @router.post("/members/bulk-allocate")

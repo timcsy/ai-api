@@ -11,17 +11,18 @@
 | GET | /admin/groups/{id}/impact | 刪除後誰會增加或失去哪些模型 |
 | POST | /admin/groups/{id}/members | `{member_ids[], is_manager}`；清除移出紀錄 |
 | DELETE | /admin/groups/{id}/members/{member_id} | 記為手動移出 |
-| GET / PUT | /admin/members/{id}/groups | 單一成員的群組 |
+| GET | /admin/members/{id}/groups | 單一成員的群組與如何加入 |
+| POST | /admin/members/bulk-groups | `{member_ids[], add[], remove[]}`，群組 id |
 | GET / POST | /admin/join-rules | |
 | PATCH / DELETE | /admin/join-rules/{id} | |
-| POST | /admin/join-rules/preview | 規則內容 → `{matched, already_in, removed_before, members[]}`；不寫入 |
+| POST | /admin/join-rules/preview | 規則內容 → `{matched, joining, already_in, taken_out, members[]}`（members 為將加入的人）；不寫入 |
 | POST | /admin/join-rules/{id}/apply | 套用到既有成員 |
 | DELETE | /admin/join-rules/{id}/members | 移出由這條規則加入的人 |
 | POST | /admin/join-rules/draft（C） | `{description}` → `{rules[], questions[]}`；不寫入 |
 | POST | /admin/groups/suggest（C） | `{roster, consent: true}` → 建議；不寫入 |
 | POST | /admin/members/{id}/make-permanent（B） | 暫時帳號轉一般成員 |
 
-`PUT /admin/catalog/models/{slug}/access` 改收 `allowed_groups`、`denied_groups`；影響預覽端點同步改用群組。
+`PATCH /admin/catalog/models/{slug}/access` 改收 `allowed_groups`、`denied_groups`；影響預覽端點同步改用群組。
 `/admin/tags*`、`/admin/tag-rules*`、`/admin/members/{id}/tags*` 移除。
 
 ## 群組管理者 `/groups`（B）

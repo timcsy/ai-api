@@ -114,7 +114,7 @@ async def test_simultaneous_first_use_creates_one_entry(
                 modality_input=["text"], modality_output=["text"], capabilities=[], tags=[],
                 context_window=1, cost_tier="low", recommended_for="x", example_request={},
                 official_doc_url="https://x", status="active", created_at=now, updated_at=now,
-                default_access="open", allowed_tags=[], denied_tags=[], self_service_enabled=True,
+                default_access="open", self_service_enabled=True,
             )
         )
         keys = [

@@ -35,8 +35,8 @@ describe("admin sections", () => {
   });
 
   it.each([
-    ["/admin/tag/rules", "標籤規則"],
-    ["/admin/tag/2027", "標籤"],
+    ["/admin/group/rules", "自動加入規則"],
+    ["/admin/group/2027", "群組"],
     ["/admin/model/prices", "定價"],
     ["/admin/model/azure/gpt", "模型"],
     ["/admin", "總覽"],

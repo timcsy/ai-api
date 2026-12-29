@@ -22,13 +22,13 @@ from ai_api.models import (
     AuditEventType,
     Member,
     MemberStatus,
-    MemberTag,
     ModelCatalog,
     ProviderCredential,
     ProviderCredentialStatus,
     SelfServiceReclaimLock,
 )
 from ai_api.services.allocations import AllocationCreated, AllocationService
+from ai_api.services.groups import GroupService
 from ai_api.services.model_access import evaluate_visibility
 
 
@@ -41,7 +41,7 @@ def evaluate_claim_eligibility(
     *,
     member_active: bool,
     model: Any,
-    member_tags: set[str],
+    member_groups: set[str],
     active_providers: set[str],
     has_active_self_alloc: bool,
     reclaim_locked: bool,
@@ -51,7 +51,7 @@ def evaluate_claim_eligibility(
         return {"eligible": False, "reason": "member_inactive"}
     if not model.self_service_enabled:
         return {"eligible": False, "reason": "model_not_self_service"}
-    if not evaluate_visibility(model, member_tags, active_providers)["visible"]:
+    if not evaluate_visibility(model, member_groups, active_providers)["visible"]:
         return {"eligible": False, "reason": "model_forbidden"}
     if has_active_self_alloc:
         return {"eligible": False, "reason": "already_claimed"}
@@ -76,10 +76,6 @@ class SelfServiceService:
         )
         return set((await self._s.execute(stmt)).scalars().all())
 
-    async def _member_tags(self, member_id: str) -> set[str]:
-        stmt = select(MemberTag.tag).where(MemberTag.member_id == member_id)
-        return set((await self._s.execute(stmt)).scalars().all())
-
     async def _has_active_self_alloc(self, member_id: str, slug: str) -> bool:
         stmt = select(Allocation.id).where(
             Allocation.member_id == member_id,
@@ -101,7 +97,7 @@ class SelfServiceService:
         elig = evaluate_claim_eligibility(
             member_active=member.status == MemberStatus.active,
             model=model,
-            member_tags=await self._member_tags(member.id),
+            member_groups=await GroupService(self._s).ids_of(member.id),
             active_providers=await self._active_providers(),
             has_active_self_alloc=await self._has_active_self_alloc(member.id, slug),
             reclaim_locked=await self._is_locked(member.id, slug),
@@ -147,7 +143,7 @@ class SelfServiceService:
         per-model claim state (already_claimed / reclaim_locked / claimable)."""
         if member.status != MemberStatus.active:
             return []
-        tags = await self._member_tags(member.id)
+        groups = await GroupService(self._s).ids_of(member.id)
         providers = await self._active_providers()
         # Models the member can ALREADY use (any active allocation, admin or
         # self-service) — don't offer to self-claim what they already hold.
@@ -168,7 +164,7 @@ class SelfServiceService:
         ).scalars().all()
         out: list[dict[str, Any]] = []
         for m in models:
-            if not evaluate_visibility(m, tags, providers)["visible"]:
+            if not evaluate_visibility(m, groups, providers)["visible"]:
                 continue
             if m.slug in held:
                 continue  # already has a usable allocation for this model

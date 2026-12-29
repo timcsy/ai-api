@@ -12,8 +12,8 @@ def _model(*, enabled=True, default=DefaultAccess.open, allowed=None, denied=Non
         provider=provider,
         self_service_enabled=enabled,
         default_access=default,
-        allowed_tags=allowed or [],
-        denied_tags=denied or [],
+        allowed_groups=allowed or [],
+        denied_groups=denied or [],
     )
 
 
@@ -21,7 +21,7 @@ def _eval(**kw):
     base = {
         "member_active": True,
         "model": _model(),
-        "member_tags": set(),
+        "member_groups": set(),
         "active_providers": {"azure"},
         "has_active_self_alloc": False,
         "reclaim_locked": False,
@@ -50,12 +50,12 @@ def test_model_forbidden_credential_gate():
 
 
 def test_model_forbidden_restricted_no_tag():
-    r = _eval(model=_model(default=DefaultAccess.restricted, allowed=["eng"]), member_tags=set())
+    r = _eval(model=_model(default=DefaultAccess.restricted, allowed=["eng"]), member_groups=set())
     assert r["eligible"] is False and r["reason"] == "model_forbidden"
 
 
 def test_model_forbidden_denied():
-    r = _eval(model=_model(denied=["contractor"]), member_tags={"contractor"})
+    r = _eval(model=_model(denied=["contractor"]), member_groups={"contractor"})
     assert r["eligible"] is False and r["reason"] == "model_forbidden"
 
 

@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from ulid import ULID
 
 
-async def _seed_tagged_member(email: str, tokens: int, *tags: str) -> str:
+async def _seed_grouped_member(email: str, tokens: int, *tags: str) -> str:
     from ai_api.db import get_sessionmaker
     from ai_api.models import (
         Allocation,
@@ -21,11 +21,11 @@ async def _seed_tagged_member(email: str, tokens: int, *tags: str) -> str:
         CallOutcome,
         CallRecord,
         Credential,
+        Group,
+        GroupMember,
         Member,
         MemberProvider,
         MemberStatus,
-        MemberTag,
-        TagSource,
     )
 
     sm = get_sessionmaker()
@@ -59,9 +59,9 @@ async def _seed_tagged_member(email: str, tokens: int, *tags: str) -> str:
             cost_usd=Decimal("0.001"),
         ))
         for t in tags:
-            s.add(MemberTag(
-                member_id=m.id, tag=t, added_by="test", added_at=now,
-                source=TagSource.manual, rule_id=None,
+            await s.merge(Group(id=t, name=t, created_at=now, created_by="test"))
+            s.add(GroupMember(
+                group_id=t, member_id=m.id, added_by="test", added_at=now, source="manual",
             ))
         await s.commit()
         return m.id
@@ -81,14 +81,14 @@ def _range() -> tuple[str, str]:
 async def test_usage_group_by_tag_endpoint(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
-    await _seed_tagged_member("a@x.com", 1000, "class-101")
+    await _seed_grouped_member("a@x.com", 1000, "class-101")
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage?group_by=tag&from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage?group_by=group&from={from_}&to={to}", headers=admin_headers
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["group_by"] == "tag"
+    assert body["group_by"] == "group"
     items = {it["group_key"]: it for it in body["items"]}
     assert "class-101" in items
     assert items["class-101"]["total_tokens"] == 1000
@@ -101,7 +101,7 @@ async def test_usage_group_by_tag_endpoint(
 async def test_existing_group_by_unchanged(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
-    await _seed_tagged_member("a@x.com", 1000, "class-101")
+    await _seed_grouped_member("a@x.com", 1000, "class-101")
     from_, to = _range()
     for dim in ("member", "allocation", "model"):
         r = await app_client.get(
@@ -114,18 +114,18 @@ async def test_existing_group_by_unchanged(
 # ----- T014 -----
 
 @pytest.mark.asyncio
-async def test_tag_members_drilldown(
+async def test_group_members_drilldown(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
-    await _seed_tagged_member("a@x.com", 1000, "class-101")
-    await _seed_tagged_member("b@x.com", 500, "class-101")
+    await _seed_grouped_member("a@x.com", 1000, "class-101")
+    await _seed_grouped_member("b@x.com", 500, "class-101")
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage/tag/class-101/members?from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage/group/class-101/members?from={from_}&to={to}", headers=admin_headers
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["tag"] == "class-101"
+    assert body["group_id"] == "class-101"
     members = {m["display_name"]: m for m in body["members"]}
     assert members["a@x.com"]["total_tokens"] == 1000
     assert members["b@x.com"]["total_tokens"] == 500
@@ -134,12 +134,12 @@ async def test_tag_members_drilldown(
 # ----- T015 -----
 
 @pytest.mark.asyncio
-async def test_tag_members_drilldown_empty_tag(
+async def test_group_members_drilldown_empty_tag(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage/tag/nonexistent/members?from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage/group/nonexistent/members?from={from_}&to={to}", headers=admin_headers
     )
     assert r.status_code == 200
     assert r.json()["members"] == []
@@ -151,10 +151,10 @@ async def test_tag_members_drilldown_empty_tag(
 async def test_tag_csv_export(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
-    await _seed_tagged_member("a@x.com", 1000, "class-101")
+    await _seed_grouped_member("a@x.com", 1000, "class-101")
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage.csv?group_by=tag&from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage.csv?group_by=group&from={from_}&to={to}", headers=admin_headers
     )
     assert r.status_code == 200
     assert "class-101" in r.text
@@ -166,10 +166,10 @@ async def test_tag_csv_export(
 async def test_tag_json_export(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
-    await _seed_tagged_member("a@x.com", 1000, "class-101")
+    await _seed_grouped_member("a@x.com", 1000, "class-101")
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage.json?group_by=tag&from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage.json?group_by=group&from={from_}&to={to}", headers=admin_headers
     )
     assert r.status_code == 200
     rows = {it["group_key"]: it for it in r.json()}
@@ -181,7 +181,7 @@ async def test_tag_json_export(
 @pytest.mark.asyncio
 async def test_tag_endpoints_admin_only(app_client: AsyncClient) -> None:
     from_, to = _range()
-    r1 = await app_client.get(f"/admin/usage?group_by=tag&from={from_}&to={to}")
+    r1 = await app_client.get(f"/admin/usage?group_by=group&from={from_}&to={to}")
     assert r1.status_code in (401, 403)
-    r2 = await app_client.get(f"/admin/usage/tag/class-101/members?from={from_}&to={to}")
+    r2 = await app_client.get(f"/admin/usage/group/class-101/members?from={from_}&to={to}")
     assert r2.status_code in (401, 403)

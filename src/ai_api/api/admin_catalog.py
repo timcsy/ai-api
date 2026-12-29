@@ -19,6 +19,7 @@ from ai_api.config import get_settings
 from ai_api.models import ActorType, AuditEventType, DefaultAccess, ModelCatalog
 from ai_api.services import litellm_registry, pricing, responses_support
 from ai_api.services import model_kind as _mk
+from ai_api.services.groups import GroupService
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -75,8 +76,8 @@ class ModelCatalogCreate(BaseModel):
     official_doc_url: str | None = None
     status: str = "active"
     default_access: DefaultAccess = DefaultAccess.open
-    allowed_tags: list[str] = Field(default_factory=list)
-    denied_tags: list[str] = Field(default_factory=list)
+    allowed_groups: list[str] = Field(default_factory=list)
+    denied_groups: list[str] = Field(default_factory=list)
     # Phase 23: align with a LiteLLM registry key. If set (or if `slug` itself is a
     # registry key), the backend derives field-source provenance + snapshot.
     base_model_key: str | None = None
@@ -133,8 +134,8 @@ def _to_dict(m: ModelCatalog, price: dict[str, str] | None = None) -> dict[str, 
         "status": m.status,
         "deprecation_note": m.deprecation_note,
         "default_access": m.default_access.value,
-        "allowed_tags": list(m.allowed_tags or []),
-        "denied_tags": list(m.denied_tags or []),
+        "allowed_groups": list(m.allowed_groups or []),
+        "denied_groups": list(m.denied_groups or []),
         "self_service_enabled": m.self_service_enabled,
         "self_service_default_quota": m.self_service_default_quota,
         "litellm_sync": m.litellm_sync,  # Phase 23 provenance or null
@@ -163,7 +164,6 @@ async def admin_list_models(
         Allocation,
         Member,
         MemberStatus,
-        MemberTag,
         ProviderCredential,
         ProviderCredentialStatus,
     )
@@ -186,10 +186,7 @@ async def admin_list_models(
         select(Member).where(Member.status == MemberStatus.active)
     )
     members = list(members_q.scalars().all())
-    tags_q = await session.execute(select(MemberTag.member_id, MemberTag.tag))
-    tags_by_member: dict[str, set[str]] = {}
-    for mid, tag in tags_q.all():
-        tags_by_member.setdefault(mid, set()).add(tag)
+    groups_by_member = await GroupService(session).ids_by_member()
 
     # Count allocations bound to each slug (for D — orphan model hint).
     alloc_q = await session.execute(
@@ -209,7 +206,7 @@ async def admin_list_models(
             visible = sum(
                 1
                 for member in members
-                if access_policy_allows(m, tags_by_member.get(member.id, set()))
+                if access_policy_allows(m, groups_by_member.get(member.id, set()))
             )
         body = _to_dict(m, pricing.price_for_slug(price_map, m.provider, m.slug))
         body["visibility"] = {
@@ -224,8 +221,8 @@ async def admin_list_models(
 
 class AccessPreviewRequest(BaseModel):
     default_access: DefaultAccess
-    allowed_tags: list[str] = Field(default_factory=list)
-    denied_tags: list[str] = Field(default_factory=list)
+    allowed_groups: list[str] = Field(default_factory=list)
+    denied_groups: list[str] = Field(default_factory=list)
 
 
 @router.post("/catalog/models/{slug:path}/access-preview")
@@ -241,7 +238,6 @@ async def admin_preview_access(
     from ai_api.models import (
         Member,
         MemberStatus,
-        MemberTag,
         ProviderCredential,
         ProviderCredentialStatus,
     )
@@ -263,21 +259,18 @@ async def admin_preview_access(
         select(Member).where(Member.status == MemberStatus.active)
     )
     members = list(members_q.scalars().all())
-    tags_q = await session.execute(select(MemberTag.member_id, MemberTag.tag))
-    tags_by_member: dict[str, set[str]] = {}
-    for mid, tag in tags_q.all():
-        tags_by_member.setdefault(mid, set()).add(tag)
+    groups_by_member = await GroupService(session).ids_by_member()
 
     pretend = SimpleNamespace(
         default_access=payload.default_access,
-        allowed_tags=payload.allowed_tags,
-        denied_tags=payload.denied_tags,
+        allowed_groups=payload.allowed_groups,
+        denied_groups=payload.denied_groups,
     )
     visible_ids = [
         mb.id
         for mb in members
         if provider_has_cred
-        and access_policy_allows(pretend, tags_by_member.get(mb.id, set()))  # type: ignore[arg-type]
+        and access_policy_allows(pretend, groups_by_member.get(mb.id, set()))
     ]
     return {
         "slug": slug,
@@ -379,8 +372,8 @@ async def admin_create_model(
         status=payload.status,
         deprecation_note=None,
         default_access=payload.default_access,
-        allowed_tags=payload.allowed_tags,
-        denied_tags=payload.denied_tags,
+        allowed_groups=payload.allowed_groups,
+        denied_groups=payload.denied_groups,
         litellm_sync=_build_litellm_sync(payload),
         created_at=now,
         updated_at=now,

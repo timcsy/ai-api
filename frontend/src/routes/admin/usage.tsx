@@ -42,8 +42,8 @@ interface UsageResponse {
   items: UsageItem[];
 }
 
-interface TagMembersResponse {
-  tag: string;
+interface GroupMembersResponse {
+  group_id: string;
   members: UsageItem[];
 }
 
@@ -64,7 +64,7 @@ export function AdminUsagePage() {
 
   const from = params.get("from") ?? thirtyDaysAgo();
   const to = params.get("to") ?? isoDate(new Date());
-  const groupBy = (params.get("group_by") ?? "member") as "member" | "allocation" | "model" | "tag";
+  const groupBy = (params.get("group_by") ?? "member") as "member" | "allocation" | "model" | "group";
   const serviceOnly = params.get("service_only") === "true";
 
   const fromIso = `${from}T00:00:00Z`;
@@ -153,7 +153,7 @@ export function AdminUsagePage() {
               <SelectItem value="member">依成員</SelectItem>
               <SelectItem value="allocation">依分配</SelectItem>
               <SelectItem value="model">依模型</SelectItem>
-              <SelectItem value="tag">依標籤（班級／群組）</SelectItem>
+              <SelectItem value="group">依群組</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -170,11 +170,11 @@ export function AdminUsagePage() {
       {/* Phase 14 US2: provider donut + weekday×hour heatmap, sharing this page's range. */}
       <UsageCharts fromIso={fromIso} toIso={toIso} />
 
-      {groupBy === "tag" && (
+      {groupBy === "group" && (
         <Alert>
           <AlertDescription>
-            成員可同時掛多個標籤，各標籤的加總<strong>可能重複計算</strong>、不等於平台總用量。
-            點一列可展開該標籤的成員明細。
+            一個人可以在多個群組，各群組的加總<strong>可能重複計算</strong>、不等於平台總用量。
+            點一列可展開該群組的成員明細。
           </AlertDescription>
         </Alert>
       )}
@@ -198,7 +198,7 @@ export function AdminUsagePage() {
                 {groupBy === "member" && "成員"}
                 {groupBy === "allocation" && "分配"}
                 {groupBy === "model" && "模型"}
-                {groupBy === "tag" && "標籤"}
+                {groupBy === "group" && "群組"}
               </TableHead>
               <TableHead className="text-right">輸入 tokens</TableHead>
               <TableHead className="text-right">輸出 tokens</TableHead>
@@ -211,8 +211,8 @@ export function AdminUsagePage() {
           </TableHeader>
           <TableBody>
             {query.data.items.map((it) =>
-              groupBy === "tag" ? (
-                <TagRow key={it.group_key} item={it} fromIso={fromIso} toIso={toIso} />
+              groupBy === "group" ? (
+                <GroupRow key={it.group_key} item={it} fromIso={fromIso} toIso={toIso} />
               ) : (
                 <TableRow key={it.group_key}>
                   <TableCell className="font-medium" data-label="對象"><span className="block max-w-[160px] truncate">{it.display_name ?? it.group_key}</span></TableCell>
@@ -240,16 +240,16 @@ export function AdminUsagePage() {
   );
 }
 
-function TagRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; toIso: string }) {
+function GroupRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; toIso: string }) {
   const { format } = useMoney();
   const [open, setOpen] = React.useState(false);
-  const drill = useQuery<TagMembersResponse, ApiError>({
-    queryKey: ["admin", "usage", "tag-members", item.group_key, fromIso, toIso],
+  const drill = useQuery<GroupMembersResponse, ApiError>({
+    queryKey: ["admin", "usage", "group-members", item.group_key, fromIso, toIso],
     enabled: open,
     queryFn: () => {
       const sp = new URLSearchParams({ from: fromIso, to: toIso });
-      return api<TagMembersResponse>(
-        `/admin/usage/tag/${encodeURIComponent(item.group_key)}/members?${sp.toString()}`,
+      return api<GroupMembersResponse>(
+        `/admin/usage/group/${encodeURIComponent(item.group_key)}/members?${sp.toString()}`,
       );
     },
   });
@@ -257,9 +257,9 @@ function TagRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; to
   return (
     <>
       <TableRow className="cursor-pointer hover:bg-muted/50" onClick={() => setOpen((v) => !v)}>
-        <TableCell className="font-medium" data-label="標籤">
+        <TableCell className="font-medium" data-label="群組">
           {open ? "▾ " : "▸ "}
-          {item.group_key}
+          {item.display_name ?? item.group_key}
         </TableCell>
         <TableCell className="text-right" data-label="輸入 tokens">{item.prompt_tokens.toLocaleString()}</TableCell>
         <TableCell className="text-right" data-label="輸出 tokens">{item.completion_tokens.toLocaleString()}</TableCell>
@@ -278,7 +278,7 @@ function TagRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; to
               </div>
               {drill.isLoading && <p className="text-sm text-muted-foreground">載入中…</p>}
               {drill.data && drill.data.members.length === 0 && (
-                <p className="text-sm text-muted-foreground">此標籤在區間內無用量。</p>
+                <p className="text-sm text-muted-foreground">此群組在區間內無用量。</p>
               )}
               {drill.data && drill.data.members.length > 0 && (
                 <table className="w-full text-sm block overflow-x-auto sm:table">

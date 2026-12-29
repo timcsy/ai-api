@@ -31,7 +31,7 @@ async def _seed(slug: str = "azure/ss-flow") -> None:
                 capabilities=["chat"], context_window=1024, cost_tier="low",
                 recommended_for=[], tags=[], example_request={}, official_doc_url=None,
                 status="active", deprecation_note=None, created_at=now, updated_at=now,
-                default_access="open", allowed_tags=[], denied_tags=[],
+                default_access="open",
                 self_service_enabled=True, self_service_default_quota=50000,
             )
         )

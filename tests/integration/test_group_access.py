@@ -43,10 +43,11 @@ async def _seed_anthropic_model() -> None:
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_us3_tag_visibility_and_proxy_check(
+async def test_us3_group_visibility_and_proxy_check(
     app_client: AsyncClient,
     admin_headers: dict[str, str],
     make_member,
+    make_group,
     make_provider_credential,
 ) -> None:
     """Scenarios 1-3 + 5: alice (eng) sees; bob (no tag) blocked; deny overrides."""
@@ -57,16 +58,13 @@ async def test_us3_tag_visibility_and_proxy_check(
     bob = await make_member("bob@x.com")
 
     # tag alice 'eng'
-    r = await app_client.post(
-        f"/admin/members/{alice}/tags", headers=admin_headers, json={"tags": ["eng"]}
-    )
-    assert r.status_code == 200
+    eng = await make_group("eng", alice)
 
     # restrict model to eng only
     r = await app_client.patch(
         "/admin/catalog/models/anthropic/claude-3-5-sonnet/access",
         headers=admin_headers,
-        json={"default_access": "restricted", "allowed_tags": ["eng"]},
+        json={"default_access": "restricted", "allowed_groups": [eng]},
     )
     assert r.status_code == 200, r.text
 
@@ -100,13 +98,11 @@ async def test_us3_tag_visibility_and_proxy_check(
     assert r.status_code == 200
 
     # Scenario 5: alice gets contractor tag + model denies contractor → deny wins
-    await app_client.post(
-        f"/admin/members/{alice}/tags", headers=admin_headers, json={"tags": ["contractor"]}
-    )
+    contractor = await make_group("contractor", alice)
     await app_client.patch(
         "/admin/catalog/models/anthropic/claude-3-5-sonnet/access",
         headers=admin_headers,
-        json={"denied_tags": ["contractor"]},
+        json={"denied_groups": [contractor]},
     )
     r = await app_client.post(
         "/v1/chat/completions",
@@ -116,28 +112,3 @@ async def test_us3_tag_visibility_and_proxy_check(
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "model_forbidden"
 
-
-@pytest.mark.integration
-@pytest.mark.asyncio
-async def test_us3_bulk_apply_immediate(
-    app_client: AsyncClient,
-    admin_headers: dict[str, str],
-    make_member,
-    make_provider_credential,
-) -> None:
-    """Scenario 6: bulk apply tag → 5 members all immediately tagged."""
-    await _seed_anthropic_model()
-    await make_provider_credential(provider="anthropic", api_key="sk-ant-test-5555")
-
-    members = [await make_member(f"u{i}@x.com") for i in range(5)]
-    r = await app_client.post(
-        "/admin/tags/bulk-apply",
-        headers=admin_headers,
-        json={"tag": "eng", "member_ids": members},
-    )
-    assert r.status_code == 200
-    assert r.json()["applied_count"] == 5
-    # verify all 5 actually got it
-    for mid in members:
-        r2 = await app_client.get(f"/admin/members/{mid}/tags", headers=admin_headers)
-        assert r2.json() == ["eng"]

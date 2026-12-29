@@ -1,18 +1,18 @@
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
 
 interface VisibilityCheck {
-  check: "credential_gate" | "default_access" | "deny_tags" | "allow_tags";
+  check: "credential_gate" | "denied_groups" | "default_access" | "allowed_groups";
   pass: boolean;
-  detail: string;
+  provider?: string;
+  open?: boolean;
+  groups?: string[];
 }
 
 interface VisibilityResult {
@@ -30,7 +30,6 @@ interface CatalogModel {
   slug: string;
   display_name: string;
   provider: string;
-  allowed_tags?: string[];
 }
 
 interface Props {
@@ -42,16 +41,7 @@ interface Props {
   compact?: boolean;
 }
 
-const CHECK_LABEL: Record<VisibilityCheck["check"], string> = {
-  credential_gate: "供應商憑證",
-  default_access: "預設可見性",
-  deny_tags: "拒絕標籤規則",
-  allow_tags: "允許標籤規則",
-};
-
 export function VisibilityDiagnose({ modelSlug, memberId, compact = false }: Props) {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
   const [selectedMember, setSelectedMember] = React.useState(memberId ?? "");
   const [selectedModel, setSelectedModel] = React.useState(modelSlug ?? "");
 
@@ -65,12 +55,6 @@ export function VisibilityDiagnose({ modelSlug, memberId, compact = false }: Pro
     queryFn: () => api<CatalogModel[]>("/admin/catalog/models"),
     enabled: !modelSlug,
   });
-  // Always fetch the chosen model to know its allowed_tags for repair hints
-  const modelMeta = useQuery<CatalogModel[], ApiError>({
-    queryKey: ["admin", "catalog-models-admin", "all"],
-    queryFn: () => api<CatalogModel[]>("/admin/catalog/models"),
-  });
-
   const enabled = !!(selectedMember && selectedModel);
   const result = useQuery<VisibilityResult, ApiError>({
     queryKey: ["admin", "diagnose", selectedMember, selectedModel],
@@ -81,43 +65,12 @@ export function VisibilityDiagnose({ modelSlug, memberId, compact = false }: Pro
     enabled,
   });
 
-  const currentModel = React.useMemo(
-    () => modelMeta.data?.find((m) => m.slug === selectedModel),
-    [modelMeta.data, selectedModel],
-  );
-
-  const addTagMut = useMutation<unknown, ApiError, string>({
-    mutationFn: (tag) =>
-      api(`/admin/members/${selectedMember}/tags`, {
-        method: "POST",
-        body: JSON.stringify({ tags: [tag] }),
-      }),
-    onSuccess: (_, tag) => {
-      toast({ title: `已給該成員加標籤「${tag}」` });
-      queryClient.invalidateQueries({ queryKey: ["admin", "diagnose"] });
-      queryClient.invalidateQueries({ queryKey: ["admin", "members", selectedMember, "tags"] });
-    },
-    onError: (e) => toast({ title: "加標籤失敗", description: e.message, variant: "destructive" }),
-  });
-
-  const removeTagMut = useMutation<void, ApiError, string>({
-    mutationFn: (tag) =>
-      api<void>(`/admin/members/${selectedMember}/tags?tag=${encodeURIComponent(tag)}`, {
-        method: "DELETE",
-      }),
-    onSuccess: (_, tag) => {
-      toast({ title: `已移除標籤「${tag}」` });
-      queryClient.invalidateQueries({ queryKey: ["admin", "diagnose"] });
-    },
-    onError: (e) => toast({ title: "移除失敗", description: e.message, variant: "destructive" }),
-  });
-
   return (
     <Card>
       <CardHeader className={compact ? "pb-3" : undefined}>
-        <CardTitle className="text-base">以指定成員視角預覽</CardTitle>
+        <CardTitle className="text-base">為什麼能用或不能用</CardTitle>
         <CardDescription>
-          評估 (成員, 模型) 兩段過濾，告訴你「可見 / 不可見 + 原因」並提供修補捷徑。
+          看某個人能不能用某個模型，以及原因。
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -149,34 +102,23 @@ export function VisibilityDiagnose({ modelSlug, memberId, compact = false }: Pro
         </div>
 
         {!enabled && (
-          <p className="text-xs text-muted-foreground">兩邊都選後即時評估。</p>
+          <p className="text-xs text-muted-foreground">選好人和模型就會顯示。</p>
         )}
 
-        {result.isLoading && enabled && <p className="text-sm">評估中…</p>}
+        {result.isLoading && enabled && <p className="text-sm">檢查中…</p>}
 
         {result.data && (
           <div className="space-y-2">
             <div>
               <Badge variant={result.data.visible ? "default" : "outline"} className={result.data.visible ? "" : "text-amber-700 border-amber-500"}>
-                {result.data.visible ? "✓ 可見" : "✗ 不可見"}
+                {result.data.visible ? "✓ 可以用" : "✗ 不能用"}
               </Badge>
             </div>
             <ol className="text-xs space-y-1">
               {result.data.reason_chain.map((check, i) => (
                 <li key={i} className="flex items-start gap-2 border-l-2 pl-2 border-muted">
                   <span className="font-mono">{check.pass ? "✓" : "✗"}</span>
-                  <div className="flex-1">
-                    <div className="font-medium">{CHECK_LABEL[check.check]}</div>
-                    <div className="text-muted-foreground">{check.detail}</div>
-                    {!check.pass && (
-                      <RepairCta
-                        check={check.check}
-                        allowedTags={currentModel?.allowed_tags ?? []}
-                        onAddTag={(t) => addTagMut.mutate(t)}
-                        onRemoveTag={(t) => removeTagMut.mutate(t)}
-                      />
-                    )}
-                  </div>
+                  <span className="flex-1">{explain(check)}</span>
                 </li>
               ))}
             </ol>
@@ -187,54 +129,27 @@ export function VisibilityDiagnose({ modelSlug, memberId, compact = false }: Pro
   );
 }
 
-function RepairCta({
-  check,
-  allowedTags,
-  onAddTag,
-}: {
-  check: VisibilityCheck["check"];
-  allowedTags: string[];
-  onAddTag: (tag: string) => void;
-  onRemoveTag: (tag: string) => void;
-}) {
-  if (check === "credential_gate") {
-    return (
-      <Button asChild size="sm" variant="outline" className="mt-1">
-        <Link to="/admin/providers">去新增該供應商的憑證</Link>
-      </Button>
-    );
-  }
-  if (check === "allow_tags") {
-    if (allowedTags.length === 0) {
-      return (
-        <p className="text-muted-foreground mt-1">
-          此模型設為 restricted 但 allowed_tags 是空的；需到「模型存取」設定。
-        </p>
+/** One check in plain words. */
+function explain(c: VisibilityCheck): React.ReactNode {
+  const groups = (c.groups ?? []).map((g) => `「${g}」`).join("、");
+  switch (c.check) {
+    case "credential_gate":
+      return c.pass ? (
+        "供應商有可用的憑證"
+      ) : (
+        <>
+          供應商 {c.provider} 沒有可用的憑證。
+          <Link to="/admin/providers" className="text-primary underline">
+            去新增
+          </Link>
+        </>
       );
-    }
-    return (
-      <div className="flex flex-wrap gap-1 mt-1">
-        {allowedTags.map((t) => (
-          <Button
-            key={t}
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs"
-            onClick={() => onAddTag(t)}
-          >
-            給該成員加標籤「{t}」
-          </Button>
-        ))}
-      </div>
-    );
+    case "denied_groups":
+      return c.pass ? "不在排除的群組" : `在排除的群組 ${groups}，移出後就能用`;
+    case "default_access":
+      return c.open ? "開放給所有人" : "只開放給指定的群組";
+    case "allowed_groups":
+      if (c.pass) return `在可以用的群組 ${groups}`;
+      return groups ? `不在可以用的群組。加入 ${groups} 其中一個就能用` : "還沒有指定任何群組，所以沒有人能用";
   }
-  if (check === "deny_tags") {
-    // The check.detail includes which tags hit. We don't parse it; just hint.
-    return (
-      <p className="text-muted-foreground mt-1">
-        要解除，需移除該成員命中 denied_tags 的標籤（去成員頁編輯）。
-      </p>
-    );
-  }
-  return null;
 }

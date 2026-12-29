@@ -23,8 +23,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: "成員",
     pages: [
       { to: "/admin/member", label: "成員" },
-      { to: "/admin/tag", label: "標籤" },
-      { to: "/admin/tag/rules", label: "標籤規則" },
+      { to: "/admin/group", label: "群組" },
+      { to: "/admin/group/rules", label: "自動加入規則" },
       { to: "/admin/observability/allocations", label: "個別模型設定" },
     ],
   },
@@ -50,7 +50,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   },
 ];
 
-/** The page a URL belongs to: the longest match, so /admin/tag/rules is not a tag. */
+/** The page a URL belongs to: the longest match, so /admin/group/rules is not a group. */
 export function findAdminPage(pathname: string): { section: AdminSection; page: AdminPage } | null {
   let best: { section: AdminSection; page: AdminPage } | null = null;
   for (const section of ADMIN_SECTIONS) {

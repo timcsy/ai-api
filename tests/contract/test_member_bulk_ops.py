@@ -1,6 +1,6 @@
 """Batch member ops + tags-in-list (systematic account management: filter+batch).
 
-New bulk endpoints: /admin/members/bulk-status, /bulk-tags, /bulk-allocate; the
+New bulk endpoints: /admin/members/bulk-status, /bulk-groups, /bulk-allocate; the
 member list carries `tags` so the admin UI can filter/show by tag.
 """
 from __future__ import annotations
@@ -33,18 +33,18 @@ async def _members(c: AsyncClient, admin: dict) -> dict[str, dict]:
     return {m["id"]: m for m in rows}
 
 
-# ---------------------------------------------------------------- tags in list
+# ---------------------------------------------------------------- groups in list
 
 @pytest.mark.asyncio
-async def test_list_members_includes_tags(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_list_members_includes_groups(make_group, app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     mid = await _new_member(app_client, admin_headers, "tagged@x.com")
     r = await app_client.post(
-        "/admin/members/bulk-tags", headers=admin_headers,
-        json={"member_ids": [mid], "add": ["class-a"]},
+        "/admin/members/bulk-groups", headers=admin_headers,
+        json={"member_ids": [mid], "add": [await make_group("class-a")]},
     )
     assert r.status_code == 200, r.text
     members = await _members(app_client, admin_headers)
-    assert members[mid]["tags"] == ["class-a"]
+    assert [g["name"] for g in members[mid]["groups"]] == ["class-a"]
 
 
 # ---------------------------------------------------------------- bulk status
@@ -86,34 +86,35 @@ async def test_bulk_status_last_admin_blocked(app_client: AsyncClient, admin_hea
     assert members[mid]["status"] == "active"  # not disabled
 
 
-# ---------------------------------------------------------------- bulk tags
+# ---------------------------------------------------------------- bulk groups
 
 @pytest.mark.asyncio
-async def test_bulk_tags_add_then_remove(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_bulk_groups_add_then_remove(make_group, app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     a = await _new_member(app_client, admin_headers, "t-a@x.com")
     b = await _new_member(app_client, admin_headers, "t-b@x.com")
+    g3, cx = await make_group("grade-3"), await make_group("cohort-x")
     add = await app_client.post(
-        "/admin/members/bulk-tags", headers=admin_headers,
-        json={"member_ids": [a, b], "add": ["grade-3", "cohort-x"]},
+        "/admin/members/bulk-groups", headers=admin_headers,
+        json={"member_ids": [a, b], "add": [g3, cx]},
     )
     assert add.json()["changed"] == 2
     members = await _members(app_client, admin_headers)
-    assert set(members[a]["tags"]) == {"cohort-x", "grade-3"}
+    assert {g["name"] for g in members[a]["groups"]} == {"cohort-x", "grade-3"}
 
     rm = await app_client.post(
-        "/admin/members/bulk-tags", headers=admin_headers,
-        json={"member_ids": [a, b], "remove": ["grade-3"]},
+        "/admin/members/bulk-groups", headers=admin_headers,
+        json={"member_ids": [a, b], "remove": [g3]},
     )
     assert rm.json()["changed"] == 2
     members = await _members(app_client, admin_headers)
-    assert members[a]["tags"] == ["cohort-x"]
+    assert [g["name"] for g in members[a]["groups"]] == ["cohort-x"]
 
 
 @pytest.mark.asyncio
-async def test_bulk_tags_requires_add_or_remove(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_bulk_groups_requires_add_or_remove(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     a = await _new_member(app_client, admin_headers, "t-empty@x.com")
     r = await app_client.post(
-        "/admin/members/bulk-tags", headers=admin_headers,
+        "/admin/members/bulk-groups", headers=admin_headers,
         json={"member_ids": [a]},
     )
     assert r.status_code == 400
@@ -148,6 +149,6 @@ async def test_bulk_allocate_grants_then_skips(app_client: AsyncClient, admin_he
 
 @pytest.mark.asyncio
 async def test_bulk_endpoints_require_admin(app_client: AsyncClient) -> None:
-    for path in ("bulk-status", "bulk-tags", "bulk-allocate"):
+    for path in ("bulk-status", "bulk-groups", "bulk-allocate"):
         r = await app_client.post(f"/admin/members/{path}", json={"member_ids": ["x"]})
         assert r.status_code in (401, 403), f"{path}: {r.status_code}"

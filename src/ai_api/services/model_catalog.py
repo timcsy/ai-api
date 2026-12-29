@@ -79,10 +79,10 @@ class ModelEntry(BaseModel):
     official_doc_url: str | None = None
     status: Status = "active"
     deprecation_note: str | None = None
-    # Phase 5: access policy — default_access REQUIRED, tag lists default to [].
+    # Phase 5: access policy — default_access REQUIRED, group names default to [].
     default_access: DefaultAccessLit
-    allowed_tags: list[str] = Field(default_factory=list)
-    denied_tags: list[str] = Field(default_factory=list)
+    allowed_groups: list[str] = Field(default_factory=list)
+    denied_groups: list[str] = Field(default_factory=list)
 
 
 class CatalogYAML(BaseModel):

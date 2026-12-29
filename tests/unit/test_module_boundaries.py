@@ -16,7 +16,7 @@ BASELINE = Path(__file__).with_name("module_boundaries.txt")
 OWNER = {
     "identity": "member credential session invitation password_attempt oidc_state oauth_authorization "
     "oauth_config device_authorization",
-    "organization": "organization member_tag tag_rule access_control",
+    "organization": "organization group access_control",
     "allowance": "budget pool_config rebalance_log",
     "catalog": "model_catalog price_list provider_credential",
     "access": "allocation credential_allocation self_service_lock",
@@ -26,8 +26,8 @@ OWNER = {
 }
 # Service file → its module. Files not listed (api, proxy, cli, …) own no tables.
 SERVICE = {
-    "identity": "members credentials device_flow oauth crypto",
-    "organization": "member_tags tag_rules access_control",
+    "identity": "members people credentials device_flow oauth crypto",
+    "organization": "groups join_rules access_control",
     "allowance": "budget budget_gate budget_math quota quota_pool",
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
     "litellm_registry responses_support model_test catalog_estimates",

@@ -5,7 +5,9 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
 import pytest_asyncio
+from httpx import AsyncClient
 
 # Ensure src/ is on path even if package not installed in editable mode.
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,5 +56,26 @@ async def make_provider_credential():
             )
             await s.commit()
             return cred
+
+    return _make
+
+
+@pytest.fixture
+def make_group(app_client: AsyncClient, admin_headers: dict[str, str]):
+    """make_group("name", member_id, …) → the group's id; reuses a group of that name."""
+
+    async def _make(name: str, *member_ids: str) -> str:
+        r = await app_client.get("/admin/groups", headers=admin_headers)
+        gid = next((g["id"] for g in r.json() if g["name"] == name), None)
+        if gid is None:
+            r = await app_client.post("/admin/groups", headers=admin_headers, json={"name": name})
+            gid = r.json()["id"]
+        if member_ids:
+            r = await app_client.post(
+                f"/admin/groups/{gid}/members", headers=admin_headers,
+                json={"member_ids": list(member_ids)},
+            )
+            assert r.status_code == 200, r.text
+        return gid
 
     return _make

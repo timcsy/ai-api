@@ -6,31 +6,31 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 記錄轉換前「每人 × 能用的模型」：唯讀匯出到暫存區，不進版本庫
+- [X] T001 記錄轉換前「每人 × 能用的模型」：唯讀匯出到暫存區，不進版本庫
 
 ## Phase 2: Foundational（A、B、C 共用）
 
-- [ ] T002 失敗測試 tests/integration/test_groups_migration.py：標籤、規則、模型規則轉換；執行兩次筆數不變；多於一條啟用規則時全部停用
-- [ ] T003 src/ai_api/models/group.py：Group、GroupMember、JoinRule，限制依 data-model.md 的 `groups.name`、`groups.ends_at`、`groups.share_usd`、`groups.open_max_usd`、`join_rules.conditions`、`join_rules.group_ids`；alembic/versions/0033_groups.py；`model_catalog` 加兩欄
-- [ ] T004 tests/unit/test_module_boundaries.py 登記新檔案，不新增例外
+- [X] T002 失敗測試 tests/integration/test_groups_migration.py：標籤、規則、模型規則轉換；執行兩次筆數不變；多於一條啟用規則時全部停用
+- [X] T003 src/ai_api/models/group.py：Group、GroupMember、JoinRule，限制依 data-model.md 的 `groups.name`、`groups.ends_at`、`groups.share_usd`、`groups.open_max_usd`、`join_rules.conditions`、`join_rules.group_ids`；alembic/versions/0033_groups.py；`model_catalog` 加兩欄
+- [X] T004 tests/unit/test_module_boundaries.py 登記新檔案，不新增例外
 
 ## Phase 3: User Story 1 — 用群組取代標籤（P1）
 
 **Independent Test**: 轉換前後逐人比對能用的模型，完全相同。
 
-- [ ] T005 [P] [US1] 失敗測試 tests/contract/test_admin_groups_api.py、tests/unit/test_model_access_groups.py
-- [ ] T006 [US1] src/ai_api/services/groups.py：建立、加入、移出、影響計算；src/ai_api/services/model_access.py 改讀群組
-- [ ] T007 [US1] src/ai_api/api/admin_groups.py；admin_model_access.py、admin_diagnose.py、admin_catalog.py、admin_members.py、usage.py、cli/load_models.py 改用群組；移除 admin_tags.py、services/member_tags.py
-- [ ] T008 [P] [US1] 失敗測試 frontend/src/__tests__/admin-groups.test.tsx
-- [ ] T009 [US1] frontend/src/routes/admin/groups.tsx、group-detail.tsx；成員、模型、用量頁改用群組；移除標籤頁；選單與舊網址轉址
+- [X] T005 [P] [US1] 失敗測試 tests/contract/test_admin_groups_api.py、tests/unit/test_model_access_groups.py
+- [X] T006 [US1] src/ai_api/services/groups.py：建立、加入、移出、影響計算；src/ai_api/services/model_access.py 改讀群組
+- [X] T007 [US1] src/ai_api/api/admin_groups.py；admin_model_access.py、admin_diagnose.py、admin_catalog.py、admin_members.py、usage.py、cli/load_models.py 改用群組；移除 admin_tags.py、services/member_tags.py
+- [X] T008 [P] [US1] 失敗測試 frontend/src/__tests__/admin-groups.test.tsx
+- [X] T009 [US1] frontend/src/routes/admin/groups.tsx、group-detail.tsx；成員、模型、用量頁改用群組；移除標籤頁；選單與舊網址轉址
 
 ## Phase 4: User Story 4 — 自動加入規則（P2，隨 A 上線）
 
 **Independent Test**: 多種帳號登入後加入的群組與預覽一致。
 
-- [ ] T010 [P] [US4] 失敗測試 tests/unit/test_join_rules.py、tests/integration/test_join_rules_login.py（含未驗證 email、手動移出、規則故障、暫時帳號略過）
-- [ ] T011 [US4] src/ai_api/services/join_rules.py；auth/google_oidc.py 缺少驗證欄位視為未驗證；api/auth.py、services/members.py 套用；移除 services/tag_rules.py、api/admin_tag_rules.py
-- [ ] T012 [US4] api/admin_groups.py 的規則端點；frontend/src/routes/admin/join-rules.tsx 與測試
+- [X] T010 [P] [US4] 失敗測試 tests/unit/test_join_rules.py、tests/integration/test_join_rules_login.py（含未驗證 email、手動移出、規則故障、暫時帳號略過）
+- [X] T011 [US4] src/ai_api/services/join_rules.py；auth/google_oidc.py 缺少驗證欄位視為未驗證；api/auth.py、services/members.py 套用；移除 services/tag_rules.py、api/admin_tag_rules.py
+- [X] T012 [US4] api/admin_groups.py 的規則端點；frontend/src/routes/admin/join-rules.tsx 與測試
 - [ ] T013 [US1] [US4] 全套測試、本機逐頁量測、部署 A、與 T001 逐人比對
 
 ## Phase 5: User Story 3 — 一條百分比涵蓋所有額度（P1）

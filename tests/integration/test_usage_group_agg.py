@@ -16,11 +16,11 @@ from ai_api.models import (
     CallOutcome,
     CallRecord,
     Credential,
+    Group,
+    GroupMember,
     Member,
     MemberProvider,
     MemberStatus,
-    MemberTag,
-    TagSource,
 )
 
 
@@ -127,14 +127,14 @@ async def _tag(member_id: str, *tags: str) -> None:
     now = datetime.now(UTC)
     async with sm() as s:
         for t in tags:
+            await s.merge(Group(id=t, name=t, created_at=now, created_by="test"))
             s.add(
-                MemberTag(
+                GroupMember(
                     member_id=member_id,
-                    tag=t,
+                    group_id=t,
                     added_by="test",
                     added_at=now,
-                    source=TagSource.manual,
-                    rule_id=None,
+                    source="manual",
                 )
             )
         await s.commit()
@@ -161,10 +161,10 @@ async def test_tag_aggregation_equals_member_sum(
     await _tag(b, "class-101")
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage?group_by=tag&from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage?group_by=group&from={from_}&to={to}", headers=admin_headers
     )
     assert r.status_code == 200, r.text
-    assert r.json()["group_by"] == "tag"
+    assert r.json()["group_by"] == "group"
     items = {it["group_key"]: it for it in r.json()["items"]}
     assert items["class-101"]["total_tokens"] == 1500  # 1000 + 500
     assert items["class-101"]["call_count"] == 10
@@ -183,7 +183,7 @@ async def test_tag_respects_time_range(
     await _add_call_at(a, "gpt-4o-mini", 9999, datetime.now(UTC) - timedelta(hours=10))
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage?group_by=tag&from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage?group_by=group&from={from_}&to={to}", headers=admin_headers
     )
     items = {it["group_key"]: it for it in r.json()["items"]}
     assert items["class-101"]["total_tokens"] == 1000  # out-of-range 9999 excluded
@@ -202,7 +202,7 @@ async def test_tag_service_only_filter(
     await _tag(nonsvc, "bots")
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage?group_by=tag&service_only=true&from={from_}&to={to}",
+        f"/admin/usage?group_by=group&service_only=true&from={from_}&to={to}",
         headers=admin_headers,
     )
     items = {it["group_key"]: it for it in r.json()["items"]}
@@ -220,7 +220,7 @@ async def test_multi_tag_member_counts_in_each(
     await _tag(c, "class-101", "資訊社")  # member in TWO tags
     from_, to = _range()
     r = await app_client.get(
-        f"/admin/usage?group_by=tag&from={from_}&to={to}", headers=admin_headers
+        f"/admin/usage?group_by=group&from={from_}&to={to}", headers=admin_headers
     )
     items = {it["group_key"]: it for it in r.json()["items"]}
     # C's 300 counts in BOTH tags (intended overlap)

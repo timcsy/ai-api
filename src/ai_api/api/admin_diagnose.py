@@ -14,34 +14,15 @@ from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.models import (
     Member,
     MemberStatus,
-    MemberTag,
     ModelCatalog,
-    ProviderCredential,
-    ProviderCredentialStatus,
 )
-from ai_api.services.model_access import evaluate_visibility
+from ai_api.services.model_access import ModelAccessService
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
 
 def _err(code: str, message: str) -> dict[str, Any]:
     return {"error": {"code": code, "message": message}}
-
-
-async def _active_providers(session: AsyncSession) -> set[str]:
-    q = await session.execute(
-        select(ProviderCredential.provider).where(
-            ProviderCredential.status == ProviderCredentialStatus.active
-        ).distinct()
-    )
-    return set(q.scalars().all())
-
-
-async def _member_tags(session: AsyncSession, member_id: str) -> set[str]:
-    q = await session.execute(
-        select(MemberTag.tag).where(MemberTag.member_id == member_id)
-    )
-    return set(q.scalars().all())
 
 
 @router.get("/diagnose/visibility")
@@ -57,9 +38,7 @@ async def diagnose_visibility(
     if model is None:
         raise HTTPException(status_code=404, detail=_err("not_found", "model not found"))
 
-    tags = await _member_tags(session, member_id)
-    providers = await _active_providers(session)
-    return evaluate_visibility(model, member_tags=tags, active_providers=providers)
+    return (await ModelAccessService(session).explain(member, [model]))[0]
 
 
 @router.get("/members/{member_id}/visible-models")
@@ -74,17 +53,6 @@ async def list_visible_models(
         # disabled members see nothing
         return []
 
-    tags = await _member_tags(session, member_id)
-    providers = await _active_providers(session)
-    models_q = await session.execute(
-        select(ModelCatalog).order_by(ModelCatalog.slug)
-    )
-    out: list[dict[str, Any]] = []
-    for m in models_q.scalars().all():
-        if evaluate_visibility(m, member_tags=tags, active_providers=providers)["visible"]:
-            out.append({
-                "slug": m.slug,
-                "display_name": m.display_name,
-                "provider": m.provider,
-            })
-    return out
+    models = list(await session.scalars(select(ModelCatalog).order_by(ModelCatalog.slug)))
+    visible = await ModelAccessService(session).visible_to_member(member, models)
+    return [{"slug": m.slug, "display_name": m.display_name, "provider": m.provider} for m in visible]

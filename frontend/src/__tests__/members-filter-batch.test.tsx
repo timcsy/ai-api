@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -15,8 +15,8 @@ function json(status: number, body: unknown): Response {
 }
 
 const MEMBERS = [
-  { id: "m1", email: "alice@x.com", provider: "external", status: "active", is_admin: false, created_at: "2026-06-01T00:00:00Z", has_password: false, tags: ["class-a"] },
-  { id: "m2", email: "bob@x.com", provider: "local_password", status: "active", is_admin: false, created_at: "2026-06-01T00:00:00Z", has_password: true, tags: ["class-b"] },
+  { id: "m1", email: "alice@x.com", provider: "external", status: "active", is_admin: false, created_at: "2026-06-01T00:00:00Z", has_password: false, groups: [{ id: "ga", name: "class-a" }] },
+  { id: "m2", email: "bob@x.com", provider: "local_password", status: "active", is_admin: false, created_at: "2026-06-01T00:00:00Z", has_password: true, groups: [{ id: "gb", name: "class-b" }] },
 ];
 
 function mockFetch(handler?: (url: string, init?: RequestInit) => Response | undefined) {
@@ -26,7 +26,7 @@ function mockFetch(handler?: (url: string, init?: RequestInit) => Response | und
     const custom = handler?.(url, init);
     if (custom) return custom;
     if (url.endsWith("/admin/members") && method === "GET") return json(200, MEMBERS);
-    if (url.includes("/tags")) return json(200, []);
+    if (url.endsWith("/admin/groups")) return json(200, [{ id: "g3", name: "三年級", active: true, member_count: 0 }]);
     return json(200, {});
   });
 }
@@ -81,10 +81,10 @@ describe("<AdminMembersPage /> filter + batch ops", () => {
     expect((body as { member_ids: string[] }).member_ids.sort()).toEqual(["m1", "m2"]);
   });
 
-  it("batch tags dialog posts add tags", async () => {
+  it("batch groups dialog posts the chosen group ids", async () => {
     let body: unknown = null;
     mockFetch((url, init) => {
-      if (url.endsWith("/admin/members/bulk-tags")) {
+      if (url.endsWith("/admin/members/bulk-groups")) {
         body = JSON.parse((init?.body as string) ?? "{}");
         return json(200, { changed: 1, failed: 0, results: [] });
       }
@@ -96,11 +96,12 @@ describe("<AdminMembersPage /> filter + batch ops", () => {
 
     const checkboxes = screen.getAllByRole("checkbox");
     await user.click(checkboxes[1]!); // first row
-    await user.click(screen.getByRole("button", { name: "批次標籤" }));
+    await user.click(screen.getByRole("button", { name: "批次群組" }));
 
-    await user.type(await screen.findByPlaceholderText(/以空白或逗號分隔/), "grade-3");
+    const add = await screen.findByRole("group", { name: "加入" });
+    await user.click(await within(add).findByRole("button", { name: "三年級" }));
     await user.click(screen.getByRole("button", { name: "套用" }));
     await waitFor(() => expect(body).not.toBeNull());
-    expect((body as { add: string[] }).add).toEqual(["grade-3"]);
+    expect((body as { add: string[] }).add).toEqual(["g3"]);
   });
 });

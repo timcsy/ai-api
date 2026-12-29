@@ -19,6 +19,7 @@ from ai_api.config import get_settings
 from ai_api.db import dispose_engine, get_sessionmaker
 from ai_api.models import DefaultAccess, ModelCatalog
 from ai_api.observability.logging import setup_logging
+from ai_api.services.groups import GroupService
 from ai_api.services.model_catalog import CatalogYAML
 
 
@@ -60,6 +61,7 @@ async def _load(path: Path) -> tuple[int, int]:
     inserted = 0
     updated = 0
     async with sm() as s:
+        groups = GroupService(s)
         for entry in doc.models:
             existing = await s.get(ModelCatalog, entry.slug)
             if existing is None:
@@ -82,8 +84,8 @@ async def _load(path: Path) -> tuple[int, int]:
                         status=entry.status.lower(),
                         deprecation_note=entry.deprecation_note,
                         default_access=DefaultAccess(entry.default_access),
-                        allowed_tags=list(entry.allowed_tags),
-                        denied_tags=list(entry.denied_tags),
+                        allowed_groups=await groups.ids_named(entry.allowed_groups),
+                        denied_groups=await groups.ids_named(entry.denied_groups),
                         created_at=now,
                         updated_at=now,
                     )
@@ -106,8 +108,8 @@ async def _load(path: Path) -> tuple[int, int]:
                 existing.status = entry.status.lower()
                 existing.deprecation_note = entry.deprecation_note
                 existing.default_access = DefaultAccess(entry.default_access)
-                existing.allowed_tags = list(entry.allowed_tags)
-                existing.denied_tags = list(entry.denied_tags)
+                existing.allowed_groups = await groups.ids_named(entry.allowed_groups)
+                existing.denied_groups = await groups.ids_named(entry.denied_groups)
                 existing.updated_at = now
                 updated += 1
         await s.commit()

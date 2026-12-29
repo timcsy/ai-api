@@ -15,7 +15,7 @@ const MODEL = {
   description: "", context_window: 128000, cost_tier: "medium", status: "active",
   modality_input: ["text", "image"], modality_output: ["text"],
   capabilities: ["chat", "vision", "function_calling", "prompt_caching"],
-  recommended_for: [], tags: [], default_access: "open", allowed_tags: [], denied_tags: [],
+  recommended_for: [], tags: [], default_access: "open", allowed_groups: [], denied_groups: [],
   self_service_enabled: false, self_service_default_quota: null,
   price: { input_per_1k: "0.0025", output_per_1k: "0.01" },
   litellm_sync: {

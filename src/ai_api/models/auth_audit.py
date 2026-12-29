@@ -49,6 +49,13 @@ class AuditEventType(enum.StrEnum):
     member_tag_added = "member_tag_added"
     member_tag_removed = "member_tag_removed"
     member_tag_bulk_added = "member_tag_bulk_added"
+    # Spec 063: groups and the rules that fill them
+    group_created = "group_created"
+    group_updated = "group_updated"
+    group_deleted = "group_deleted"
+    group_members_added = "group_members_added"
+    group_members_removed = "group_members_removed"
+    join_rule_changed = "join_rule_changed"
     model_access_policy_updated = "model_access_policy_updated"
     # Phase 6: self-service allocation
     self_service_claimed = "self_service_claimed"

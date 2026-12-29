@@ -15,9 +15,9 @@ from ai_api.models.call_record import CallOutcome, CallRecord
 from ai_api.models.credential import Credential
 from ai_api.models.credential_allocation import CredentialAllocation
 from ai_api.models.device_authorization import DeviceAuthorization, DeviceAuthStatus
+from ai_api.models.group import Group, GroupMember, JoinedBy, JoinRule
 from ai_api.models.invitation import InvitationToken
 from ai_api.models.member import Member, MemberProvider, MemberStatus
-from ai_api.models.member_tag import MemberTag, TagSource
 from ai_api.models.model_catalog import DefaultAccess, ModelCatalog
 from ai_api.models.notification import (
     NotificationConfig,
@@ -38,7 +38,6 @@ from ai_api.models.rebalance_log import RebalanceLog
 from ai_api.models.self_service_lock import SelfServiceReclaimLock
 from ai_api.models.session import Session, SessionStatus
 from ai_api.models.stored_response import StoredResponse
-from ai_api.models.tag_rule import MatcherType, TagRule
 
 __all__ = [
     "DEFAULT_ORG_ID",
@@ -62,12 +61,14 @@ __all__ = [
     "DeviceAuthStatus",
     "DeviceAuthorization",
     "EmailWhitelist",
+    "Group",
+    "GroupMember",
     "InvitationToken",
-    "MatcherType",
+    "JoinRule",
+    "JoinedBy",
     "Member",
     "MemberProvider",
     "MemberStatus",
-    "MemberTag",
     "ModelCatalog",
     "NotificationConfig",
     "NotificationConfigStatus",
@@ -92,6 +93,4 @@ __all__ = [
     "SourceRestriction",
     "SpendingAlert",
     "StoredResponse",
-    "TagRule",
-    "TagSource",
 ]

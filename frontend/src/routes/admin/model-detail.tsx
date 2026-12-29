@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { GroupPicker } from "@/components/group-picker";
 import { Link, useLocation } from "react-router-dom";
 
 import { useMoney } from "@/contexts/money";
@@ -85,8 +86,8 @@ interface CatalogModel {
   recommended_for: string[];
   tags: string[];
   default_access: "open" | "restricted";
-  allowed_tags: string[];
-  denied_tags: string[];
+  allowed_groups: string[];
+  denied_groups: string[];
   self_service_enabled: boolean;
   self_service_default_quota: number | null;
   provider_credential_id?: string | null;
@@ -156,18 +157,16 @@ export function AdminModelDetailPage() {
     : undefined;
 
   const [defaultAccess, setDefaultAccess] = React.useState<"open" | "restricted">("open");
-  const [allowedTags, setAllowedTags] = React.useState<string[]>([]);
-  const [deniedTags, setDeniedTags] = React.useState<string[]>([]);
-  const [allowInput, setAllowInput] = React.useState("");
-  const [denyInput, setDenyInput] = React.useState("");
+  const [allowed, setAllowed] = React.useState<string[]>([]);
+  const [denied, setDenied] = React.useState<string[]>([]);
   const [ssEnabled, setSsEnabled] = React.useState(false);
   const [ssQuota, setSsQuota] = React.useState("");
   const seededRef = React.useRef(false);
   React.useEffect(() => {
     if (model && !seededRef.current) {
       setDefaultAccess(model.default_access);
-      setAllowedTags([...model.allowed_tags]);
-      setDeniedTags([...model.denied_tags]);
+      setAllowed([...model.allowed_groups]);
+      setDenied([...model.denied_groups]);
       setSsEnabled(model.self_service_enabled);
       setSsQuota(model.self_service_default_quota?.toString() ?? "");
       seededRef.current = true;
@@ -190,15 +189,22 @@ export function AdminModelDetailPage() {
     onError: (e) => toast({ title: "更新失敗", description: e.message, variant: "destructive" }),
   });
 
+  const policy = JSON.stringify({
+    default_access: defaultAccess,
+    allowed_groups: allowed,
+    denied_groups: denied,
+  });
+  const reach = useQuery<{ visible_member_count: number; total_active_members: number }, ApiError>({
+    queryKey: ["admin", "access-preview", slug, policy],
+    queryFn: () => api(`/admin/catalog/models/${slug}/access-preview`, { method: "POST", body: policy }),
+    enabled: !!model,
+  });
+
   const patchMut = useMutation<unknown, ApiError, void>({
     mutationFn: () =>
       api(`/admin/catalog/models/${slug}/access`, {
         method: "PATCH",
-        body: JSON.stringify({
-          default_access: defaultAccess,
-          allowed_tags: allowedTags,
-          denied_tags: deniedTags,
-        }),
+        body: policy,
       }),
     onSuccess: () => {
       toast({ title: "存取規則已更新" });
@@ -284,21 +290,6 @@ export function AdminModelDetailPage() {
 
   const [editBasicsOpen, setEditBasicsOpen] = React.useState(false);
   const [checkOpen, setCheckOpen] = React.useState(false);
-
-  const addTag = (
-    list: string[],
-    setList: (v: string[]) => void,
-    input: string,
-    setInput: (v: string) => void,
-  ) => {
-    const t = input.trim().toLowerCase();
-    if (!t || !/^[a-z][a-z0-9_-]{0,63}$/.test(t)) {
-      toast({ title: "標籤格式錯誤", variant: "destructive" });
-      return;
-    }
-    if (!list.includes(t)) setList([...list, t]);
-    setInput("");
-  };
 
   if (modelsQuery.isLoading) {
     return <div className="container mx-auto py-8">載入中…</div>;
@@ -473,14 +464,14 @@ export function AdminModelDetailPage() {
       {/* 2. 存取規則 */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">存取規則</CardTitle>
+          <CardTitle className="text-lg">誰可以用</CardTitle>
           <CardDescription>
-            設定後即時生效。成員下一次呼叫目錄或 proxy 立刻看到新規則。
+            套用後立刻生效。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <Label>預設可見性</Label>
+            <Label>對象</Label>
             <RadioGroup
               value={defaultAccess}
               onValueChange={(v) => setDefaultAccess(v as "open" | "restricted")}
@@ -489,39 +480,29 @@ export function AdminModelDetailPage() {
               <div className="flex items-center gap-2">
                 <RadioGroupItem id="da-open" value="open" />
                 <Label htmlFor="da-open" className="font-normal text-sm">
-                  開放 — 所有使用中的成員可見（被 denied_tags 命中者除外）
+                  所有人，除了下面排除的群組
                 </Label>
               </div>
               <div className="flex items-center gap-2">
                 <RadioGroupItem id="da-restricted" value="restricted" />
                 <Label htmlFor="da-restricted" className="font-normal text-sm">
-                  限定 — 只有命中 allowed_tags 的成員可見
+                  只有指定的群組
                 </Label>
               </div>
             </RadioGroup>
           </div>
 
-          <TagsEditor
-            label="允許標籤"
-            tags={allowedTags}
-            input={allowInput}
-            setInput={setAllowInput}
-            onAdd={() => addTag(allowedTags, setAllowedTags, allowInput, setAllowInput)}
-            onRemove={(t) => setAllowedTags(allowedTags.filter((x) => x !== t))}
-            variant="secondary"
-          />
+          {defaultAccess === "restricted" && (
+            <GroupPicker label="可以用的群組" value={allowed} onChange={setAllowed} />
+          )}
+          <GroupPicker label="不能用的群組" hint="同時在兩邊的人，以不能用為準。" value={denied} onChange={setDenied} />
 
-          <TagsEditor
-            label="拒絕標籤（優先於允許）"
-            tags={deniedTags}
-            input={denyInput}
-            setInput={setDenyInput}
-            onAdd={() => addTag(deniedTags, setDeniedTags, denyInput, setDenyInput)}
-            onRemove={(t) => setDeniedTags(deniedTags.filter((x) => x !== t))}
-            variant="destructive"
-          />
-
-          <div className="pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            {reach.data && (
+              <p className="text-sm" aria-live="polite">
+                {reach.data.total_active_members} 位成員中，{reach.data.visible_member_count} 位可以用。
+              </p>
+            )}
             <Button onClick={() => patchMut.mutate()} disabled={patchMut.isPending}>
               {patchMut.isPending ? "套用中…" : "套用"}
             </Button>
@@ -814,61 +795,5 @@ function EditBasicsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function TagsEditor({
-  label,
-  tags,
-  input,
-  setInput,
-  onAdd,
-  onRemove,
-  variant,
-}: {
-  label: string;
-  tags: string[];
-  input: string;
-  setInput: (v: string) => void;
-  onAdd: () => void;
-  onRemove: (t: string) => void;
-  variant: "secondary" | "destructive";
-}) {
-  return (
-    <div>
-      <Label>{label}</Label>
-      <div className="flex gap-2 mt-1">
-        <Input
-          placeholder="標籤名稱"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              onAdd();
-            }
-          }}
-        />
-        <Button type="button" variant="outline" onClick={onAdd}>加入</Button>
-      </div>
-      <div className="flex flex-wrap gap-1 mt-2">
-        {tags.length === 0 ? (
-          <p className="text-xs text-muted-foreground">尚未指定</p>
-        ) : (
-          tags.map((t) => (
-            <Badge key={t} variant={variant} className="cursor-pointer text-xs">
-              {t}
-              <button
-                type="button"
-                className="ml-1 hover:underline"
-                onClick={() => onRemove(t)}
-              >
-                ✕
-              </button>
-            </Badge>
-          ))
-        )}
-      </div>
-    </div>
   );
 }

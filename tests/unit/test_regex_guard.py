@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from ai_api.services.tag_rules import UnsafeRegexError, guard_regex
+from ai_api.services.join_rules import UnsafeRegexError, guard_regex
 
 
 def test_valid_pattern_passes_and_is_anchored():
@@ -35,3 +35,10 @@ def test_too_many_quantifiers_rejected():
 def test_uncompilable_pattern_rejected():
     with pytest.raises(UnsafeRegexError):
         guard_regex(r"[unterminated")
+
+
+@pytest.mark.parametrize("pattern", [r"((a+))+b", r"(a|a)*b", r".*.*.*.*b", r"(a)\1", ""])
+def test_slow_patterns_rejected(pattern):
+    # Patterns run at every sign-in, so none may take long on a hostile name.
+    with pytest.raises(UnsafeRegexError):
+        guard_regex(pattern)

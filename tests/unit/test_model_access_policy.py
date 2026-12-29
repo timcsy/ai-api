@@ -8,14 +8,14 @@ from ai_api.services.model_access import access_policy_allows
 
 
 def _model(default: DefaultAccess, allowed: list[str], denied: list[str]):
-    return SimpleNamespace(default_access=default, allowed_tags=allowed, denied_tags=denied)
+    return SimpleNamespace(default_access=default, allowed_groups=allowed, denied_groups=denied)
 
 
 def test_open_no_tags_passes() -> None:
     assert access_policy_allows(_model(DefaultAccess.open, [], []), set()) is True
 
 
-def test_restricted_no_tags_blocks() -> None:
+def test_restricted_no_groups_blocks() -> None:
     assert access_policy_allows(_model(DefaultAccess.restricted, [], []), set()) is False
 
 

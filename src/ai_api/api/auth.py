@@ -36,6 +36,7 @@ from ai_api.models import (
     MemberStatus,
     OidcState,
 )
+from ai_api.services.join_rules import JoinRuleService
 
 router = APIRouter()
 
@@ -204,6 +205,7 @@ async def oidc_callback(
     if member.status != MemberStatus.active:
         return _error_response("disabled", "account disabled", 401)
 
+    await JoinRuleService(session).on_sign_in(member)
     issued = await sessions.create_session(
         session,
         member.id,
@@ -253,10 +255,6 @@ async def _find_or_create_oidc_member(
     )
     session.add(new)
     await session.flush()
-    # Phase 5.2: auto-tag new members by admin-defined rules (first registration only).
-    from ai_api.services.tag_rules import TagRuleService
-
-    await TagRuleService(session).apply_to_new_member(new.id, new.email)
     return new
 
 
@@ -321,6 +319,7 @@ async def local_login(
         return _error_response("invalid_credentials", "invalid email or password", 401)
 
     await record_attempt(session, email, AttemptOutcome.success, source_ip=ip)
+    await JoinRuleService(session).on_sign_in(member)
     issued = await sessions.create_session(
         session,
         member.id,
@@ -408,6 +407,7 @@ async def invitation_accept(
         source_ip=_client_ip(request),
     )
 
+    await JoinRuleService(session).on_sign_in(member)
     issued = await sessions.create_session(
         session,
         member.id,

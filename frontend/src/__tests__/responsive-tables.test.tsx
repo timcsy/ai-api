@@ -45,7 +45,6 @@ describe("responsive tables (Phase 16 US3)", () => {
   it("members table carries .responsive-table + data-label on every body cell", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : (input as Request).url;
-      if (/\/admin\/members\/[^/]+\/tags/.test(url)) return jsonResponse(200, []);
       if (url.includes("/admin/members")) {
         return jsonResponse(200, [
           {

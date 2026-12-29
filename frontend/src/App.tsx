@@ -25,9 +25,9 @@ import { AdminPricesPage } from "@/routes/admin/prices";
 import { AdminProvidersPage } from "@/routes/admin/providers";
 import { AdminBudgetPage } from "@/routes/admin/budget";
 import { AdminQuotaPoolPage } from "@/routes/admin/quota-pool";
-import { AdminTagDetailPage } from "@/routes/admin/tag-detail";
-import { AdminTagRulesPage } from "@/routes/admin/tag-rules";
-import { AdminTagsPage } from "@/routes/admin/tags";
+import { AdminGroupDetailPage } from "@/routes/admin/group-detail";
+import { AdminGroupsPage } from "@/routes/admin/groups";
+import { AdminJoinRulesPage } from "@/routes/admin/join-rules";
 import {
   AdminRebalanceLogDetailPage,
   AdminRebalanceLogListPage,
@@ -93,9 +93,9 @@ export function App() {
                 <Route path="/admin/access" element={<AdminAccessPage />} />
                 <Route path="/admin/oauth" element={<AdminOAuthPage />} />
                 <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
-                <Route path="/admin/tag" element={<AdminTagsPage />} />
-                <Route path="/admin/tag/rules" element={<AdminTagRulesPage />} />
-                <Route path="/admin/tag/:name" element={<AdminTagDetailPage />} />
+                <Route path="/admin/group" element={<AdminGroupsPage />} />
+                <Route path="/admin/group/rules" element={<AdminJoinRulesPage />} />
+                <Route path="/admin/group/:id" element={<AdminGroupDetailPage />} />
 
                 <Route path="/admin/observability">
                   <Route path="usage" element={<AdminUsagePage />} />

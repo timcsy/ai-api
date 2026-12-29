@@ -32,8 +32,8 @@ async def _seed_model(slug: str, provider: str, default_access: DefaultAccess, a
             status="active",
             deprecation_note=None,
             default_access=default_access,
-            allowed_tags=allowed,
-            denied_tags=denied,
+            allowed_groups=allowed,
+            denied_groups=denied,
             created_at=now,
             updated_at=now,
         ))

@@ -33,7 +33,7 @@ async def _seed_model(
                 capabilities=[], context_window=1024, cost_tier="low",
                 recommended_for=[], tags=[], example_request={}, official_doc_url=None,
                 status="active", deprecation_note=None, created_at=now, updated_at=now,
-                default_access=default_access, allowed_tags=allowed or [], denied_tags=[],
+                default_access=default_access, allowed_groups=allowed or [], denied_groups=[],
                 self_service_enabled=enabled, self_service_default_quota=quota,
             )
         )
@@ -177,7 +177,7 @@ async def _seed_caps(slug: str, capabilities: list[str]) -> None:
             capabilities=capabilities, context_window=1024, cost_tier="low",
             recommended_for=[], tags=[], example_request={}, official_doc_url=None,
             status="active", deprecation_note=None, created_at=now, updated_at=now,
-            default_access="open", allowed_tags=[], denied_tags=[],
+            default_access="open",
             self_service_enabled=False, self_service_default_quota=None,
         ))
         await s.commit()
