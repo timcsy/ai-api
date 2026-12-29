@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { DescribeRules, type RuleDraft } from "@/components/describe-rules";
 import { GroupPicker } from "@/components/group-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ export function AdminJoinRulesPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [editing, setEditing] = React.useState<JoinRule | "new" | null>(null);
+  const [draft, setDraft] = React.useState<RuleDraft | null>(null);
   const [asking, setAsking] = React.useState<{ rule: JoinRule; action: "delete" | "take-out" } | null>(null);
   const groups = useGroups();
   const rules = useQuery<JoinRule[], ApiError>({
@@ -86,6 +88,8 @@ export function AdminJoinRulesPage() {
         </div>
         <Button onClick={() => setEditing("new")}>新增規則</Button>
       </div>
+
+      <DescribeRules onPick={setDraft} />
 
       {rules.error && <p className="text-sm text-destructive">讀不到規則：{rules.error.message}</p>}
       {rules.isLoading && <p className="text-sm text-muted-foreground">載入中…</p>}
@@ -143,6 +147,8 @@ export function AdminJoinRulesPage() {
         <RuleForm rule={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />
       )}
 
+      {draft && <RuleForm rule={null} draft={draft} onClose={() => setDraft(null)} onSaved={refresh} />}
+
       <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -191,16 +197,27 @@ interface Preview {
   members: { id: string; email: string; display_name: string | null }[];
 }
 
-function RuleForm({ rule, onClose, onSaved }: { rule: JoinRule | null; onClose: () => void; onSaved: () => void }) {
-  const old = rule?.conditions ?? {};
+function RuleForm({
+  rule,
+  draft,
+  onClose,
+  onSaved,
+}: {
+  rule: JoinRule | null;
+  draft?: RuleDraft;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const from = rule ?? draft;
+  const old = from?.conditions ?? {};
   const oldKind = Object.keys(old).find(isNameKind);
-  const [name, setName] = React.useState(rule?.name ?? "");
+  const [name, setName] = React.useState(from?.name ?? "");
   const [everyone, setEveryone] = React.useState(!!old.everyone);
   const [signin, setSignin] = React.useState<string>(old.signin ?? "any");
   const [domain, setDomain] = React.useState(old.email_domain ?? "");
   const [kind, setKind] = React.useState<NameKind>(oldKind ?? "name_starts");
   const [text, setText] = React.useState(oldKind ? plainPattern(old[oldKind] ?? "") : "");
-  const [groupIds, setGroupIds] = React.useState<string[]>(rule?.group_ids ?? []);
+  const [groupIds, setGroupIds] = React.useState<string[]>(from?.group_ids ?? []);
   const [apply, setApply] = React.useState(true);
 
   // Conditions this form has no field for (converted from old rules) are kept.
@@ -235,7 +252,11 @@ function RuleForm({ rule, onClose, onSaved }: { rule: JoinRule | null; onClose: 
 
   const save = useMutation<unknown, ApiError>({
     mutationFn: async () => {
-      const values = JSON.stringify({ name: name.trim(), ...JSON.parse(body) });
+      const values = JSON.stringify({
+        name: name.trim(),
+        ...JSON.parse(body),
+        ...(draft && { description: draft.description }),
+      });
       const saved = await api<JoinRule>(rule ? `/admin/join-rules/${rule.id}` : "/admin/join-rules", {
         method: rule ? "PATCH" : "POST",
         body: values,
@@ -249,15 +270,18 @@ function RuleForm({ rule, onClose, onSaved }: { rule: JoinRule | null; onClose: 
       onClose();
     },
   });
+  const unseen = Object.keys(old).some((k) => k === "email_suffix" || (isNameKind(k) && k !== oldKind));
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{rule ? "編輯規則" : "新增規則"}</DialogTitle>
+          <DialogTitle>{rule ? "編輯規則" : draft ? "檢查規則" : "新增規則"}</DialogTitle>
           <DialogDescription>填了的條件都要符合才算。</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {rule?.description && <p className="break-words text-sm text-muted-foreground">原本的描述：{rule.description}</p>}
+          {unseen && <p className="break-words rounded-md border p-2 text-sm">完整條件：{describeConditions(old)}</p>}
           <div>
             <Label htmlFor="r-name">規則名稱</Label>
             <Input id="r-name" className="mt-1" maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />

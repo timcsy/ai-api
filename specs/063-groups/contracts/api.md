@@ -19,7 +19,8 @@
 | POST | /admin/join-rules/{id}/apply | 套用到既有成員 |
 | DELETE | /admin/join-rules/{id}/members | 移出由這條規則加入的人 |
 | POST | /admin/join-rules/draft（C） | `{description}` → `{rules[], questions[]}`；不寫入 |
-| POST | /admin/groups/suggest（C） | `{roster, consent: true}` → 建議；不寫入 |
+| GET | /admin/join-rules/writer（C） | `{model}`：會由哪個模型處理；沒有設定時是 null |
+| POST | /admin/groups/suggest（C） | `{roster, consent: true}` → `{groups[], unplaced[], unknown[], questions[]}`；找不到帳號的行不送出；不寫入 |
 | POST | /admin/members/{id}/make-permanent（B） | 暫時帳號轉一般成員 |
 
 `PATCH /admin/catalog/models/{slug}/access` 改收 `allowed_groups`、`denied_groups`；影響預覽端點同步改用群組。

@@ -141,7 +141,22 @@ async def _check(
             # So the reject also shows in the key's own call list.
             await AllocationService(session).first_scope_allocation(credential),
         )
+    return await _check_entry(session, settings, allocation)
 
+
+async def preflight_for_member(
+    session: AsyncSession, *, settings: Any, member_id: str, slug: str
+) -> PreflightSuccess | PreflightRejection:
+    """The same checks for a call the platform makes for someone, without a key."""
+    allocation = await AccessService(session).resolve_for_member(member_id, slug)
+    if allocation is None:
+        return PreflightRejection("model_mismatch", f"{slug} 沒有開放給你使用。", 403)
+    return await _check_entry(session, settings, allocation)
+
+
+async def _check_entry(
+    session: AsyncSession, settings: Any, allocation: Allocation
+) -> PreflightSuccess | PreflightRejection:
     # Canonical model = the allocation's provider-prefixed slug. Provider routing,
     # catalog lookup and the upstream call all key off this, so a bare Codex slug
     # (gpt-5.4) behaves exactly like its scoped azure/gpt-5.4.

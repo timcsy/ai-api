@@ -186,7 +186,7 @@ class AccessService:
         scope = await self._scope(credential)
         entry = scope.entry(slug)
         if entry is None:
-            entry = await self._first_use(credential, scope.open[slug]) if slug in scope.open else None
+            entry = await self._first_use(credential.member_id, scope.open[slug]) if slug in scope.open else None
         if entry is not None and slug not in scope.linked:
             self._s.add(
                 CredentialAllocation(
@@ -196,8 +196,18 @@ class AccessService:
         await self._s.commit()
         return entry
 
-    async def _first_use(self, credential: Credential, model: ModelCatalog) -> Allocation:
-        member = await self._s.get_one(Member, credential.member_id)
+    async def resolve_for_member(self, member_id: str, slug: str) -> Allocation | None:
+        """Like `resolve`, for a call the platform makes for someone, without a key."""
+        await self._s.execute(select(Member.id).where(Member.id == member_id).with_for_update())
+        scope = await self._person_scope(member_id, {})
+        entry = scope.entry(slug)
+        if entry is None and slug in scope.open:
+            entry = await self._first_use(member_id, scope.open[slug])
+        await self._s.commit()
+        return entry
+
+    async def _first_use(self, member_id: str, model: ModelCatalog) -> Allocation:
+        member = await self._s.get_one(Member, member_id)
         entry = Allocation(
             id=str(ULID()),
             member_id=member.id,

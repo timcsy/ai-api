@@ -153,3 +153,66 @@ describe("join rules", () => {
     });
   });
 });
+
+describe("help from a model", () => {
+  const G2 = { ...base, id: "g2", name: "乙組", member_count: 0 };
+  const writer = { "GET /admin/groups": [G1, G2], "GET /admin/join-rules": [], "GET /admin/join-rules/writer": { model: "Day" } };
+
+  it("a description becomes drafts and questions; saving still goes through the preview", async () => {
+    const calls = serve({
+      ...writer,
+      "POST /admin/join-rules/draft": {
+        rules: [{ name: "學員", conditions: { name_pattern: "^(?:s\\d+)$" }, group_ids: ["g1"] }],
+        questions: ["工作人員用哪個網域？"],
+      },
+      "POST /admin/join-rules/preview": { matched: 1, joining: 0, already_in: 1, taken_out: 0, members: [] },
+      "POST /admin/join-rules": RULE,
+    });
+    const user = show("/admin/group/rules");
+    await user.type(await screen.findByLabelText("描述規則"), "s 加數字是學員");
+    await user.click(screen.getByRole("button", { name: "產生規則" }));
+    expect(await screen.findByText("工作人員用哪個網域？")).toBeInTheDocument();
+    expect(screen.getByText("帳號符合樣式 s\\d+")).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/admin/join-rules" && c.method === "POST")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "看影響誰，再儲存" }));
+    expect(await screen.findByText(/有 1 人符合/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/admin/join-rules" && c.method === "POST")?.body).toEqual({
+      name: "學員", conditions: { name_pattern: "s\\d+" }, group_ids: ["g1"], description: "s 加數字是學員",
+    }));
+  });
+
+  it("without a default model it says what to set, and typing rules still works", async () => {
+    serve({ ...writer, "GET /admin/join-rules/writer": { model: null } });
+    show("/admin/group/rules");
+    expect(await screen.findByText(/要先到「模型」設定/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("描述規則")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增規則" })).toBeEnabled();
+  });
+
+  it("a roster is sent only after consent, and joins only what stays ticked", async () => {
+    const calls = serve({
+      ...writer,
+      "POST /admin/groups/suggest": {
+        groups: [
+          { group_id: "g1", name: "甲組", members: [{ id: "m1", email: "amy" }] },
+          { group_id: "g2", name: "乙組", members: [{ id: "m2", email: "bob" }] },
+        ],
+        unplaced: [], unknown: ["zoe 甲"], questions: [],
+      },
+    });
+    const user = show("/admin/group");
+    await user.click(await screen.findByRole("button", { name: "用名冊分組" }));
+    await user.type(await screen.findByLabelText("名冊"), "amy 甲");
+    const go = screen.getByRole("button", { name: "建議分組" });
+    expect(go).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /送給 Day 處理/ }));
+    await user.click(go);
+    expect(await screen.findByText("zoe 甲")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: /乙組/ }));
+    await user.click(screen.getByRole("button", { name: "加入這些群組" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const joined = calls.filter((c) => c.path.endsWith("/members"));
+    expect(joined.map((c) => [c.path, c.body])).toEqual([["/admin/groups/g1/members", { member_ids: ["m1"] }]]);
+  });
+});

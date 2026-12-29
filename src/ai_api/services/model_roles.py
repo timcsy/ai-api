@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Literal
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.models import ModelCatalog
@@ -44,6 +44,11 @@ def pick_for_install(scope: Iterable[ModelCatalog]) -> ModelCatalog | None:
     """Model a new Codex install starts with; None → keep the caller's own rule."""
     models = sorted(scope, key=lambda m: m.slug)
     return install_default(models) or next((m for m in models if _usable_everyday(m)), None)
+
+
+async def default_model(db: AsyncSession) -> ModelCatalog | None:
+    """What the platform itself uses when it needs a model."""
+    return pick_for_install(await db.scalars(select(ModelCatalog)))
 
 
 def is_configured(models: Iterable[ModelCatalog]) -> bool:

@@ -3,14 +3,23 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import admin_id, get_db_session, require_admin_token
-from ai_api.services import budget, budget_gate, group_allowance, spending
+from ai_api.proxy.ask import AskError, ask
+from ai_api.services import (
+    budget,
+    budget_gate,
+    group_allowance,
+    model_roles,
+    people,
+    rule_writer,
+    spending,
+)
 from ai_api.services.groups import GroupError, GroupService, in_force
 from ai_api.services.join_rules import Conditions, JoinRuleService
 from ai_api.services.model_access import ModelAccessService
@@ -182,12 +191,12 @@ async def delete_group(
     svc, access = GroupService(session), ModelAccessService(session)
     try:
         await svc.get(group_id)
-        people = await access.effect_of_leaving(group_id)
-        if people and not confirm:
+        affected = await access.effect_of_leaving(group_id)
+        if affected and not confirm:
             raise HTTPException(
                 status_code=409,
                 detail={**_err("affects_models", "deleting changes who can use some models"),
-                        "people": people},
+                        "people": affected},
             )
         await access.forget_group(group_id)
         await JoinRuleService(session).forget_group(group_id)
@@ -221,6 +230,74 @@ async def remove_person(
 ) -> None:
     if not await GroupService(session).remove(group_id, [member_id], by=by):
         raise HTTPException(status_code=404, detail=_err("not_found", "not in this group"))
+
+
+# --- help from a model: drafts only, nothing is saved ---------------------
+
+# Codes that are about this admin or the settings; the rest is the model's doing.
+_NOT_THE_MODEL = {"sign_in_first", "no_model"}
+
+
+def _ask_failed(exc: AskError) -> HTTPException:
+    return HTTPException(
+        status_code=409 if exc.code in _NOT_THE_MODEL else 502, detail=_err(exc.code, str(exc))
+    )
+
+
+class DescriptionIn(BaseModel):
+    description: str = Field(min_length=2, max_length=1000)
+
+
+class RosterIn(BaseModel):
+    roster: str = Field(min_length=1, max_length=40_000)
+    consent: Literal[True]  # the admin was told which model gets the roster
+
+
+@router.get("/join-rules/writer")
+async def rule_writer_model(session: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
+    """Which model would read a description or a roster."""
+    m = await model_roles.default_model(session)
+    return {"model": m.display_name if m else None}
+
+
+@router.post("/join-rules/draft")
+async def draft_rules(
+    payload: DescriptionIn,
+    by: str | None = Depends(admin_id),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    groups = {name: gid for gid, name in (await GroupService(session).names()).items()}
+    try:
+        return await ask(
+            session,
+            by,
+            rule_writer.rule_messages(payload.description, groups),
+            lambda text: rule_writer.read_rules(text, groups),
+        )
+    except AskError as exc:
+        raise _ask_failed(exc) from exc
+
+
+@router.post("/groups/suggest")
+async def suggest_groups(
+    payload: RosterIn,
+    by: str | None = Depends(admin_id),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    groups = {name: gid for gid, name in (await GroupService(session).names()).items()}
+    lines, unknown = rule_writer.match_roster(payload.roster, await people.active(session))
+    if not lines or not groups:
+        return {"groups": [], "unplaced": [text for _, text in lines], "unknown": unknown, "questions": []}
+    try:
+        found = await ask(
+            session,
+            by,
+            rule_writer.roster_messages(lines, groups),
+            lambda text: rule_writer.read_roster(text, lines, groups),
+        )
+    except AskError as exc:
+        raise _ask_failed(exc) from exc
+    return {**found, "unknown": unknown}
 
 
 # --- join rules ----------------------------------------------------------

@@ -102,3 +102,11 @@ export function describeConditions(c: Conditions): string {
 
 /** The server anchors patterns; show what was typed. */
 export const plainPattern = (p: string) => p.replace(/^\^\(\?:(.*)\)\$$/, "$1");
+
+/** The model that would read a description or a roster; null when none is set. */
+export function useWriter() {
+  return useQuery<{ model: string | null }, ApiError>({
+    queryKey: ["admin", "rule-writer"],
+    queryFn: () => api("/admin/join-rules/writer"),
+  });
+}

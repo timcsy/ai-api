@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 
+import { RosterGroups } from "@/components/roster-groups";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +29,7 @@ export function AdminGroupsPage() {
   const { toast } = useToast();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
+  const [roster, setRoster] = React.useState(false);
 
   const create = useMutation<GroupSummary, ApiError>({
     mutationFn: () => api<GroupSummary>("/admin/groups", { method: "POST", body: JSON.stringify({ name }) }),
@@ -52,7 +54,14 @@ export function AdminGroupsPage() {
             把人分組，再決定哪些群組可以用哪些模型。一個人可以在很多群組。
           </p>
         </div>
-        <Button onClick={() => setOpen(true)}>新增群組</Button>
+        <div className="flex flex-wrap gap-2">
+          {!!groups.data?.length && (
+            <Button variant="outline" onClick={() => setRoster(true)}>
+              用名冊分組
+            </Button>
+          )}
+          <Button onClick={() => setOpen(true)}>新增群組</Button>
+        </div>
       </div>
 
       {groups.error && <p className="text-sm text-destructive">讀不到群組：{groups.error.message}</p>}
@@ -97,6 +106,8 @@ export function AdminGroupsPage() {
           </TableBody>
         </Table>
       )}
+
+      {roster && <RosterGroups onClose={() => setRoster(false)} />}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
