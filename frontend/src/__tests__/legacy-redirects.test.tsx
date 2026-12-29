@@ -32,6 +32,7 @@ const cases: Array<[string, string]> = [
   ["/admin/observability/quota", "/admin/observability/budget"],
   ["/admin/observability/rebalance", "/admin/observability/budget"],
   ["/admin/observability/rebalance/abc", "/admin/observability/budget"],
+  ["/admin/observability/anomaly", "/admin/observability/budget"],
   ["/admin/audit", "/admin/observability/audit"],
 ];
 

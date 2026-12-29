@@ -7,7 +7,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import BigInteger
 
-from ai_api.models import Allocation, ModelCatalog, PoolConfig
+from ai_api.models import Allocation, ModelCatalog
 
 
 def test_token_quota_columns_are_bigint() -> None:
@@ -15,7 +15,6 @@ def test_token_quota_columns_are_bigint() -> None:
     # type catches a regression to INT4 (which overflows on Postgres at 2.147e9).
     assert isinstance(Allocation.__table__.c.quota_tokens_per_month.type, BigInteger)
     assert isinstance(ModelCatalog.__table__.c.self_service_default_quota.type, BigInteger)
-    assert isinstance(PoolConfig.__table__.c.total_tokens_per_month.type, BigInteger)
 
 
 @pytest.mark.asyncio

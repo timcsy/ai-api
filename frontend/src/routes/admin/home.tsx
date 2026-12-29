@@ -296,11 +296,6 @@ function Dashboard({
             <Button asChild variant="outline" size="sm">
               <Link to="/admin/observability/allocations">去檢視或恢復</Link>
             </Button>
-            {quarantinedCount > 0 && (
-              <Button asChild variant="ghost" size="sm">
-                <Link to="/admin/observability/anomaly">調整偵測方式</Link>
-              </Button>
-            )}
           </CardContent>
         </Card>
       )}

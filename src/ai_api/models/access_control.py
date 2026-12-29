@@ -1,10 +1,10 @@
-"""Access control ORM models: EmailWhitelist, AutoRegisterRule, SourceRestriction."""
+"""Access control ORM models: EmailWhitelist, AutoRegisterRule."""
 from __future__ import annotations
 
 import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Index, String, Text
+from sqlalchemy import Boolean, DateTime, Enum, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ai_api.db import Base
@@ -37,17 +37,3 @@ class AutoRegisterRule(Base):
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     __table_args__ = (Index("idx_rule_enabled", "enabled", "rule_type"),)
-
-
-class SourceRestriction(Base):
-    __tablename__ = "source_restrictions"
-
-    id: Mapped[str] = mapped_column(String(26), primary_key=True)
-    # Postgres has CIDR but we use plain string for SQLite portability.
-    cidr: Mapped[str] = mapped_column(String(64), nullable=False)
-    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    __table_args__ = (Index("idx_source_restriction_enabled", "enabled"),)

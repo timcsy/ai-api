@@ -6,6 +6,6 @@
 - [X] T004 src/ai_api/services/pace.py、proxy/preflight.py、main.py、config.py
 - [X] T005 src/ai_api/cli/run_pace_check.py、deploy/helm/ai-api 排程與設定
 - [X] T006 frontend/src/components/spending-card.tsx、lib/status-label.ts
-- [ ] T007 全套測試、部署、確認
-- [ ] T008 移除舊偵測：services/anomaly.py、api/anomaly.py、cli、排程、設定頁；舊網址轉址
+- [X] T007 全套測試、部署、確認
+- [X] T008 移除舊偵測：services/anomaly.py、api/anomaly.py、cli、排程、設定頁；舊網址轉址
 - [ ] T009 更新 knowledge

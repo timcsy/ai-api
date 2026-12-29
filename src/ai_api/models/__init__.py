@@ -5,10 +5,8 @@ from ai_api.models.access_control import (
     AutoRegisterRule,
     EmailWhitelist,
     RuleType,
-    SourceRestriction,
 )
 from ai_api.models.allocation import Allocation, AllocationOrigin, AllocationStatus
-from ai_api.models.anomaly_config import AnomalyConfig
 from ai_api.models.auth_audit import ActorType, AuditEventType, AuthAuditLog
 from ai_api.models.budget import BudgetConfig, BudgetDay, BudgetTopup, SpendingAlert
 from ai_api.models.call_record import CallOutcome, CallRecord
@@ -31,11 +29,8 @@ from ai_api.models.oauth_config import OAuthConfig
 from ai_api.models.oidc_state import OidcState
 from ai_api.models.organization import DEFAULT_ORG_ID, Organization, OrgRule
 from ai_api.models.password_attempt import AttemptOutcome, PasswordAttempt
-from ai_api.models.pool_config import PoolConfig
 from ai_api.models.price_list import PriceList
 from ai_api.models.provider_credential import ProviderCredential, ProviderCredentialStatus
-from ai_api.models.rebalance_log import RebalanceLog
-from ai_api.models.self_service_lock import SelfServiceReclaimLock
 from ai_api.models.session import Session, SessionStatus
 from ai_api.models.stored_response import StoredResponse
 
@@ -45,7 +40,6 @@ __all__ = [
     "Allocation",
     "AllocationOrigin",
     "AllocationStatus",
-    "AnomalyConfig",
     "AttemptOutcome",
     "AuditEventType",
     "AuthAuditLog",
@@ -83,16 +77,12 @@ __all__ = [
     "OrgRule",
     "Organization",
     "PasswordAttempt",
-    "PoolConfig",
     "PriceList",
     "ProviderCredential",
     "ProviderCredentialStatus",
-    "RebalanceLog",
     "RuleType",
-    "SelfServiceReclaimLock",
     "Session",
     "SessionStatus",
-    "SourceRestriction",
     "SpendingAlert",
     "StoredResponse",
 ]

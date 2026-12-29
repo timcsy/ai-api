@@ -22,7 +22,6 @@ from ai_api.models import (
     ModelCatalog,
     ProviderCredential,
     ProviderCredentialStatus,
-    SelfServiceReclaimLock,
 )
 from ai_api.services.allocations import AllocationService
 from ai_api.services.crypto import encrypt_str
@@ -188,11 +187,6 @@ async def test_taken_away_stays_away_until_granted_again(app_client: AsyncClient
     async with get_sessionmaker()() as s:
         entry = (await s.execute(select(Allocation).where(Allocation.resource_model == B))).scalar_one()
         await AllocationService(s).revoke(entry.id)
-        await s.commit()
-    assert (await _call(app_client, token, B)).json()["error"]["code"] == "allocation_revoked"
-    async with get_sessionmaker()() as s:
-        # Still written for the previous version, but no longer what blocks.
-        await s.delete(await s.get_one(SelfServiceReclaimLock, (member_id, B)))
         await s.commit()
     assert (await _call(app_client, token, B)).json()["error"]["code"] == "allocation_revoked"
     async with get_sessionmaker()() as s:

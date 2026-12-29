@@ -27,9 +27,16 @@ config.set_main_option("sqlalchemy.url", settings.database_url)
 target_metadata = Base.metadata
 logger = logging.getLogger("alembic.runtime.migration")
 
-# Replaced by groups in 0033, kept so the previous version can still run. Drop in spec 063's
-# follow-up (roadmap stage 50) and remove from here.
-RETIRED_TABLES = {"member_tags", "tag_rules"}
+# No code uses these any more. Kept until the maintainer says to drop them (2026-12-29).
+RETIRED_TABLES = {
+    "member_tags",
+    "tag_rules",
+    "pool_config",
+    "rebalance_log",
+    "source_restrictions",
+    "self_service_reclaim_locks",
+    "anomaly_config",
+}
 
 
 def include_name(name: str | None, type_: str, _parents: object) -> bool:

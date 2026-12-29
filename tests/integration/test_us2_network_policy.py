@@ -62,14 +62,14 @@ def test_networkpolicy_allows_postgres_pod() -> None:
     assert "podSelector" in pg_rule["to"][0]
 
 
-def test_renders_cronjob_anomaly_detector() -> None:
+def test_renders_cronjob_pace() -> None:
     docs = _render()
-    cjs = [d for d in docs if d["kind"] == "CronJob" and "anomaly" in d["metadata"]["name"]]
+    cjs = [d for d in docs if d["kind"] == "CronJob" and d["metadata"]["name"].endswith("-pace")]
     assert len(cjs) == 1
     cj = cjs[0]
     assert cj["spec"]["schedule"]
     cmd = cj["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["command"]
-    assert "ai_api.cli.run_anomaly_detector" in " ".join(cmd)
+    assert "ai_api.cli.run_pace_check" in " ".join(cmd)
 
 
 def test_deployment_has_security_hardening() -> None:

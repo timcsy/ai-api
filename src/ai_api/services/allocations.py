@@ -186,14 +186,11 @@ class AllocationService:
             allocation.status = AllocationStatus.revoked
             allocation.revoked_at = datetime.now(UTC)
             await self._s.flush()
-            # Only the version before spec 065 reads this; here revoked is enough.
-            if allocation.origin == AllocationOrigin.self_service:
-                await self._lock_reclaim(allocation, revoked_by=revoked_by)
         return allocation
 
     async def pause(self, allocation_id: str, *, paused_by: str | None = None) -> Allocation | None:
-        """Reversibly pause an active allocation. Status-only — token, quota and
-        reclaim locks are untouched (the key difference from revoke). Returns
+        """Reversibly pause an active allocation. Status-only — token and quota
+        are untouched (the key difference from revoke). Returns
         None if not found; raises InvalidAllocationState if not active."""
         allocation = await self.get(allocation_id)
         if allocation is None:
@@ -232,32 +229,6 @@ class AllocationService:
             target_id=allocation.id,
         )
         return allocation
-
-    async def _lock_reclaim(self, allocation: Allocation, *, revoked_by: str | None) -> None:
-        from ai_api.models import SelfServiceReclaimLock
-
-        existing = await self._s.get(
-            SelfServiceReclaimLock, (allocation.member_id, allocation.resource_model)
-        )
-        if existing is None:
-            self._s.add(
-                SelfServiceReclaimLock(
-                    member_id=allocation.member_id,
-                    model_slug=allocation.resource_model,
-                    locked_at=datetime.now(UTC),
-                    locked_by=revoked_by or "admin",
-                )
-            )
-            await self._s.flush()
-        await audit_record(
-            self._s,
-            event_type=AuditEventType.self_service_reclaim_locked,
-            actor_type=ActorType.admin,
-            actor_id=revoked_by,
-            target_type="member",
-            target_id=allocation.member_id,
-            details={"model": allocation.resource_model, "allocation_id": allocation.id},
-        )
 
     async def get(self, allocation_id: str) -> Allocation | None:
         stmt = (

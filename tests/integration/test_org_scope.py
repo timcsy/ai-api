@@ -146,13 +146,13 @@ def test_every_table_says_whose_it_is() -> None:
     assert groups == {
         "org": {"organizations", "members", "groups", "join_rules", "call_records", "auth_audit_log", "org_rules"},
         "member": {"allocations", "budget_topups", "credentials", "device_authorizations", "group_members",
-                   "invitation_tokens", "oauth_authorizations", "self_service_reclaim_locks", "sessions",
+                   "invitation_tokens", "oauth_authorizations", "sessions",
                    "spending_alerts"},
         "group": {"join_codes"},
         "credential": {"credential_allocations"},
         "shared": {"model_catalog", "price_list"},
-        "platform": {"anomaly_config", "auto_register_rules", "budget_config", "budget_days",
+        "platform": {"auto_register_rules", "budget_config", "budget_days",
                      "email_whitelist", "notification_config", "notification_dedup_bucket",
-                     "notification_record", "oauth_config", "oidc_states", "password_attempts", "pool_config",
-                     "provider_credentials", "rebalance_log", "source_restrictions", "stored_responses"},
+                     "notification_record", "oauth_config", "oidc_states", "password_attempts",
+                     "provider_credentials", "stored_responses"},
     }

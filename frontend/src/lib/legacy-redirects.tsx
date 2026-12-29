@@ -30,6 +30,7 @@ const ADMIN_REDIRECTS: Redirect[] = [
   { from: "/admin/observability/quota", to: "/admin/observability/budget" },
   { from: "/admin/rebalance-log", to: "/admin/observability/budget" },
   { from: "/admin/rebalance-log/:id", to: "/admin/observability/budget" },
+  { from: "/admin/observability/anomaly", to: "/admin/observability/budget" },
   { from: "/admin/observability/rebalance", to: "/admin/observability/budget" },
   { from: "/admin/observability/rebalance/:id", to: "/admin/observability/budget" },
   { from: "/admin/audit", to: "/admin/observability/audit" },

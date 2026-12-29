@@ -17,10 +17,10 @@ OWNER = {
     "identity": "member credential session invitation password_attempt oidc_state oauth_authorization "
     "oauth_config device_authorization",
     "organization": "organization group access_control",
-    "allowance": "budget pool_config rebalance_log",
+    "allowance": "budget",
     "catalog": "model_catalog price_list provider_credential",
-    "access": "allocation credential_allocation self_service_lock",
-    "ledger": "call_record stored_response anomaly_config",
+    "access": "allocation credential_allocation",
+    "ledger": "call_record stored_response",
     "notify": "notification",
     "audit": "auth_audit",
 }
@@ -32,7 +32,7 @@ SERVICE = {
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
     "litellm_registry responses_support model_test catalog_estimates",
     "access": "access allocations",
-    "ledger": "records usage spending habits stored_responses anomaly pace upstream_burst_detector key_upkeep",
+    "ledger": "records usage spending habits stored_responses pace upstream_burst_detector key_upkeep",
     "notify": "notifications notifier notifier_email notifier_hook spending_alerts",
 }
 

@@ -25,7 +25,6 @@ from ai_api.api import (
     admin_self_service,
     admin_system,
     allocations,
-    anomaly,
     auth,
     catalog,
     credentials,
@@ -115,7 +114,6 @@ def create_app() -> FastAPI:
         admin_notifications.router, prefix="/admin/notifications", tags=["admin-notifications"]
     )
     app.include_router(usage.router, prefix="/admin", tags=["admin-usage"])
-    app.include_router(anomaly.router, prefix="/admin", tags=["admin-anomaly"])
     app.include_router(catalog.router, prefix="/catalog", tags=["catalog"])
     app.include_router(proxy_router, prefix="/v1", tags=["proxy"])  # chat (streaming)
     app.include_router(models_router, prefix="/v1", tags=["proxy"])  # model discovery (GET /v1/models)

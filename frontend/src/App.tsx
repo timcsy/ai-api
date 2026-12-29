@@ -9,7 +9,6 @@ import { AuthProvider } from "@/contexts/auth";
 import { MoneyProvider } from "@/contexts/money";
 import { LegacyRedirectRoutes } from "@/lib/legacy-redirects";
 import { AdminAllocationsPage } from "@/routes/admin/allocations";
-import { AdminAnomalyPage } from "@/routes/admin/anomaly";
 import { AdminAuditPage } from "@/routes/admin/audit";
 import { AdminRecordsPage } from "@/routes/admin/records";
 import { AdminCatalogManagePage } from "@/routes/admin/catalog-manage";
@@ -108,7 +107,6 @@ export function App() {
                   <Route path="records" element={<AdminRecordsPage />} />
                   <Route path="allocations" element={<AdminAllocationsPage />} />
                   <Route path="budget" element={<AdminBudgetPage />} />
-                  <Route path="anomaly" element={<AdminAnomalyPage />} />
                   <Route path="audit" element={<AdminAuditPage />} />
                 </Route>
 

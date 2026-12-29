@@ -148,9 +148,6 @@ pace:
   slowCalls: 1200
   slowPerMinute: 20
   atOnce: 8  # per person and pod
-anomalyDetector:
-  enabled: true
-  schedule: "*/5 * * * *"
 
 # Phase 3a: CORS for upcoming 3b SPA. Empty string = disabled.
 # Example: '["https://admin.example.com"]'

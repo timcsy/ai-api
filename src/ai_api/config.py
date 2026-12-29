@@ -63,14 +63,6 @@ class Settings(BaseSettings):
         default=["azure", "openai", "anthropic", "gemini"],
         alias="ALLOWED_PROVIDERS",
     )
-    anomaly_check_interval_min: int = Field(default=5, alias="ANOMALY_CHECK_INTERVAL_MIN")
-    anomaly_threshold_multiplier: float = Field(
-        default=10.0, alias="ANOMALY_THRESHOLD_MULTIPLIER"
-    )
-    anomaly_absolute_cold_start: int = Field(
-        default=10000, alias="ANOMALY_ABSOLUTE_COLD_START"
-    )
-    anomaly_min_calls: int = Field(default=100, alias="ANOMALY_MIN_CALLS")
     # Spec 066: successful calls by one person in any 60 minutes; service use is exempt.
     pace_remind_calls: int = Field(default=600, alias="PACE_REMIND_CALLS")
     pace_slow_calls: int = Field(default=1200, alias="PACE_SLOW_CALLS")

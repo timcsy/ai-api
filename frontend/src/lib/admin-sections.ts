@@ -45,7 +45,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { to: "/admin/access", label: "登入與存取" },
       { to: "/admin/oauth", label: "應用授權" },
       { to: "/admin/notifications", label: "通知" },
-      { to: "/admin/observability/anomaly", label: "異常偵測" },
     ],
   },
 ];

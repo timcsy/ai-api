@@ -54,7 +54,6 @@ services/access.py Member
 services/access.py ModelCatalog
 services/allocations.py Credential
 services/allocations.py Member
-services/anomaly.py Allocation
 services/budget.py Allocation
 services/budget.py CallRecord
 services/budget.py ModelCatalog
