@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { EstimateBasis, ModelCost } from "@/components/model-cost";
-import { unitPrice } from "@/lib/estimates";
+import { priceTable } from "@/lib/estimates";
 
 const DATA = {
   basis: "own", twd_per_usd: 32,
@@ -13,6 +13,7 @@ const DATA = {
     "azure/new": { daily_usd: 0.5, percent_per_day: null, days_left: null, enough_for_month: null },
   },
 };
+const TOKENS = { input_per_1k: "0.0025", cached_input_per_1k: "0.00025", output_per_1k: "0.015" };
 const PAGE = { input_per_1k: "0", output_per_1k: "0", price_unit: "page", price_per_unit: "0.01" };
 
 function show(body: unknown, slugs: string[]) {
@@ -23,31 +24,47 @@ function show(body: unknown, slugs: string[]) {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <EstimateBasis />
       {slugs.map((s) => (
-        <ModelCost key={s} slug={s} price={s === "azure/ocr" ? PAGE : null} />
+        <ModelCost key={s} slug={s} price={s === "azure/ocr" ? PAGE : s === "azure/none" ? null : TOKENS} />
       ))}
     </QueryClientProvider>,
   );
 }
 
-it("shows a day of my own work in TWD, its share and how long it lasts", async () => {
-  show(DATA, ["azure/day", "azure/big", "azure/new"]);
-  expect(await screen.findByText("每天約 NT$3.8")).toBeInTheDocument();
-  expect(screen.getByText(/約 2%，這個月都夠用/)).toBeInTheDocument();
-  expect(screen.getByText("每天約 NT$48")).toBeInTheDocument();
-  expect(screen.getByText(/約 25%，大約還能用 4 天/)).toBeInTheDocument();
-  expect(screen.getByText("每天約 NT$16")).toBeInTheDocument();
+it("shows how fast my own work uses up the quota, as a percentage", async () => {
+  show(DATA, ["azure/day", "azure/big"]);
+  expect(await screen.findByText("使用速率：每天約 2%")).toBeInTheDocument();
+  expect(screen.getByText(/這個月都夠用/)).toBeInTheDocument();
+  expect(screen.getByText("使用速率：每天約 25%")).toBeInTheDocument();
+  expect(screen.getByText(/大約還能用 4 天/)).toBeInTheDocument();
   expect(screen.getByText(/照你近 30 天/)).toBeInTheDocument();
 });
 
-it("says so when the numbers are not mine, and shows unit prices", async () => {
+it("lists the original price in USD and TWD", async () => {
+  show(DATA, ["azure/day"]);
+  expect(await screen.findByText("US$2.5（NT$80）")).toBeInTheDocument();
+  expect(screen.getByText("US$0.25（NT$8）")).toBeInTheDocument();
+  expect(screen.getByText("US$15（NT$480）")).toBeInTheDocument();
+  expect(screen.getByText("每百萬 token")).toBeInTheDocument();
+});
+
+it("without a quota yet shows prices and says when the percentage appears", async () => {
+  show({ ...DATA, models: { "azure/new": DATA.models["azure/new"] } }, ["azure/new"]);
+  expect(await screen.findByText(/額度開始計算後/)).toBeInTheDocument();
+  expect(screen.getByText("US$2.5（NT$80）")).toBeInTheDocument();
+  expect(screen.queryByText(/使用速率：/)).toBeNull();
+});
+
+it("says so when the habits are not mine; other units and no price", async () => {
   show({ ...DATA, basis: "typical" }, ["azure/ocr", "azure/none"]);
   expect(await screen.findByText(/你的使用紀錄還不夠/)).toBeInTheDocument();
-  expect(screen.getByText("每頁約 NT$0.3")).toBeInTheDocument();
+  expect(screen.getByText("每頁")).toBeInTheDocument();
+  expect(screen.getByText("US$0.01（NT$0.32）")).toBeInTheDocument();
   expect(screen.getByText("還沒有定價")).toBeInTheDocument();
 });
 
-it("unit prices: per thousand characters, per million tokens, USD without a rate", () => {
-  expect(unitPrice({ ...PAGE, price_unit: "character", price_per_unit: "0.000015" }, 32)).toBe("每千字元約 NT$0.5");
-  expect(unitPrice({ input_per_1k: "0.001", output_per_1k: "0.002" }, 32)).toBe("每百萬 token 輸入約 NT$32、輸出約 NT$64");
-  expect(unitPrice(PAGE, null)).toBe("每頁約 US$0.01");
+it("prices per thousand characters, and USD only without a rate", () => {
+  expect(priceTable({ ...PAGE, price_unit: "character", price_per_unit: "0.000015" }, 32)).toEqual({
+    per: "每千字元", rows: [{ label: "價格", usd: "US$0.015", twd: "NT$0.48" }],
+  });
+  expect(priceTable(PAGE, null).rows[0]).toEqual({ label: "價格", usd: "US$0.01", twd: null });
 });

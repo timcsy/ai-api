@@ -11,7 +11,7 @@ import { ApiUsageExample } from "@/components/api-usage-example";
 import { ApiError, api } from "@/lib/api-client";
 import { facetHint, facetLabel } from "@/lib/catalog-labels";
 import { useMyModels } from "@/lib/my-models";
-import { unitPrice, useEstimates, type CatalogPrice } from "@/lib/estimates";
+import { useEstimates, type CatalogPrice } from "@/lib/estimates";
 import { familyLabel } from "@/lib/status-label";
 
 interface ModelDetail {
@@ -148,14 +148,7 @@ export function CatalogDetailPage() {
         </CardHeader>
         <CardContent className="space-y-2">
           <ModelCost slug={m.slug} price={m.price} />
-          {m.price && estimates?.models?.[m.slug] && (
-            <>
-              <EstimateBasis />
-              <p className="text-xs text-muted-foreground">
-                原價：{unitPrice(m.price, estimates.twd_per_usd)}；重複讀取的內容通常較便宜。
-              </p>
-            </>
-          )}
+          {estimates?.models?.[m.slug] && <EstimateBasis />}
         </CardContent>
       </Card>
 

@@ -1,7 +1,7 @@
 export interface CostOptions {
   /** One call can cost a fraction of a cent: show it instead of "less than". */
   fine?: boolean;
-  /** Prices: every digit counts, so never round to the cent. */
+  /** Prices: small ones differ far below a cent, so keep their digits. */
   exact?: boolean;
 }
 
@@ -18,7 +18,7 @@ export function formatCost(
   const symbol = rate ? "NT$" : "US$";
   const n = usd * (rate || 1);
   const least = rate ? 0.1 : 0.01;
-  if (exact) return `${symbol}${n.toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
+  if (exact) return `${symbol}${n.toLocaleString("en-US", { maximumFractionDigits: rate && n >= 1 ? 2 : 6 })}`;
   if (fine && n > 0 && n < 1) return `${symbol}${fixed(n, 4)}`;
   if (n > 0 && n < least) return `不到 ${symbol}${least}`;
   const digits = rate ? (n > 0 && n < 10 ? 1 : 0) : 2;
