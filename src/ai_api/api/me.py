@@ -711,7 +711,7 @@ async def rotate_my_credential(
 
 class ApproveDeviceRequest(BaseModel):
     # Phase 20: a Codex install can be authorised over several allocations/models.
-    allocation_ids: list[str] = Field(min_length=1)
+    allocation_ids: list[str] = Field(default_factory=list)
 
 
 @router.get("/me/device/{user_code}")

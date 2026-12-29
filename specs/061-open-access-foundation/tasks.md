@@ -1,13 +1,13 @@
 # Tasks: 開放模型直接可用，並為組織與額度打地基
 
 ## A. 存取與帳目
-- [ ] T001 migration alembic/versions/0030_open_access.py 與模型（data-model.md：`organizations.name`、`members.org_id`、`call_records.member_id`、`call_records.allowance_source`）；測試 tests/integration/test_open_access_migration.py
-- [ ] T002 [P] [US1] [US2] [US4] [US5] 失敗測試 tests/contract/test_open_access.py
-- [ ] T003 [US1] src/ai_api/services/access.py
-- [ ] T004 [US1] [US2] src/ai_api/proxy/preflight.py、models.py 改問 access.py；更新既有測試中「金鑰範圍」的預期
-- [ ] T005 [US3] src/ai_api/services/records.py 與 router／responses／engine／realtime 記錄金鑰；測試歸戶
-- [ ] T006 [US3] src/ai_api/services/key_upkeep.py 補寫舊列、cli/run_key_upkeep.py、Helm 排程
-- [ ] T007 模組邊界測試 tests/unit/test_module_boundaries.py
+- [X] T001 migration alembic/versions/0030_open_access.py 與模型（data-model.md：`organizations.name`、`members.org_id`、`call_records.member_id`、`call_records.allowance_source`）；測試 tests/integration/test_open_access_migration.py
+- [X] T002 [P] [US1] [US2] [US4] [US5] 失敗測試 tests/contract/test_open_access.py
+- [X] T003 [US1] src/ai_api/services/access.py
+- [X] T004 [US1] [US2] src/ai_api/proxy/preflight.py、models.py 改問 access.py；更新既有測試中「金鑰範圍」的預期
+- [X] T005 [US3] src/ai_api/services/records.py 與 router／responses／engine／realtime 記錄金鑰；測試歸戶
+- [X] T006 [US3] src/ai_api/services/key_upkeep.py 補寫舊列、cli/run_key_upkeep.py、Helm 排程
+- [X] T007 模組邊界測試 tests/unit/test_module_boundaries.py
 - [ ] T008 [US1] 前端移除領取：catalog.tsx、catalog-detail.tsx；安裝與建立金鑰不需先領取
 - [ ] T009 全套測試、部署、前後帳目比對
 

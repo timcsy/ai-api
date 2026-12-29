@@ -76,8 +76,15 @@ class CallRecord(Base):
     quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Spec 061: who, with which key, from which allowance. Plain ids, so deleting a
+    # member or key never rewrites history. NULL = not attributable, or (key) unknown.
+    org_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    member_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    credential_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    allowance_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     __table_args__ = (
         Index("idx_callrecord_allocation_time", "allocation_id", "started_at"),
         Index("idx_callrecord_outcome_time", "outcome", "started_at"),
+        Index("idx_callrecord_member_time", "member_id", "started_at"),
     )

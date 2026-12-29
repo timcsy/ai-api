@@ -170,6 +170,10 @@ upstreamBurstDetector:
 budgetCheck:
   enabled: true
   schedule: "15 * * * *"
+# Spec 061: daily key and call-ownership housekeeping (19:45 UTC = 03:45 in Taiwan).
+keyUpkeep:
+  enabled: true
+  schedule: "45 19 * * *"
 notificationCleanup:
   enabled: true
   schedule: "30 3 * * *"  # daily 03:30 UTC

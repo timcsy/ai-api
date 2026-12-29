@@ -136,7 +136,7 @@ class AppCredentialCreatedOut(BaseModel):
 
 class CreateAppCredentialRequest(BaseModel):
     name: CredentialNameStr
-    allocation_ids: list[str] = Field(min_length=1)
+    allocation_ids: list[str] = Field(default_factory=list)
 
 
 class ScopePatchRequest(BaseModel):

@@ -21,13 +21,14 @@ from ai_api.models import (
     ActorType,
     Allocation,
     AuditEventType,
-    CredentialAllocation,
+    Credential,
     DeviceAuthorization,
     DeviceAuthStatus,
     Member,
     ModelCatalog,
 )
-from ai_api.services import model_roles
+from ai_api.services import model_roles, responses_support
+from ai_api.services.access import AccessService
 from ai_api.services.allocations import AllocationService
 from ai_api.services.crypto import decrypt_str, encrypt_str
 
@@ -144,20 +145,18 @@ class DeviceFlowService:
         self, user_code: str, member: Member, allocation_ids: Sequence[str]
     ) -> DeviceAuthorization:
         """Approve a pending request, minting one application key scoped to the
-        chosen allocations (Phase 20: a Codex install can cover several models).
+        chosen allocations, if any (spec 061: open models need none).
         Raises DeviceAuthError if not actionable, PermissionError if any allocation
         isn't the member's, ValueError on duplicate models."""
         row = await self.get_pending(user_code)
         if row is None:
             raise DeviceAuthError("device authorization not found, expired, or already used")
-        if not allocation_ids:
-            raise ValueError("at least one allocation is required")
         credential, token = await AllocationService(self._s).create_member_credential(
             member.id, row.device_label or "Codex", allocation_ids
         )
         now = datetime.now(UTC)
         row.member_id = member.id
-        row.allocation_id = allocation_ids[0]  # representative (back-compat column)
+        row.allocation_id = next(iter(allocation_ids), None)  # back-compat column
         row.credential_id = credential.id
         row.encrypted_token = encrypt_str(token.plaintext).decode("ascii")
         row.status = DeviceAuthStatus.approved
@@ -226,35 +225,7 @@ class DeviceFlowService:
             return PollResult("expired_token")
         plaintext = decrypt_str(row.encrypted_token.encode("ascii"))
         row.encrypted_token = None  # single-use delivery
-        # Model to pin in Codex's config. Prefer the **bare** slug (strip the
-        # provider prefix) so it matches Codex's built-in catalog entry and is
-        # selectable in /model — but only when unambiguous within this key's
-        # scope; otherwise pin the full prefixed slug to avoid a broken default.
-        model: str | None = None
-        if row.allocation_id is not None:
-            repr_model = (
-                await self._s.execute(
-                    select(Allocation.resource_model).where(Allocation.id == row.allocation_id)
-                )
-            ).scalar_one_or_none()
-            if repr_model is not None:
-                scope = (
-                    await self._s.execute(
-                        select(CredentialAllocation.resource_model).where(
-                            CredentialAllocation.credential_id == row.credential_id
-                        )
-                    )
-                ).scalars().all()
-                # Spec 058: an everyday model in scope wins over the first one ticked.
-                in_catalog = (
-                    await self._s.execute(select(ModelCatalog).where(ModelCatalog.slug.in_(scope)))
-                ).scalars().all()
-                preferred = model_roles.pick_for_install(in_catalog)
-                if preferred is not None:
-                    repr_model = preferred.slug
-                bare = repr_model.split("/", 1)[-1]
-                same_bare = [m for m in scope if m.split("/", 1)[-1] == bare]
-                model = bare if len(same_bare) == 1 else repr_model
+        model = await self._model_to_pin(row)
         await self._s.flush()
         return PollResult(
             "success",
@@ -263,3 +234,42 @@ class DeviceFlowService:
             credential_id=row.credential_id,
             model=model,
         )
+
+    async def _model_to_pin(self, row: DeviceAuthorization) -> str | None:
+        """The model Codex starts with: the everyday default (spec 058), else the one
+        ticked when approving, else any model known to work with Codex.
+
+        Given as a **bare** slug, so it matches Codex's built-in catalog entry and is
+        selectable in /model, unless two models would share that name."""
+        credential = await self._s.get(Credential, row.credential_id)
+        if credential is None:
+            return None
+        usable = await AccessService(self._s).usable_models(credential)
+        models = list(
+            (
+                await self._s.execute(
+                    select(ModelCatalog)
+                    .where(ModelCatalog.slug.in_(usable))
+                    .order_by(ModelCatalog.slug)
+                )
+            ).scalars()
+        )
+        preferred = model_roles.pick_for_install(models)
+        slug = preferred.slug if preferred is not None else None
+        if slug is None and row.allocation_id is not None:
+            slug = await self._s.scalar(
+                select(Allocation.resource_model).where(Allocation.id == row.allocation_id)
+            )
+        if slug is None:
+            slug = next(
+                (
+                    m.slug
+                    for m in models
+                    if responses_support.get_support(m.capabilities or [])["state"] == "available"
+                ),
+                None,
+            )
+        if slug is None:
+            return None
+        bare = slug.split("/", 1)[-1]
+        return bare if [m.split("/", 1)[-1] for m in usable].count(bare) == 1 else slug

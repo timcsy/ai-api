@@ -16,10 +16,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_api.models import Allocation, Member, ModelCatalog
+from ai_api.models import Allocation, Credential, Member, ModelCatalog
 from ai_api.proxy.allowlist import check_allowed, parse_provider
 from ai_api.proxy.guard import enforce_model_binding
 from ai_api.services import budget_gate
+from ai_api.services.access import AccessService
 from ai_api.services.allocations import AllocationService
 from ai_api.services.model_access import ModelAccessService
 from ai_api.services.provider_credentials import (
@@ -45,6 +46,7 @@ class PreflightSuccess:
     # Downstream catalog/capability checks key off this, not the raw request
     # string (which may be a bare Codex slug aliased into scope).
     canonical_model: str
+    credential_id: str | None = None
 
 
 @dataclass
@@ -53,6 +55,7 @@ class PreflightRejection:
     message: str
     http_status: int
     allocation: Allocation | None = None
+    credential_id: str | None = None
 
 
 async def _resolve_credential(
@@ -100,21 +103,11 @@ async def resolve_credential_for_model(
 _SWITCH = "可以先在 Codex 用 /model 換別的模型；需要提高請聯絡管理員。"
 
 
-async def _how_to_get(session: AsyncSession, member_id: str, model: str) -> str:
-    """Where to add a model this key lacks. Never reveals a model the member may not see."""
-    member = await session.get(Member, member_id)
-    named = await session.execute(
-        select(ModelCatalog).where(
-            ModelCatalog.status == "active",
-            (ModelCatalog.slug == model) | ModelCatalog.slug.endswith(f"/{model}", autoescape=True),
-        )
-    )
-    candidates = list(named.scalars())
-    if member is None or not await ModelAccessService(session).visible_to_member(member, candidates):
-        return f"平台沒有提供 {model}，或沒有開放給你。"
-    return (
-        f"想用 {model}：先到網站「分配」領取（領過就跳過），再到「金鑰」編輯這把金鑰，把它加進可用模型。"
-    )
+async def _not_open(access: AccessService, credential: Credential, model: str) -> str:
+    """Same words whether the model is hidden or does not exist."""
+    names = sorted({m.split("/", 1)[-1] for m in await access.usable_models(credential)})
+    picks = f"可用的模型有 {'、'.join(names)}，在 Codex 用 /model 選其中之一。" if names else ""
+    return f"平台沒有提供 {model}，或沒有開放給這把金鑰。{picks}"
 
 
 async def run_preflight(
@@ -125,33 +118,27 @@ async def run_preflight(
     requested_model: str,
 ) -> PreflightSuccess | PreflightRejection:
     """Run all pre-upstream checks. Returns success context or a rejection."""
-    # Phase 20: token → application key → pick the scope allocation by request
-    # model. Invalid token → 401; model outside the key's scope → model_mismatch.
-    # (Provider allowlist runs after this so it can key off the resolved
-    # allocation's canonical model, supporting bare-Codex-slug aliasing.)
-    alloc_service = AllocationService(session)
-    credential = await alloc_service.lookup_credential_by_token(token)
+    credential = await AllocationService(session).lookup_credential_by_token(token)
     if credential is None:
         return PreflightRejection("unauthorized", "invalid credential", 401)
-    allocation = await alloc_service.resolve_scope_allocation(credential, requested_model)
+    result = await _check(session, settings, credential, requested_model)
+    result.credential_id = credential.id
+    return result
+
+
+async def _check(
+    session: AsyncSession, settings: Any, credential: Credential, requested_model: str
+) -> PreflightSuccess | PreflightRejection:
+    access = AccessService(session)
+    allocation = await access.resolve(credential, requested_model)
     if allocation is None:
-        # Attribute the reject to a representative allocation in the key's scope
-        # (the only one, in the single-allocation case) so it shows in its calls.
-        repr_alloc = await alloc_service.first_scope_allocation(credential)
-        # Make it actionable: name the model(s) this key CAN call as the bare
-        # slugs Codex's /model picker lists, so a stray pick gives a "switch to X"
-        # message instead of a cryptic failure.
-        allowed = await alloc_service.scope_models(credential)
-        if allowed:
-            picks = "、".join(sorted({m.split("/", 1)[-1] for m in allowed}))
-            msg = (
-                f"模型 '{requested_model}' 不在這把金鑰的範圍。"
-                f"可用的模型有 {picks}。在 Codex 用 /model 選其中之一。"
-                f"{await _how_to_get(session, credential.member_id, requested_model)}"
-            )
-        else:
-            msg = f"model '{requested_model}' is not in this credential's scope"
-        return PreflightRejection("model_mismatch", msg, 403, repr_alloc)
+        return PreflightRejection(
+            "model_mismatch",
+            await _not_open(access, credential, requested_model),
+            403,
+            # So the reject also shows in the key's own call list.
+            await AllocationService(session).first_scope_allocation(credential),
+        )
 
     # Canonical model = the allocation's provider-prefixed slug. Provider routing,
     # catalog lookup and the upstream call all key off this, so a bare Codex slug

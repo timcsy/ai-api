@@ -432,11 +432,10 @@ class AllocationService:
     async def create_member_credential(
         self, member_id: str, name: str, allocation_ids: Sequence[str]
     ) -> tuple[Credential, GeneratedToken]:
-        """Create a named application key for a member, scoped to a set of the
-        member's own allocations. Verifies ownership and that the scope's models
-        are distinct. Plaintext token returned once (show-once)."""
-        if not allocation_ids:
-            raise ValueError("a credential needs at least one allocation")
+        """Create a named application key for a member. Naming allocations is
+        optional (spec 061: a key reaches every model open to its owner); those
+        given must be the member's own, with distinct models. Plaintext token
+        returned once (show-once)."""
         allocs = await self._owned_allocations(member_id, allocation_ids)
         token = generate_token()
         now = datetime.now(UTC)

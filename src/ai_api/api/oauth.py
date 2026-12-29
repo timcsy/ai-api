@@ -39,7 +39,7 @@ class ConsentRequest(BaseModel):
 
 
 class ApproveRequest(BaseModel):
-    allocation_ids: list[str] = Field(min_length=1)
+    allocation_ids: list[str] = Field(default_factory=list)
 
 
 def _oauth_400(exc: OAuthError) -> HTTPException:

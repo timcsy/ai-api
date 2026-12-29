@@ -244,6 +244,7 @@ async def _persist_responses_call(
     request_id: str,
     allocation_id: str,
     subject: str | None,
+    credential_id: str | None,
     model: str,
     model_key: str,
     provider: str,
@@ -272,6 +273,7 @@ async def _persist_responses_call(
         request_id=request_id,
         allocation_id=allocation_id,
         subject=subject,
+        credential_id=credential_id,
         model=model,
         started_at=started_at,
         status_code=200,
@@ -302,12 +304,14 @@ async def proxy_responses(
     records = RecordsService(session)
     allocation = None
     requested_model: str | None = None
+    credential_id: str | None = None
 
     async def reject(code: str, message: str, http_status: int) -> JSONResponse:
         await records.record_call(
             request_id=request_id,
             allocation_id=allocation.id if allocation else None,
             subject=allocation.subject_snapshot if allocation else None,
+            credential_id=credential_id,
             model=requested_model,
             started_at=started_at,
             status_code=http_status,
@@ -343,6 +347,7 @@ async def proxy_responses(
     result = await run_preflight(
         session, settings=settings, token=token, requested_model=requested_model
     )
+    credential_id = result.credential_id
     if isinstance(result, PreflightRejection):
         allocation = result.allocation
         return await reject(result.code, result.message, result.http_status)
@@ -435,6 +440,7 @@ async def proxy_responses(
                         request_id=request_id,
                         allocation_id=alloc_id,
                         subject=alloc_subject,
+                        credential_id=credential_id,
                         model=requested_model,
                         model_key=model_key,
                         provider=provider,
@@ -457,6 +463,7 @@ async def proxy_responses(
                         request_id=request_id,
                         allocation_id=alloc_id,
                         subject=alloc_subject,
+                        credential_id=credential_id,
                         model=requested_model,
                         started_at=started_at,
                         status_code=200,  # transport was 200; the failure is in-stream
@@ -591,6 +598,7 @@ async def proxy_responses(
         request_id=request_id,
         allocation_id=alloc_id,
         subject=alloc_subject,
+        credential_id=credential_id,
         model=requested_model,
         model_key=model_key,
         provider=provider,

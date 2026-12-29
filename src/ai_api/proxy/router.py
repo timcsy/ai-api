@@ -128,6 +128,7 @@ async def proxy_chat_completions(
     request_id = current_request_id() or "unknown"
     allocation: Allocation | None = None
     requested_model: str | None = None
+    credential_id: str | None = None
     records = RecordsService(session)
 
     async def record_and_respond(
@@ -138,6 +139,7 @@ async def proxy_chat_completions(
             request_id=request_id,
             allocation_id=allocation.id if allocation else None,
             subject=allocation.subject_snapshot if allocation else None,
+            credential_id=credential_id,
             model=requested_model,
             started_at=started_at,
             status_code=http_status,
@@ -176,12 +178,16 @@ async def proxy_chat_completions(
     result = await run_preflight(
         session, settings=settings, token=token, requested_model=requested_model
     )
+    credential_id = result.credential_id
     if isinstance(result, PreflightRejection):
         allocation = result.allocation
         return await record_and_respond(result.code, result.message, result.http_status)
     allocation = result.allocation
     provider = result.provider
     resolved = result.resolved
+    # Record the catalog name, not the short one a client may have sent: limits and
+    # reports look calls up by it.
+    requested_model = result.canonical_model
 
     api_key = resolved.api_key
     api_base = resolved.base_url
@@ -262,6 +268,7 @@ async def proxy_chat_completions(
             request_id=request_id,
             allocation_id=alloc_id,
             subject=alloc_subject,
+            credential_id=credential_id,
             model=requested_model,
             started_at=started_at,
             status_code=200,

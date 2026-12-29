@@ -97,6 +97,7 @@ class RealtimeSession:
     # allocation + point-in-time price. cost_cap None ⇒ no cost watch.
     cost_cap: Decimal | None = None
     price_unit: str | None = None
+    credential_id: str | None = None
     price_per_unit: Decimal | None = None
 
 
@@ -416,6 +417,7 @@ async def _bill_session(sess: RealtimeSession) -> None:
                 request_id=sess.request_id,
                 allocation_id=sess.allocation_id,
                 subject=sess.subject,
+                credential_id=sess.credential_id,
                 model=sess.resource_model,
                 started_at=sess.started_at,
                 status_code=200,
@@ -552,6 +554,7 @@ async def handle_realtime(
         cost_cap=cost_cap,
         price_unit=price_unit,
         price_per_unit=price_per_unit,
+        credential_id=result.credential_id,
     )
     # Meter the first frame too (it may already be an append in some clients).
     _meter_client_event(sess, first_raw)

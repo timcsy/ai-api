@@ -150,8 +150,6 @@ class OAuthService:
         row = await self.get_pending(auth_id, member)
         if row is None:
             raise OAuthError("not_found", "authorization not found, expired, or already used")
-        if not allocation_ids:
-            raise OAuthError("invalid_scope", "at least one allocation is required")
         # Ownership + scope validity are enforced by create_member_credential at
         # exchange time; validate ownership early for a clean consent-time error.
         owned = set(

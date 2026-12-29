@@ -9,7 +9,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
-from ai_api.models import CallOutcome, CallRecord
+from ai_api.models import Allocation, CallOutcome, CallRecord, Credential, Member
 from ai_api.observability.logging import redact_string
 
 
@@ -36,7 +36,9 @@ class RecordsService:
         unit: str | None = None,
         error_message: str | None = None,
         cost_usd: Decimal | None = None,
+        credential_id: str | None = None,
     ) -> CallRecord:
+        member_id, org_id, source = await self._owner(credential_id, allocation_id)
         record = CallRecord(
             id=str(ULID()),
             request_id=request_id or "unknown",
@@ -56,10 +58,39 @@ class RecordsService:
             unit=unit,
             cost_usd=cost_usd,
             error_message=redact_string(error_message) if error_message else None,
+            org_id=org_id,
+            member_id=member_id,
+            credential_id=credential_id,
+            allowance_source=source,
         )
         self._s.add(record)
         await self._s.flush()
         return record
+
+    async def _owner(
+        self, credential_id: str | None, allocation_id: str | None
+    ) -> tuple[str | None, str | None, str | None]:
+        """(member, organization, allowance) a call belongs to; all None when anonymous."""
+        source = member_id = None
+        if allocation_id is not None:
+            row = (
+                await self._s.execute(
+                    select(Allocation.member_id, Allocation.is_service_allocation).where(
+                        Allocation.id == allocation_id
+                    )
+                )
+            ).one_or_none()
+            if row is not None:
+                member_id = row.member_id
+                source = "service" if row.is_service_allocation else "personal"
+        elif credential_id is not None:
+            member_id = await self._s.scalar(
+                select(Credential.member_id).where(Credential.id == credential_id)
+            )
+        if member_id is None:
+            return None, None, None
+        org_id = await self._s.scalar(select(Member.org_id).where(Member.id == member_id))
+        return member_id, org_id, source
 
     async def list_for_allocation(
         self,
@@ -108,8 +139,6 @@ class RecordsService:
     ) -> list[CallRecord]:
         """Per-call records across allocations/members (admin, spec 056). Same
         keyset as list_for_allocation: (started_at DESC, id DESC)."""
-        from ai_api.models import Allocation
-
         stmt = (
             select(CallRecord)
             .order_by(CallRecord.started_at.desc(), CallRecord.id.desc())

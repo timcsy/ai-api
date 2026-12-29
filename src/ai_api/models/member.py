@@ -9,6 +9,7 @@ from sqlalchemy import Boolean, DateTime, Enum, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ai_api.db import Base
+from ai_api.models.organization import DEFAULT_ORG_ID
 
 if TYPE_CHECKING:
     from ai_api.models.allocation import Allocation
@@ -48,6 +49,9 @@ class Member(Base):
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     # Phase 3b.2: admin role flag (c-β additive — session-based admin OR X-Admin-Token)
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    org_id: Mapped[str] = mapped_column(
+        String(26), nullable=False, default=DEFAULT_ORG_ID, server_default=DEFAULT_ORG_ID
+    )
 
     allocations: Mapped[list[Allocation]] = relationship(back_populates="member")
     # Phase 20: member-owned application keys (scoped to a set of allocations).
