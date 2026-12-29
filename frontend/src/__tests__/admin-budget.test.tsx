@@ -120,7 +120,7 @@ it("turning it on is explicit, warns about unpriced models, and shows top-ups", 
 });
 
 it("says a lower quota waits for next month", async () => {
-  current = { ...current, config: { ...SUGGESTED, total_amount: 38400 }, overview: OVERVIEW };
+  current = { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], unpriced_models: [] };
   show();
   expect(await screen.findByText(/本月每人的額度是 \$12\.00/)).toBeInTheDocument();
   expect(screen.getByText(/應該是 \$8\.00.*下個月 1 日/)).toBeInTheDocument();
