@@ -28,19 +28,11 @@ target_metadata = Base.metadata
 logger = logging.getLogger("alembic.runtime.migration")
 
 # No code uses these any more. Kept until the maintainer says to drop them (2026-12-29).
-RETIRED_TABLES = {
-    "member_tags",
-    "tag_rules",
-    "pool_config",
-    "rebalance_log",
-    "source_restrictions",
-    "self_service_reclaim_locks",
-    "anomaly_config",
-}
+RETIRED = "unused_"
 
 
 def include_name(name: str | None, type_: str, _parents: object) -> bool:
-    return not (type_ == "table" and name in RETIRED_TABLES)
+    return not (type_ == "table" and (name or "").startswith(RETIRED))
 
 
 def run_migrations_offline() -> None:

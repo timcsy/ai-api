@@ -32,8 +32,8 @@
 
 平台已對組織開放使用，唯一部署在 ccsh 叢集（`ai.ccsh.tn.edu.tw`；tew 已於 2026-08-07 退役）。版號不記在這裡，以叢集為準。
 
-階段 1–49 的程式都已上線。階段 45（年度預算下的自動額度）**預設不生效**：等維護者設定主力模型、填年度預算，看過一個月的
-每日紀錄後再打開「正式啟用」。整體重新設計只剩階段 50（清理）。
+階段 1–49 的程式都已上線。階段 45（年度預算下的自動額度）由維護者決定
+**2027-01-01 起生效**（「正式啟用」已打開，預算期間開始前不限制任何人）。整體重新設計只剩階段 50（清理）。
 
 逐階段細節見 `history/completed-phases-detail.md`；因果轉移見 `history/NNN-*.md`；否決選項見 `history/tombstones.md`。
 
@@ -58,9 +58,9 @@
   模型時，多餘的 drop、缺的 inject，靠上游 400 錯誤訊息重試（litellm `drop_params` 對自訂 Azure deployment
   名無效）。
 - **認證**：Google Workspace SSO（OIDC 一律 email）+ 本地登入（可用帳號，未驗證識別碼）；成員清單為 access
-  單一真理，白名單/自動註冊規則為輔；異常偵測自動隔離可疑分配（service flag 豁免 by-design 爆量者，
-  admin 可自助暫停）。第一方 OAuth（Auth Code + PKCE、無 client_secret、無 refresh、redirect 白名單 fail-closed）。
-- **治理設定**：業務/治理設定（異常門檻、OAuth redirect 白名單、通知）用 `CHECK id=1` DB 單例
+  單一真理，白名單/自動註冊規則為輔；用太快先提醒本人、再放慢，不自動停用任何人（service flag 豁免 by-design 爆量者，
+  管理員只收到建議）。第一方 OAuth（Auth Code + PKCE、無 client_secret、無 refresh、redirect 白名單 fail-closed）。
+- **治理設定**：業務/治理設定（年度預算、OAuth redirect 白名單、通知）用 `CHECK id=1` DB 單例
   + env lazy-seed，admin 可自助編輯；infra 設定（body size/timeout）UI 唯讀顯示、真理留 Helm。
 - **部署**：Kubernetes + Helm；Dockerfile 依賴層（from uv.lock）與專案碼層（`/app/src`）分離以穩定快取。
   相依以 Renovate 監看，異常可分鐘級回滾。
@@ -138,9 +138,9 @@
   - 待實際使用驗證：目前只有預設組織。開放給外單位前，要先確認經費規定與供應商合約。
 - [ ] **階段 50：清理**
   - [x] 第一部分（2026-12-29 上線，`specs/065-remove-unused/`）：移除配額池與每月重分配、來源限制、領取。只刪程式，不動資料表。
-  - [ ] 等「正式啟用」打開：移除每模型額度與分配頁。在那之前，它是一般成員唯一的額度限制。
-  - [ ] 等維護者確認並備份：刪除不再使用的資料表與舊標籤。
-  - [ ] 異常偵測：個人每日上限生效後才移除。
+  - [x] 異常偵測改為先提醒、再放慢，不自動停用（2026-12-29，`specs/066-slow-down-not-stop/`，見 `history/021-用太快從自動停用到提醒與放慢.md`）。
+  - [ ] 移除每模型額度與分配頁：「正式啟用」已設定，2027-01-01 起生效；確認一月運作正常後進行。
+  - [x] 不再使用的七張資料表改名為 `unused_` 開頭。維護者決定先保留，之後說要刪再刪。
   - 所有模型與端點都保留，包括圖片生成、語音、文件辨識、向量（2026-12-29 維護者決定）。
   - 驗收：刪資料表前先備份並由維護者確認；呼叫紀錄與稽核筆數不變。
 - 明確排除：群組巢狀、拆成多個服務、其他組織自帶供應商金鑰（日後再評估）。
@@ -151,6 +151,7 @@
 | 觸發關鍵字 | MUST 讀 |
 |---|---|
 | 標籤 / 自動加入規則 / 加入碼 / 暫時帳號 | `history/019-分類從標籤到群組.md`、`specs/063-groups/` |
+| 用太快 / 自動停用 / 放慢 | `history/021-用太快從自動停用到提醒與放慢.md`、`specs/066-slow-down-not-stop/` |
 | 多組織 / 組織管理者 / 資料隔離 | `history/020-隔離從每支程式自己過濾到查詢層強制.md`、`specs/064-organizations/` |
 | 組織 / 群組 / 取消領取 | `history/018-模型存取從領取到預設可用.md`、`draft/2026-12-29-整體重新設計-組織群組與單一額度.md` |
 | 憑證模型 / M:N 演進 | `history/006-憑證分配從1比N到MxN-scoped-application-credential.md`、`concepts/憑證是應用金鑰其單位是分配而非token.md` |

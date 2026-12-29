@@ -8,4 +8,4 @@
 - [X] T006 frontend/src/components/spending-card.tsx、lib/status-label.ts
 - [X] T007 全套測試、部署、確認
 - [X] T008 移除舊偵測：services/anomaly.py、api/anomaly.py、cli、排程、設定頁；舊網址轉址
-- [ ] T009 更新 knowledge
+- [X] T009 更新 knowledge
