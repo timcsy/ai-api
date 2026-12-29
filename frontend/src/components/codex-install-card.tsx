@@ -1,8 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
+import { type ApiError, api } from "@/lib/api-client";
 import { copyToClipboard } from "@/lib/clipboard";
 
 type Os = "unix" | "windows";
@@ -10,6 +12,43 @@ type Os = "unix" | "windows";
 function defaultOs(): Os {
   if (typeof navigator !== "undefined" && /win/i.test(navigator.userAgent)) return "windows";
   return "unix";
+}
+
+type SetupProgram = { available: false } | { available: true; url: string; sha256: string; size: number };
+
+/** The double-click way (spec 067). Not signed yet, so say what Windows will show. */
+function WindowsSetup() {
+  const program = useQuery<SetupProgram, ApiError>({
+    queryKey: ["install", "windows"],
+    queryFn: () => api<SetupProgram>("/install/windows"),
+    staleTime: Infinity,
+  });
+  if (!program.data?.available) return null;
+  const { url, sha256, size } = program.data;
+  return (
+    <div className="space-y-2 rounded-md border p-3 text-sm">
+      <p className="font-medium">下載後點兩下（不用 PowerShell）</p>
+      <Button asChild size="sm">
+        <a href={url} download>
+          下載設定程式（約 {Math.ceil(size / 1_000_000)} MB）
+        </a>
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        點兩下後會開啟一個網頁，照著登入一次就完成。原本的 Codex 設定會先備份，也可以在同一頁還原。
+      </p>
+      <p className="text-xs text-amber-600 dark:text-amber-500">
+        這個程式還沒有數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認是從本平台下載的，再按「其他資訊」→「仍要執行」。
+        如果防毒軟體擋下，或你不放心，請改用下面的一行指令。
+      </p>
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none">想確認下載的檔案沒有被換過</summary>
+        <p className="mt-1">
+          在 PowerShell 執行 <code>Get-FileHash 檔案路徑</code>，結果應該等於（不分大小寫）：
+        </p>
+        <code className="mt-1 block break-all">{sha256}</code>
+      </details>
+    </div>
+  );
 }
 
 /**
@@ -33,9 +72,9 @@ export function CodexInstallCard({ baseUrl }: { baseUrl: string }) {
   return (
     <Card className="mt-3">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">安裝 Codex（一行指令）</CardTitle>
+        <CardTitle className="text-base">安裝 Codex</CardTitle>
         <CardDescription>
-          複製到終端機執行，依指示在瀏覽器授權一次即可——不需貼 token、不需設環境變數。
+          在瀏覽器授權一次即可——不需貼 token、不需設環境變數。
           授權後會在你的「我的應用金鑰」新增一把金鑰給這台裝置，並直接寫進 Codex 設定，
           <strong>開啟 Codex 桌面版就能用</strong>。預設<strong>不會安裝指令列（CLI）</strong>
           ——多數人用不到；需要 CLI 的人見下方「進階」。
@@ -58,9 +97,10 @@ export function CodexInstallCard({ baseUrl }: { baseUrl: string }) {
             Windows
           </button>
         </div>
+        {os === "windows" && <WindowsSetup />}
         {os === "windows" && (
           <p className="text-xs text-amber-600 dark:text-amber-500">
-            ⚠ 請在 <strong>PowerShell</strong> 視窗貼上執行（在「開始」搜尋「PowerShell」開啟）。
+            一行指令請在 <strong>PowerShell</strong> 視窗貼上執行（在「開始」搜尋「PowerShell」開啟）。
             <strong>不要用「命令提示字元 / cmd」</strong>——cmd 不認得 <code>irm</code> 指令會直接報錯。
           </p>
         )}

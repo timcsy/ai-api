@@ -6,6 +6,32 @@ on:
   pull_request:
 
 jobs:
+  # The double-click setup for Codex (specs/067-windows-setup-helper).
+  windows-setup:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: clients/windows-setup
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - run: go vet ./...
+      - run: go test ./...
+      - name: The built program starts, serves its page and stays up
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.platform=https://ai.example.com" -o codex-setup.exe .
+          $p = Start-Process ./codex-setup.exe -PassThru
+          Start-Sleep 5
+          if ($p.HasExited) { throw "exited with $($p.ExitCode)" }
+          $c = Get-NetTCPConnection -OwningProcess $p.Id -State Listen
+          if ($c.LocalAddress -ne "127.0.0.1") { throw "listens on $($c.LocalAddress)" }
+          Stop-Process $p
+
   test:
     runs-on: ubuntu-latest
     services:

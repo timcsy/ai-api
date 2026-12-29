@@ -59,7 +59,7 @@ export function DeviceAuthorizePage() {
       }),
     onSuccess: () => {
       setDone("approved");
-      toast({ title: "已授權", description: "請回到終端機，安裝會自動完成" });
+      toast({ title: "已授權", description: "請回到剛才的安裝畫面，會自動完成" });
     },
     onError: (err: ApiError) =>
       toast({ title: "授權失敗", description: err.message, variant: "destructive" }),
@@ -82,13 +82,13 @@ export function DeviceAuthorizePage() {
         <CardHeader>
           <CardTitle>授權安裝 Codex</CardTitle>
           <CardDescription>
-            確認代碼和終端機顯示的一樣，再選這是誰的電腦。授權後就能用所有開放給你的模型。
+            確認代碼和安裝畫面顯示的一樣，再選這是誰的電腦。授權後就能用所有開放給你的模型。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {done === "approved" && (
             <Alert>
-              <AlertDescription>✓ 已授權，請回到終端機，安裝會自動完成。</AlertDescription>
+              <AlertDescription>✓ 已授權，請回到剛才的安裝畫面，會自動完成。</AlertDescription>
             </Alert>
           )}
           {done === "denied" && (
@@ -117,7 +117,7 @@ export function DeviceAuthorizePage() {
 
               {reqQuery.error && (
                 <Alert variant="destructive">
-                  <AlertDescription>找不到或已過期的代碼，請回終端機重跑安裝指令。</AlertDescription>
+                  <AlertDescription>找不到或已過期的代碼，請重新執行一次安裝。</AlertDescription>
                 </Alert>
               )}
 

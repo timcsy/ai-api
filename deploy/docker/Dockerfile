@@ -32,6 +32,17 @@ RUN uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt && \
     uv pip install --system --no-cache -r /tmp/requirements.txt && \
     python -m pip uninstall -y --root-user-action=ignore pip
 
+# --- Windows setup program (specs/067-windows-setup-helper) ---
+# Floating tag: the image scan also reads this program's Go version.
+FROM golang:1-alpine AS windows-setup
+WORKDIR /build
+COPY clients/windows-setup/ ./
+# The platform's address is part of the program; it is only offered where it matches.
+ARG PLATFORM_URL=https://ai.ccsh.tn.edu.tw
+RUN mkdir /out && printf %s "$PLATFORM_URL" > /out/platform.txt && \
+    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
+      -ldflags "-s -w -H windowsgui -X main.platform=$PLATFORM_URL" -o /out/codex-setup.exe .
+
 # --- runtime: distroless ---
 # Floating tag: every build picks up the latest base rebuild (Trivy gates it).
 # The Debian release fixes the Python minor version (13 -> 3.13), so the builder
@@ -56,6 +67,7 @@ ENV PYTHONPATH=/app/src:/usr/local/lib/python3.13/site-packages \
     PYTHONUNBUFFERED=1
 
 # Project code — its own small layer (changes on every code edit, but it's tiny).
+COPY --from=windows-setup /out/ ./windows-setup/
 COPY src/ ./src/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./

@@ -6,10 +6,12 @@ themselves run device-flow (no token copy-paste).
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
+from typing import Any
 
-from fastapi import APIRouter
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, PlainTextResponse
 
 import ai_api
 from ai_api.config import get_settings
@@ -17,6 +19,8 @@ from ai_api.config import get_settings
 router = APIRouter()
 
 _TEMPLATE_DIR = Path(ai_api.__file__).resolve().parent / "install"
+# Put here when the image is built (clients/windows-setup, deploy/docker/Dockerfile).
+_SETUP_DIR = Path("/app/windows-setup")
 
 
 def _render(template_name: str) -> str:
@@ -64,3 +68,36 @@ async def merge_history_codex_sh() -> str:
 async def merge_history_codex_ps1() -> str:
     """Windows: `irm <base>/install/codex-merge-history.ps1 | iex`."""
     return _render("codex-merge-history.ps1.tmpl")
+
+
+def _setup_program() -> Path | None:
+    """The Windows setup program, if there is one made for this very platform:
+    the address is part of the file, so a copy made for another one is no use."""
+    program, made_for = _SETUP_DIR / "codex-setup.exe", _SETUP_DIR / "platform.txt"
+    if not program.is_file() or not made_for.is_file():
+        return None
+    same = made_for.read_text(encoding="utf-8").strip().rstrip("/") == get_settings().base_url.rstrip("/")
+    return program if same else None
+
+
+@router.get("/install/windows")
+def windows_setup_info() -> dict[str, Any]:
+    """Whether the double-click setup is offered here, and its SHA-256."""
+    program = _setup_program()
+    if program is None:
+        return {"available": False}
+    data = program.read_bytes()
+    return {
+        "available": True,
+        "url": "/install/codex-setup.exe",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "size": len(data),
+    }
+
+
+@router.get("/install/codex-setup.exe", response_class=FileResponse)
+def windows_setup() -> FileResponse:
+    program = _setup_program()
+    if program is None:
+        raise HTTPException(404, detail={"error": {"code": "not_found", "message": "not available here"}})
+    return FileResponse(program, media_type="application/vnd.microsoft.portable-executable", filename=program.name)

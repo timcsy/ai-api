@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "frontend/**"
+      - "clients/windows-setup/page.html"  # tested with the frontend
       - ".github/workflows/frontend.yml"
   pull_request:
     paths:
       - "frontend/**"
+      - "clients/windows-setup/page.html"  # tested with the frontend
       - ".github/workflows/frontend.yml"
   workflow_dispatch:
 

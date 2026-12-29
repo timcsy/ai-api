@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>設定 Codex</title>
+<style>
+  :root { color-scheme: light dark; --line: #8885; --accent: #2563eb; }
+  body { font: 17px/1.7 system-ui, "Microsoft JhengHei", sans-serif; max-width: 34rem; margin: 8vh auto; padding: 0 1.25rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+  button, a.go { display: inline-block; font: inherit; font-weight: 600; padding: .6rem 1.4rem; border-radius: .5rem; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; text-decoration: none; }
+  .go { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
+  .code { font: 700 1.5rem/1 ui-monospace, Consolas, monospace; letter-spacing: .1em; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .85rem; opacity: .8; }
+</style>
+<main aria-live="polite">
+  <h1 id="title">正在準備…</h1>
+  <div id="text"></div>
+  <div class="row" id="buttons"></div>
+</main>
+<footer id="foot">這一頁只在你的電腦上，關掉分頁程式就會自己結束。</footer>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let shown = "";
+  let gone = false;
+
+  async function send(action, force = false) {
+    try {
+      const r = await fetch(action, { method: "POST", body: JSON.stringify({ force }) });
+      show(await r.json());
+    } catch { ended(); }
+  }
+  const button = (label, run, main) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (main) b.className = "go";
+    b.onclick = () => { b.disabled = true; run(); };
+    return b;
+  };
+  const signIn = (link) => {
+    const a = document.createElement("a");
+    a.className = "go"; a.textContent = "登入並確認"; a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  };
+  const start = (label) => button(label, () => send("start"), true);
+  const restore = (s) => (s.can_restore ? [button("還原成原本的設定", () => send("restore"))] : []);
+  let last = "start";
+
+  function view(s) {
+    switch (s.step) {
+      case "ready": return ["設定 Codex", [
+        "按下「開始設定」後登入一次平台，Codex 就能用了。你原本的 Codex 設定會先備份。",
+        s.running ? "Codex 正在執行，請先完全關閉它，包含右下角工作列的圖示。" : "如果 Codex 開著，請先完全關閉它，包含右下角工作列的圖示。",
+      ], [start("開始設定"), ...restore(s)]];
+      case "close_codex": return ["請先關閉 Codex", [
+        "Codex 或編輯器裡的 Codex 還在執行。請完全關閉，包含右下角工作列的圖示，再按「我已經關閉」。",
+        "如果不方便關閉，也可以繼續，但 Codex 可能會蓋掉這次的設定，之後要再做一次。",
+      ], [button("我已經關閉", () => send(last), true), button("不關閉，仍要繼續", () => send(last, true))]];
+      case "waiting": return ["登入平台", [
+        "按下按鈕，在新分頁登入並按「授權」，再回到這一頁。",
+        "登入頁顯示的代碼應該是：", { code: s.code },
+      ], [signIn(s.link)]];
+      case "checking": return ["正在設定…", ["正在確認連線並寫入設定，請稍等幾秒。"], []];
+      case "done": return ["完成，可以開啟 Codex 了", [
+        "已確認連線成功。現在打開 Codex 就能用，這一頁可以關閉。",
+        "切換帳號後，以前的對話會暫時看不到，但沒有刪除；還原設定後就會再出現。",
+      ], restore(s)];
+      case "restored": return ["已還原成原本的設定", ["重新打開 Codex 就會使用原本的設定。這一頁可以關閉。"], [start("改用本平台")]];
+      default: return ["沒有完成", [s.message], [button("再試一次", () => send(last), true), ...restore(s)]];
+    }
+  }
+
+  function show(s) {
+    const now = JSON.stringify(s);
+    if (now === shown) return;
+    shown = now;
+    const [title, text, buttons] = view(s);
+    $("title").textContent = title;
+    $("text").replaceChildren(...text.map((t) => {
+      const p = document.createElement("p");
+      if (t.code) { p.className = "code"; p.textContent = t.code; } else p.textContent = t;
+      return p;
+    }));
+    $("buttons").replaceChildren(...buttons);
+  }
+  function ended() {
+    gone = true;
+    $("title").textContent = "設定程式已經結束";
+    $("text").textContent = "如果還沒完成，請再點兩下剛才下載的檔案。";
+    $("buttons").replaceChildren();
+  }
+  const realSend = send;
+  send = (action, force) => { last = action; return realSend(action, force); };
+
+  (async function poll() {
+    while (!gone) {
+      try { show(await (await fetch("state")).json()); } catch { ended(); }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  })();
+</script>

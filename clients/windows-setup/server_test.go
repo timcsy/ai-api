@@ -1,0 +1,86 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func ask(t *testing.T, method, url string, headers map[string]string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range headers {
+		if k == "Host" {
+			req.Host = v
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+func TestWholeFlowThroughThePage(t *testing.T) {
+	p := newPlatform(t, "ok")
+	s := newTestSetup(t, p.URL)
+	urls := make(chan string, 1)
+	ended := make(chan error, 1)
+	go func() { ended <- serve(s, func(u string) error { urls <- u; return nil }, 300*time.Millisecond) }()
+	url := <-urls
+	origin := strings.Join(strings.SplitN(url, "/", 4)[:3], "/")
+
+	if code, body := ask(t, "GET", url, nil); code != 200 || !strings.Contains(body, "開始設定") {
+		t.Fatalf("page: %d", code)
+	}
+	for name, c := range map[string]struct {
+		method, url string
+		headers     map[string]string
+		want        int
+	}{
+		"no pass":        {"GET", origin + "/state", nil, 404},
+		"other host":     {"GET", url + "state", map[string]string{"Host": "evil.example"}, 403},
+		"other origin":   {"POST", url + "start", map[string]string{"Origin": "https://evil.example"}, 403},
+		"missing origin": {"POST", url + "start", nil, 403},
+	} {
+		if code, _ := ask(t, c.method, c.url, c.headers); code != c.want {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if p.authorized != 0 {
+		t.Fatal("a stranger started the setup")
+	}
+	if code, _ := ask(t, "POST", url+"start", map[string]string{"Origin": origin}); code != 200 {
+		t.Fatalf("start: %d", code)
+	}
+	for range 100 {
+		_, body := ask(t, "GET", url+"state", nil)
+		if strings.Contains(body, secret) {
+			t.Fatal("the page can see the key")
+		}
+		if strings.Contains(body, `"done"`) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if s.State().Step != "done" {
+		t.Fatalf("%+v", s.State())
+	}
+	select { // the page is gone: so is the program
+	case err := <-ended:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("still running with no page open")
+	}
+}

@@ -8,9 +8,13 @@ script must carry the platform base_url, configure the custom `ccsh` provider
 """
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
 import pytest
 from httpx import AsyncClient
 
+from ai_api.api import install
 from ai_api.config import get_settings
 
 
@@ -214,3 +218,39 @@ async def test_no_unbraced_var_before_non_ascii(app_client: AsyncClient, path: s
     # `$name` (not `${name}`) directly followed by a non-ASCII byte.
     offenders = re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]", body)
     assert not offenders, f"{path}: unbraced $VAR before non-ASCII: {offenders[:5]}"
+
+
+# --- Windows setup program (spec 067) ---------------------------------------
+
+
+@pytest.fixture
+def setup_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(install, "_SETUP_DIR", tmp_path)
+    return tmp_path
+
+
+async def test_no_setup_program_is_not_offered(app_client: AsyncClient, setup_program: Path) -> None:
+    assert (await app_client.get("/install/windows")).json() == {"available": False}
+    assert (await app_client.get("/install/codex-setup.exe")).status_code == 404
+
+
+async def test_setup_program_built_for_another_address_is_not_offered(
+    app_client: AsyncClient, setup_program: Path
+) -> None:
+    (setup_program / "codex-setup.exe").write_bytes(b"MZ")
+    (setup_program / "platform.txt").write_text("https://somewhere.example")
+    assert (await app_client.get("/install/windows")).json() == {"available": False}
+    assert (await app_client.get("/install/codex-setup.exe")).status_code == 404
+
+
+async def test_setup_program_is_served_with_its_hash(app_client: AsyncClient, setup_program: Path) -> None:
+    (setup_program / "codex-setup.exe").write_bytes(b"MZ program")
+    (setup_program / "platform.txt").write_text(get_settings().base_url + "\n")
+    info = (await app_client.get("/install/windows")).json()
+    r = await app_client.get(info["url"])
+    assert info == {
+        "available": True, "url": "/install/codex-setup.exe", "size": 10,
+        "sha256": hashlib.sha256(r.content).hexdigest(),
+    }
+    assert "attachment" in r.headers["content-disposition"]
+    assert "codex-setup.exe" in r.headers["content-disposition"]

@@ -1,16 +1,53 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CodexInstallCard } from "@/components/codex-install-card";
 
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard: vi.fn().mockResolvedValue(undefined) }));
 import { copyToClipboard } from "@/lib/clipboard";
 
+function show(program: unknown = { available: false }) {
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () => new Response(JSON.stringify(program), { headers: { "Content-Type": "application/json" } }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <CodexInstallCard baseUrl="https://ai.example.com/" />
+    </QueryClientProvider>,
+  );
+}
+
+const PROGRAM = { available: true, url: "/install/codex-setup.exe", sha256: "ab".repeat(32), size: 7_000_000 };
+
 describe("<CodexInstallCard />", () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it("offers Windows a program to double-click, and says what Windows will warn about", async () => {
+    const user = userEvent.setup();
+    show(PROGRAM);
+    await user.click(screen.getByRole("button", { name: "Windows" }));
+    expect(await screen.findByRole("link", { name: /下載設定程式/ })).toHaveAttribute("href", PROGRAM.url);
+    expect(screen.getByText(/還沒有數位簽章/)).toBeInTheDocument();
+    expect(screen.getByText(PROGRAM.sha256)).toBeInTheDocument();
+    // The one-line command stays as the other way.
+    expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "macOS / Linux" }));
+    expect(screen.queryByRole("link", { name: /下載設定程式/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no program where there is none", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Windows" }));
+    expect(screen.queryByRole("link", { name: /下載設定程式/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
+  });
+
   it("shows the per-OS one-line command and copies it", async () => {
     const user = userEvent.setup();
-    render(<CodexInstallCard baseUrl="https://ai.example.com/" />);
+    show();
 
     // macOS/Linux → curl one-liner.
     await user.click(screen.getByRole("button", { name: "macOS / Linux" }));
@@ -33,7 +70,7 @@ describe("<CodexInstallCard />", () => {
 
   it("warns Windows users to use PowerShell, not cmd", async () => {
     const user = userEvent.setup();
-    render(<CodexInstallCard baseUrl="https://ai.example.com/" />);
+    show();
 
     // No PowerShell/cmd warning while on the unix tab.
     await user.click(screen.getByRole("button", { name: "macOS / Linux" }));
@@ -47,7 +84,7 @@ describe("<CodexInstallCard />", () => {
 
   it("explains what happens for members who already have Codex installed", async () => {
     const user = userEvent.setup();
-    render(<CodexInstallCard baseUrl="https://ai.example.com/" />);
+    show();
     // The note is collapsed behind a summary; expand it.
     await user.click(screen.getByText(/已經裝過 Codex/));
     // Phase 052: CLI now resets to a clean platform config (prior settings backed up).
@@ -59,7 +96,7 @@ describe("<CodexInstallCard />", () => {
   });
 
   it("links to the official Codex docs", () => {
-    render(<CodexInstallCard baseUrl="https://ai.example.com/" />);
+    show();
     const link = screen.getByRole("link", { name: /Codex 官方說明/ });
     expect(link).toHaveAttribute("href", "https://developers.openai.com/codex");
     expect(link).toHaveAttribute("target", "_blank");
