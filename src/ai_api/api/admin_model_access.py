@@ -15,6 +15,7 @@ from ai_api.auth.audit import record as audit_record
 from ai_api.models import ActorType, AuditEventType, DefaultAccess, ModelCatalog
 from ai_api.services.groups import GroupError, GroupService
 from ai_api.services.model_roles import Role, RoleConflictError, set_role
+from ai_api.services.organizations import OrganizationService
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -23,6 +24,7 @@ class AccessPolicyUpdate(BaseModel):
     default_access: DefaultAccess | None = None
     allowed_groups: list[str] | None = Field(default=None)
     denied_groups: list[str] | None = Field(default=None)
+    org_ids: list[str] | None = Field(default=None)  # [] → every organisation
 
 
 def _err(code: str, message: str) -> dict[str, Any]:
@@ -35,6 +37,7 @@ def _snapshot(m: ModelCatalog) -> dict[str, Any]:
         "default_access": m.default_access.value,
         "allowed_groups": list(m.allowed_groups or []),
         "denied_groups": list(m.denied_groups or []),
+        "org_ids": list(m.org_ids or []),
     }
 
 
@@ -59,6 +62,11 @@ async def patch_model_access(
         m.allowed_groups = payload.allowed_groups
     if payload.denied_groups is not None:
         m.denied_groups = payload.denied_groups
+    if payload.org_ids is not None:
+        known = {o.id for o in await OrganizationService(session).every()}
+        if set(payload.org_ids) - known:
+            raise HTTPException(status_code=422, detail=_err("unknown_org", "no such organization"))
+        m.org_ids = payload.org_ids or None
     await session.flush()
     await audit_record(
         session,

@@ -22,11 +22,17 @@ from ai_api.models import (
 from ai_api.services.groups import GroupService
 
 
+def open_to_org(model: Any, org_id: str) -> bool:
+    return not model.org_ids or org_id in model.org_ids
+
+
 def evaluate_visibility(
     model: Any,
     member_groups: set[str],
     active_providers: set[str],
     names: Mapping[str, str] | None = None,
+    *,
+    in_org: bool = True,
 ) -> dict[str, Any]:
     """Why someone can or cannot use a model: {visible, reason_chain}. Pure; stops
     at the first reason that blocks. `names` turns group ids into names."""
@@ -39,6 +45,10 @@ def evaluate_visibility(
     has_cred = model.provider in active_providers
     chain.append({"check": "credential_gate", "pass": has_cred, "provider": model.provider})
     if not has_cred:
+        return {"visible": False, "reason_chain": chain}
+
+    if not in_org:
+        chain.append({"check": "organization", "pass": False})
         return {"visible": False, "reason_chain": chain}
 
     blocked = set(model.denied_groups or []) & member_groups
@@ -88,13 +98,15 @@ class ModelAccessService:
         return [
             m
             for m in models
-            if m.provider in active_providers and access_policy_allows(m, groups)
+            if m.provider in active_providers
+            and open_to_org(m, member.org_id)
+            and access_policy_allows(m, groups)
         ]
 
     async def is_accessible(self, member: Member, model: ModelCatalog) -> bool:
         """Proxy-time defensive check for a single model."""
         active = await self.get_providers_with_active_credentials()
-        if model.provider not in active:
+        if model.provider not in active or not open_to_org(model, member.org_id):
             return False
         return access_policy_allows(model, await self.get_member_groups(member.id))
 
@@ -102,7 +114,15 @@ class ModelAccessService:
         groups = GroupService(self._s)
         mine, names = await groups.ids_of(member.id), await groups.names()
         providers = await self.get_providers_with_active_credentials()
-        return [evaluate_visibility(m, mine, providers, names) for m in models]
+        return [
+            evaluate_visibility(m, mine, providers, names, in_org=open_to_org(m, member.org_id))
+            for m in models
+        ]
+
+    async def closed_to(self, org_id: str) -> set[str]:
+        """Models kept to other organisations, even for people granted them earlier."""
+        rows = await self._s.scalars(select(ModelCatalog).where(ModelCatalog.org_ids.is_not(None)))
+        return {m.slug for m in rows if not open_to_org(m, org_id)}
 
     async def models_using(self, group_id: str) -> list[ModelCatalog]:
         rows = await self._s.scalars(select(ModelCatalog).order_by(ModelCatalog.slug))
@@ -123,9 +143,10 @@ class ModelAccessService:
         )
         out = []
         for p in people:
+            mine = [m for m in models if open_to_org(m, p.org_id)]
             now, then = inside[p.id], inside[p.id] - {group_id}
-            gains = [m.slug for m in models if not access_policy_allows(m, now) and access_policy_allows(m, then)]
-            loses = [m.slug for m in models if access_policy_allows(m, now) and not access_policy_allows(m, then)]
+            gains = [m.slug for m in mine if not access_policy_allows(m, now) and access_policy_allows(m, then)]
+            loses = [m.slug for m in mine if access_policy_allows(m, now) and not access_policy_allows(m, then)]
             if gains or loses:
                 out.append({
                     "member_id": p.id, "email": p.email, "display_name": p.display_name,

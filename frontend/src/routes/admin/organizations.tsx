@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import { OrgRulesCard } from "@/components/org-rules-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,6 +82,8 @@ export function AdminOrganizationsPage() {
           </TableBody>
         </Table>
       )}
+
+      {orgs.data && orgs.data.length > 1 && <OrgRulesCard orgs={orgs.data} />}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

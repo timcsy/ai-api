@@ -14,6 +14,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useOrganizations } from "@/lib/organizations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,6 +90,7 @@ interface CatalogModel {
   default_access: "open" | "restricted";
   allowed_groups: string[];
   denied_groups: string[];
+  org_ids?: string[];
   self_service_enabled: boolean;
   self_service_default_quota: number | null;
   provider_credential_id?: string | null;
@@ -159,6 +162,8 @@ export function AdminModelDetailPage() {
   const [defaultAccess, setDefaultAccess] = React.useState<"open" | "restricted">("open");
   const [allowed, setAllowed] = React.useState<string[]>([]);
   const [denied, setDenied] = React.useState<string[]>([]);
+  const [orgIds, setOrgIds] = React.useState<string[]>([]);
+  const { data: orgs } = useOrganizations();
   const [ssEnabled, setSsEnabled] = React.useState(false);
   const [ssQuota, setSsQuota] = React.useState("");
   const seededRef = React.useRef(false);
@@ -167,6 +172,7 @@ export function AdminModelDetailPage() {
       setDefaultAccess(model.default_access);
       setAllowed([...model.allowed_groups]);
       setDenied([...model.denied_groups]);
+      setOrgIds([...(model.org_ids ?? [])]);
       setSsEnabled(model.self_service_enabled);
       setSsQuota(model.self_service_default_quota?.toString() ?? "");
       seededRef.current = true;
@@ -193,6 +199,7 @@ export function AdminModelDetailPage() {
     default_access: defaultAccess,
     allowed_groups: allowed,
     denied_groups: denied,
+    org_ids: orgIds,
   });
   const reach = useQuery<{ visible_member_count: number; total_active_members: number }, ApiError>({
     queryKey: ["admin", "access-preview", slug, policy],
@@ -496,6 +503,24 @@ export function AdminModelDetailPage() {
             <GroupPicker label="可以用的群組" value={allowed} onChange={setAllowed} />
           )}
           <GroupPicker label="不能用的群組" hint="同時在兩邊的人，以不能用為準。" value={denied} onChange={setDenied} />
+
+          {orgs && orgs.length > 1 && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">只給這些組織</legend>
+              <p className="text-xs text-muted-foreground">都不勾選就是所有組織。勾選後，還是要符合上面的對象。</p>
+              {orgs.map((o) => (
+                <label key={o.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={orgIds.includes(o.id)}
+                    onCheckedChange={(on) =>
+                      setOrgIds((ids) => (on === true ? [...ids, o.id] : ids.filter((i) => i !== o.id)))
+                    }
+                  />
+                  {o.name}
+                </label>
+              ))}
+            </fieldset>
+          )}
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             {reach.data && (

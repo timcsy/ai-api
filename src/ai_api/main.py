@@ -18,6 +18,7 @@ from ai_api.api import (
     admin_model_access,
     admin_notifications,
     admin_oauth,
+    admin_org_rules,
     admin_organizations,
     admin_prices,
     admin_providers,
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_providers.router, prefix="/admin", tags=["admin-providers"])
     app.include_router(admin_groups.router, prefix="/admin", tags=["admin-groups"])
     app.include_router(admin_organizations.router, prefix="/admin", tags=["admin-organizations"])
+    app.include_router(admin_org_rules.router, prefix="/admin", tags=["admin-organizations"])
     app.include_router(admin_self_service.router, prefix="/admin", tags=["admin-self-service"])
     app.include_router(admin_prices.router, prefix="/admin", tags=["admin-prices"])
     # model_access (PATCH .../access) MUST register BEFORE admin_catalog (PATCH

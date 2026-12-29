@@ -42,10 +42,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/use-toast";
+import { MoveMember } from "@/components/move-member";
 import { AdminMemberCredentials } from "@/components/admin-member-credentials";
 import { VisibilityDiagnose } from "@/components/visibility-diagnose";
 import { ApiError, api } from "@/lib/api-client";
-import { useRunsOneOrg } from "@/lib/organizations";
+import { useOrganizations, useRunsOneOrg } from "@/lib/organizations";
 import { copyToClipboard } from "@/lib/clipboard";
 import { JOINED_BY } from "@/lib/groups";
 import { statusLabel } from "@/lib/status-label";
@@ -56,6 +57,7 @@ interface AdminMember {
   provider: string;
   status: string;
   is_admin: boolean;
+  org_id?: string;
   is_temporary?: boolean;
   expires_at?: string | null;
   created_at: string;
@@ -83,6 +85,40 @@ interface MemberGroup {
   name: string;
   source: string;
   active: boolean;
+}
+
+/** Nothing while there is only one. */
+function MemberOrganization({ member }: { member: AdminMember }) {
+  const { data: orgs } = useOrganizations();
+  const [to, setTo] = React.useState("");
+  if (!orgs || orgs.length < 2) return null;
+  const target = orgs.find((o) => o.id === to);
+  return (
+    <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+      <span>
+        <span className="text-muted-foreground">組織：</span>
+        {orgs.find((o) => o.id === member.org_id)?.name}
+      </span>
+      {!member.is_temporary && (
+        <select
+          aria-label="換到另一個組織"
+          className="h-9 max-w-full rounded-md border border-input bg-background px-2"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        >
+          <option value="">換到…</option>
+          {orgs
+            .filter((o) => o.id !== member.org_id)
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+        </select>
+      )}
+      {target && <MoveMember member={member} to={target} onClose={() => setTo("")} />}
+    </div>
+  );
 }
 
 export function AdminMemberDetailPage() {
@@ -179,6 +215,7 @@ export function AdminMemberDetailPage() {
             <div className="sm:col-span-3 text-xs text-muted-foreground">
               建立於 {new Date(member.created_at).toLocaleString("zh-TW")}
             </div>
+            <MemberOrganization member={member} />
             {member.is_temporary && <TemporaryAccount memberId={member.id} expiresAt={member.expires_at ?? null} />}
           </div>
         </CardContent>

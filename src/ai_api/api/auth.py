@@ -37,6 +37,7 @@ from ai_api.models import (
     MemberStatus,
     OidcState,
 )
+from ai_api.services import org_rules
 from ai_api.services.join_rules import JoinRuleService
 
 router = APIRouter()
@@ -262,6 +263,7 @@ async def _find_or_create_oidc_member(
         disabled_at=None,
         created_by="auto_register",
     )
+    await org_rules.place(session, new)
     session.add(new)
     await session.flush()
     return new

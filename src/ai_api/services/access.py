@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -28,7 +28,7 @@ from ai_api.models import (
     SelfServiceReclaimLock,
 )
 from ai_api.services import pricing
-from ai_api.services.model_access import ModelAccessService
+from ai_api.services.model_access import ModelAccessService, open_to_org
 
 _BLOCKED = (AllocationStatus.paused, AllocationStatus.quarantined)
 
@@ -116,7 +116,9 @@ class AccessService:
             ).scalars()
         }
         if linked and all(a.is_service_allocation for a in linked.values()):
-            return _Scope(linked, [], {}, fixed=True)
+            member = await self._s.get(Member, credential.member_id)
+            closed = await ModelAccessService(self._s).closed_to(member.org_id) if member else set()
+            return _Scope({m: a for m, a in linked.items() if m not in closed}, [], {}, fixed=True)
         return await self._person_scope(credential.member_id, linked)
 
     async def _person_scope(self, member_id: str, linked: dict[str, Allocation]) -> _Scope:
@@ -128,14 +130,23 @@ class AccessService:
             )
             .order_by(Allocation.created_at.desc())
         )
-        catalog = await self._s.execute(
-            select(ModelCatalog).where(
-                ModelCatalog.status == "active", ModelCatalog.self_service_enabled.is_(True)
+        catalog = list(
+            await self._s.scalars(
+                select(ModelCatalog).where(
+                    or_(
+                        and_(ModelCatalog.status == "active", ModelCatalog.self_service_enabled.is_(True)),
+                        ModelCatalog.org_ids.is_not(None),
+                    )
+                )
             )
         )
         member = await self._s.get(Member, member_id)
+        # Kept to other organisations: gone even for someone granted it earlier.
+        closed = {m.slug for m in catalog if member is not None and not open_to_org(m, member.org_id)}
         models = (
-            await ModelAccessService(self._s).visible_to_member(member, list(catalog.scalars()))
+            await ModelAccessService(self._s).visible_to_member(
+                member, [m for m in catalog if m.status == "active" and m.self_service_enabled]
+            )
             if member is not None
             else []
         )
@@ -145,8 +156,8 @@ class AccessService:
             )
         )
         return _Scope(
-            linked,
-            list(owned.scalars()),
+            {m: a for m, a in linked.items() if m not in closed},
+            [a for a in owned.scalars() if a.resource_model not in closed],
             {m.slug: m for m in models},
             fixed=False,
             locks=frozenset(locks.scalars()),

@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ApiError, api } from "@/lib/api-client";
 
 interface VisibilityCheck {
-  check: "credential_gate" | "denied_groups" | "default_access" | "allowed_groups";
+  check: "credential_gate" | "organization" | "denied_groups" | "default_access" | "allowed_groups";
   pass: boolean;
   provider?: string;
   open?: boolean;
@@ -144,6 +144,8 @@ function explain(c: VisibilityCheck): React.ReactNode {
           </Link>
         </>
       );
+    case "organization":
+      return "這個模型只給其他組織使用";
     case "denied_groups":
       return c.pass ? "不在排除的群組" : `在排除的群組 ${groups}，移出後就能用`;
     case "default_access":

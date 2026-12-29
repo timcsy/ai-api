@@ -213,3 +213,50 @@ describe("an organisation's budget", () => {
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ member_quota_usd: 2 });
   });
 });
+
+describe("where people belong", () => {
+  const RULES = [
+    { id: "r1", org_id: "o2", conditions: { email_domain: "b.edu" } },
+    { id: "r2", org_id: "o1", conditions: { email_domain: "a.edu" } },
+  ];
+  const CHANGES = { leaves_groups: ["丙組"], joins_groups: [], gains_models: [], loses_models: ["azure/big"],
+    stops_running_organization: false };
+
+  it("is not asked while there is only one organisation", async () => {
+    const { calls } = show("/admin/organizations", PLATFORM, [A]);
+    await screen.findAllByText("甲校");
+    expect(screen.queryByText("新帳號屬於哪個組織")).toBeNull();
+    expect(calls.some((c) => c.url.includes("org-rules"))).toBe(false);
+  });
+
+  it("adds a rule, reorders, and moves a suggested person only after showing the changes", async () => {
+    const { calls, user } = show("/admin/organizations", PLATFORM, [A, B], {
+      "GET /admin/org-rules": RULES,
+      "GET /admin/org-rules/suggestions": [
+        { member_id: "p1", email: "p1@b.edu", display_name: null, from_org_id: "o1", to_org_id: "o2" }],
+      "GET /admin/members/p1/move": CHANGES,
+    });
+    await user.type(await screen.findByLabelText("email 網域（@ 後面）"), "c.edu");
+    await user.selectOptions(screen.getByLabelText("屬於"), "乙校");
+    await user.click(screen.getByRole("button", { name: "新增" }));
+    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/admin/org-rules",
+      body: { org_id: "o2", conditions: { email_domain: "c.edu" } } }));
+    await user.click(await screen.findByRole("button", { name: "第 1 條下移" }));
+    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/admin/org-rules/order",
+      body: { ids: ["r2", "r1"] } }));
+
+    await user.click(await screen.findByRole("button", { name: "看改變" }));
+    expect(await screen.findByText("會離開的群組：丙組")).toBeInTheDocument();
+    expect(screen.getByText("不能再用的模型：azure/big")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/move"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: "換過去" }));
+    await waitFor(() => expect(calls).toContainEqual({ method: "POST", url: "/admin/members/p1/move",
+      body: { org_id: "o2" } }));
+  });
+
+  it("can be changed from the person's page", async () => {
+    const { user } = show("/admin/member/p1", PLATFORM, [A, B], { "GET /admin/members/p1/move": CHANGES });
+    await user.selectOptions(await screen.findByLabelText("換到另一個組織"), "乙校");
+    expect(await screen.findByText("換到「乙校」？")).toBeInTheDocument();
+  });
+});

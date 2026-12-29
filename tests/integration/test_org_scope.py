@@ -144,7 +144,7 @@ def test_every_table_says_whose_it_is() -> None:
     for m in Base.registry.mappers:
         groups.setdefault(how_owned(m) or "platform", set()).add(m.local_table.name)
     assert groups == {
-        "org": {"organizations", "members", "groups", "join_rules", "call_records", "auth_audit_log"},
+        "org": {"organizations", "members", "groups", "join_rules", "call_records", "auth_audit_log", "org_rules"},
         "member": {"allocations", "budget_topups", "credentials", "device_authorizations", "group_members",
                    "invitation_tokens", "oauth_authorizations", "self_service_reclaim_locks", "sessions",
                    "spending_alerts"},

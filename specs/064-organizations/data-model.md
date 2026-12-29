@@ -25,14 +25,14 @@
 期間：平台年度預算的起訖；沒有設定時為當地曆年。
 
 ## 0037（C）
-`org_rules`：`id`、`org_id`、`name`、`conditions`、`position`、`enabled`、`created_at/by`、`updated_at`。條件必須含 `email_domain` 或 `email_suffix`。
+`org_rules`：`id`、`org_id`、`conditions`、`position`、`created_at/by`。條件必須含 `email_domain`，或以 `@`、`.` 開頭的 `email_suffix`。要改就刪除後重新新增。
 
 `model_catalog.org_ids`：組織編號清單，可空。
 
 ## 自動過濾的資料表
 | 資料表 | 條件 |
 |---|---|
-| `members`、`groups`、`join_rules`、`call_records`、`auth_audit_log` | `org_id` 相同 |
+| `members`、`groups`、`join_rules`、`org_rules`、`call_records`、`auth_audit_log` | `org_id` 相同 |
 | `organizations` | `id` 相同 |
 | `allocations`、`credentials`、`sessions`、`group_members`、`budget_topups` | 成員屬於該組織 |
 | `join_codes` | 群組屬於該組織 |

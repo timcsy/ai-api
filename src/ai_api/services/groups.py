@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -419,6 +419,11 @@ class GroupService:
                 org_id=(await self.get(group_id)).org_id,
             )
         return gone
+
+    async def forget_member(self, member_id: str) -> None:
+        """For someone leaving the organisation. Also forgets being taken out by hand,
+        so that rules apply afresh should they ever come back."""
+        await self._s.execute(delete(GroupMember).where(GroupMember.member_id == member_id))
 
     async def _refresh_expiry(self, member_ids: Iterable[str]) -> None:
         """A temporary account lasts as long as the last of its groups."""

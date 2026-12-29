@@ -11,9 +11,9 @@
 | `PATCH /admin/organizations/{id}` | `{name?, disabled?, limit_usd?, when_used_up?}` |
 | `POST /admin/organizations/{id}/admins` | `{member_id}`；必須是該組織成員 |
 | `DELETE /admin/organizations/{id}/admins/{member_id}` | |
-| `GET /admin/members/{id}/move?org_id=` | 預覽：離開的群組、模型增減（C） |
+| `GET /admin/members/{id}/move?to=` | 預覽：離開的群組、模型增減（C） |
 | `POST /admin/members/{id}/move` | `{org_id}`（C） |
-| `GET/POST/PATCH/DELETE /admin/org-rules…`、`POST /admin/org-rules/preview`、`GET /admin/org-rules/suggestions` | （C） |
+| `GET/POST/DELETE /admin/org-rules…`、`POST /admin/org-rules/order`、`GET /admin/org-rules/suggestions` | （C） |
 
 ## 組織管理者自己的組織（新）
 | 方法與路徑 | 用途 |

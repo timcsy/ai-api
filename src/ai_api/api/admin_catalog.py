@@ -136,6 +136,7 @@ def _to_dict(m: ModelCatalog, price: dict[str, str] | None = None) -> dict[str, 
         "default_access": m.default_access.value,
         "allowed_groups": list(m.allowed_groups or []),
         "denied_groups": list(m.denied_groups or []),
+        "org_ids": list(m.org_ids or []),
         "self_service_enabled": m.self_service_enabled,
         "self_service_default_quota": m.self_service_default_quota,
         "litellm_sync": m.litellm_sync,  # Phase 23 provenance or null
@@ -166,7 +167,7 @@ async def admin_list_models(
         ProviderCredential,
         ProviderCredentialStatus,
     )
-    from ai_api.services.model_access import access_policy_allows
+    from ai_api.services.model_access import access_policy_allows, open_to_org
 
     rows = list((await session.execute(
         select(ModelCatalog).order_by(ModelCatalog.slug)
@@ -205,7 +206,8 @@ async def admin_list_models(
             visible = sum(
                 1
                 for member in members
-                if access_policy_allows(m, groups_by_member.get(member.id, set()))
+                if open_to_org(m, member.org_id)
+                and access_policy_allows(m, groups_by_member.get(member.id, set()))
             )
         body = _to_dict(m, pricing.price_for_slug(price_map, m.provider, m.slug))
         body["visibility"] = {
@@ -222,6 +224,7 @@ class AccessPreviewRequest(BaseModel):
     default_access: DefaultAccess
     allowed_groups: list[str] = Field(default_factory=list)
     denied_groups: list[str] = Field(default_factory=list)
+    org_ids: list[str] = Field(default_factory=list)
 
 
 @router.post("/catalog/models/{slug:path}/access-preview")
@@ -239,7 +242,7 @@ async def admin_preview_access(
         ProviderCredential,
         ProviderCredentialStatus,
     )
-    from ai_api.services.model_access import access_policy_allows
+    from ai_api.services.model_access import access_policy_allows, open_to_org
 
     m = await session.get(ModelCatalog, slug)
     if m is None:
@@ -263,11 +266,13 @@ async def admin_preview_access(
         default_access=payload.default_access,
         allowed_groups=payload.allowed_groups,
         denied_groups=payload.denied_groups,
+        org_ids=payload.org_ids,
     )
     visible_ids = [
         mb.id
         for mb in members
         if provider_has_cred
+        and open_to_org(pretend, mb.org_id)
         and access_policy_allows(pretend, groups_by_member.get(mb.id, set()))
     ]
     return {

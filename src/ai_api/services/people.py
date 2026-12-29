@@ -14,13 +14,11 @@ async def by_ids(session: AsyncSession, ids: Iterable[str]) -> dict[str, Member]
     return {m.id: m for m in rows}
 
 
-async def active(session: AsyncSession, org_id: str) -> list[Member]:
-    rows = await session.scalars(
-        select(Member)
-        .where(Member.usable_now(), Member.org_id == org_id)
-        .order_by(Member.email)
-    )
-    return list(rows)
+async def active(session: AsyncSession, org_id: str | None = None) -> list[Member]:
+    stmt = select(Member).where(Member.usable_now()).order_by(Member.email)
+    if org_id is not None:
+        stmt = stmt.where(Member.org_id == org_id)
+    return list(await session.scalars(stmt))
 
 
 async def org_of(session: AsyncSession, member_id: str) -> str | None:

@@ -22,7 +22,7 @@ from ai_api.models import (
     MemberStatus,
 )
 from ai_api.org_scope import current_org, whole_platform
-from ai_api.services import organizations
+from ai_api.services import org_rules
 from ai_api.services.join_rules import JoinRuleService
 
 
@@ -143,8 +143,6 @@ class MemberService:
         with whole_platform():  # names are unique everywhere; the answer says no more than that
             if await self._db.scalar(select(Member.id).where(Member.email == email_n)) is not None:
                 raise MemberAlreadyExists(email_n)
-        org_id = current_org() or DEFAULT_ORG_ID
-
         member = Member(
             id=str(ULID()),
             email=email_n,
@@ -156,9 +154,8 @@ class MemberService:
             created_at=datetime.now(UTC),
             disabled_at=None,
             created_by=created_by,
-            org_id=org_id,
-            org_disabled=await organizations.is_disabled(self._db, org_id),
         )
+        await org_rules.place(self._db, member)
         invitation_plaintext: str | None = None
         if provider == MemberProvider.local_password:
             if initial_password:

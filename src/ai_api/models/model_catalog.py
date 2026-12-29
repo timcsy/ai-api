@@ -66,6 +66,8 @@ class ModelCatalog(Base):
     denied_groups: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list, server_default="[]"
     )
+    # Organisations that may use it (spec 064); None → all. Holds on top of the groups.
+    org_ids: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     allowed_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     denied_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
 
