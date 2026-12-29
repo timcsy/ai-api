@@ -201,7 +201,7 @@ export function AdminMemberDetailPage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-            <div><span className="text-muted-foreground">登入方式：</span>{member.provider}</div>
+            <div><span className="text-muted-foreground">登入方式：</span>{member.provider === "google_oidc" ? "Google" : "帳號密碼"}</div>
             <div>
               <span className="text-muted-foreground">狀態：</span>
               <Badge variant={member.status === "active" ? "default" : "secondary"}>
@@ -252,7 +252,7 @@ export function AdminMemberDetailPage() {
         <CardHeader>
           <CardTitle className="text-lg">可用模型</CardTitle>
           <CardDescription>
-            該成員通過 credential gate ∩ access policy 後實際看得到的清單
+            這個人現在能用的模型
           </CardDescription>
         </CardHeader>
         <CardContent>
