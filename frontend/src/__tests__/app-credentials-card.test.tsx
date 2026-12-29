@@ -164,7 +164,7 @@ describe("<AppCredentialsCard />", () => {
     });
     renderCard();
     expect(await screen.findByText(/公用電腦・到/)).toBeInTheDocument();
-    expect(screen.getByText("自己的電腦・90 天沒用才停用")).toBeInTheDocument();
+    expect(screen.getByText("自己的電腦・保持登入")).toBeInTheDocument();
     expect(screen.getByText("程式・不會自動停用")).toBeInTheDocument();
     expect(screen.getAllByText("超過 90 天沒使用")).toHaveLength(1);
   });

@@ -24,7 +24,7 @@ type Computer = "public" | "own";
 
 const COMPUTERS: { value: Computer; title: string; note: string }[] = [
   { value: "public", title: "公用電腦", note: "別人也會用的電腦。12 小時後自動登出，下次使用再登入一次。" },
-  { value: "own", title: "自己的電腦", note: "只有你會用。會一直保持登入，連續 90 天沒用才會停用。" },
+  { value: "own", title: "自己的電腦", note: "只有你會用。會一直保持登入，連續 90 天沒用會寄信提醒你。" },
 ];
 
 /**
