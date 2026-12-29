@@ -50,7 +50,7 @@ describe("<OAuthAuthorizePage />", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows the app name + allocations and approve posts the picked ids", async () => {
+  it("shows the app name and approves without picking models", async () => {
     let body: unknown = null;
     setup((url, init) => {
       if (url.endsWith("/me/oauth/auth1/approve")) {
@@ -62,10 +62,10 @@ describe("<OAuthAuthorizePage />", () => {
     const user = userEvent.setup();
     expect(await screen.findByText(/My Transcriber/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("checkbox"));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "核准" }));
     await waitFor(() => expect(body).not.toBeNull());
-    expect((body as { allocation_ids: string[] }).allocation_ids).toEqual(["al1"]);
+    expect(body).toEqual({});
     // redirected back to the app with the code
     await waitFor(() => expect(window.location.href).toContain("code=CODE123"));
     expect(window.location.href).toContain("state=xyz");

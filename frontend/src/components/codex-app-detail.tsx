@@ -1,6 +1,5 @@
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { CodexInstallCard } from "@/components/codex-install-card";
 import {
@@ -15,7 +14,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -30,14 +28,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { ApiError, api } from "@/lib/api-client";
 import { copyToClipboard } from "@/lib/clipboard";
+import { useMyModels } from "@/lib/my-models";
 
-interface Allocation {
-  id: string;
-  resource_model: string;
-  display_name: string | null;
-  status: string;
-  agent_compatible?: boolean;
-}
 interface Created {
   id: string;
   name: string;
@@ -53,22 +45,15 @@ export function CodexAppDetail() {
   const qc = useQueryClient();
   const baseUrl = member?.gateway_base_url ?? window.location.origin;
 
-  const allocsQuery = useQuery<Allocation[], ApiError>({
-    queryKey: ["me", "allocations"],
-    queryFn: () => api<Allocation[]>("/me/allocations"),
-  });
-  const agentAllocs = (allocsQuery.data ?? []).filter(
-    (a) => a.status === "active" && a.agent_compatible,
-  );
+  const myModels = useMyModels();
+  const agentModels = (myModels.data ?? []).filter((m) => m.supports_responses);
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [name, setName] = React.useState("Codex");
-  const [pick, setPick] = React.useState<Set<string>>(new Set());
   const [fresh, setFresh] = React.useState<Created | null>(null);
 
   const openCreate = () => {
     setName("Codex");
-    setPick(new Set(agentAllocs.map((a) => a.id)));
     setCreateOpen(true);
   };
 
@@ -76,7 +61,7 @@ export function CodexAppDetail() {
     mutationFn: () =>
       api<Created>("/me/credentials", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim(), allocation_ids: [...pick] }),
+        body: JSON.stringify({ name: name.trim() }),
       }),
     onSuccess: (d) => {
       setCreateOpen(false);
@@ -94,16 +79,16 @@ export function CodexAppDetail() {
           <CardTitle className="text-base">接上你的金鑰</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {allocsQuery.isSuccess && agentAllocs.length === 0 ? (
+          {myModels.isSuccess && agentModels.length === 0 ? (
             <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-              你目前沒有可用於 Codex 的模型（需要 Agent 相容的分配）。
-              先到 <Link to="/catalog" className="underline">模型目錄</Link> 領取，或請管理員授權一個 Agent 相容的模型。
+              你目前沒有可用於 Codex 的模型（需要 Agent 相容的模型）。
+              請聯絡管理員開放。
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="default">可用</Badge>
               <span className="text-sm text-muted-foreground">
-                你有 {agentAllocs.length} 個 Agent 相容的模型可用於 Codex。
+                你有 {agentModels.length} 個 Agent 相容的模型可用於 Codex。
               </span>
               <Button size="sm" className="ml-auto" onClick={openCreate}>
                 為 Codex 建金鑰
@@ -119,7 +104,7 @@ export function CodexAppDetail() {
           <DialogHeader>
             <DialogTitle>為 Codex 建金鑰</DialogTitle>
             <DialogDescription>
-              只列出 Agent 相容（Responses）的模型，避免挑到 Codex 接不上的。token 僅顯示一次。
+              取個名字就好，這把金鑰能用所有開放給你的模型。token 僅顯示一次。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -127,31 +112,11 @@ export function CodexAppDetail() {
               <Label htmlFor="codex-key-name">名稱</Label>
               <Input id="codex-key-name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label>可用模型（分配）</Label>
-              {agentAllocs.map((a) => (
-                <label key={a.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={pick.has(a.id)}
-                    onCheckedChange={(c) =>
-                      setPick((prev) => {
-                        const next = new Set(prev);
-                        if (c) next.add(a.id);
-                        else next.delete(a.id);
-                        return next;
-                      })
-                    }
-                  />
-                  <span>{a.display_name ?? a.resource_model}</span>
-                  <code className="font-mono text-xs text-muted-foreground">{a.resource_model}</code>
-                </label>
-              ))}
-            </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setCreateOpen(false)}>取消</Button>
             <Button
-              disabled={!name.trim() || pick.size === 0 || createMut.isPending}
+              disabled={!name.trim() || createMut.isPending}
               onClick={() => createMut.mutate()}
             >
               {createMut.isPending ? "建立中…" : "建立"}

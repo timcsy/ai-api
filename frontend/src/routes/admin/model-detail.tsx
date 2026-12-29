@@ -183,7 +183,7 @@ export function AdminModelDetailPage() {
         }),
       }),
     onSuccess: () => {
-      toast({ title: "自助領取設定已更新" });
+      toast({ title: "開放設定已更新" });
       queryClient.invalidateQueries({ queryKey: ["admin", "catalog-models-admin"] });
     },
     onError: (e) => toast({ title: "更新失敗", description: e.message, variant: "destructive" }),
@@ -528,22 +528,22 @@ export function AdminModelDetailPage() {
         </CardContent>
       </Card>
 
-      {/* 2.5 自助領取 */}
+      {/* 2.5 開放使用 */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">自助領取</CardTitle>
+          <CardTitle className="text-lg">開放使用</CardTitle>
           <CardDescription>
-            開放後，被存取規則允許的成員可在自己的儀表板一鍵領取此模型 的憑證，不需 admin 逐筆建立。
+            開放後，存取規則允許的成員不用申請，用自己的任何金鑰就能呼叫此模型。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center gap-2">
             <Switch id="ss-enabled" checked={ssEnabled} onCheckedChange={setSsEnabled} />
-            <Label htmlFor="ss-enabled">允許自助領取</Label>
+            <Label htmlFor="ss-enabled">開放給成員使用</Label>
           </div>
           {ssEnabled && (
             <div>
-              <Label htmlFor="ss-quota">自助領取預設月配額 tokens（必填）</Label>
+              <Label htmlFor="ss-quota">每人每月上限 tokens（必填）</Label>
               <Input
                 id="ss-quota"
                 type="number"
@@ -553,7 +553,7 @@ export function AdminModelDetailPage() {
                 onChange={(e) => setSsQuota(e.target.value)}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                每張自助領取的憑證以此為初始月配額；之後比照一般分配進配額池調整。
+                成員第一次使用時套用；之後比照一般分配進配額池調整。
               </p>
             </div>
           )}

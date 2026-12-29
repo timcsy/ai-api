@@ -76,6 +76,8 @@ services/budget_gate.py ModelCatalog
 services/device_flow.py Allocation
 services/device_flow.py ModelCatalog
 services/key_upkeep.py Allocation
+services/key_upkeep.py Credential
+services/key_upkeep.py CredentialAllocation
 services/key_upkeep.py Member
 services/member_tags.py Member
 services/members.py Allocation

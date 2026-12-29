@@ -1,18 +1,18 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { UsageExplorer } from "@/components/usage-explorer";
 import { apiBaseUrl } from "@/lib/api-base";
-import { useCatalogModels } from "@/lib/catalog-models";
+import { useMyModels } from "@/lib/my-models";
 
 /** Phase 34 (049): the "直接用 API / SDK" application — for members who write code.
  * Pick any model you can access → see a copy-paste example (curl / Python / JS),
  * reusing the single shared ApiUsageExample. */
 export function DirectApiDetail() {
-  const catalog = useCatalogModels();
-  const models = catalog.models.map((m) => ({
+  const mine = useMyModels();
+  const models = (mine.data ?? []).map((m) => ({
     slug: m.slug,
-    label: m.displayName ?? m.slug,
+    label: m.display_name,
     kind: m.kind,
-    supportsResponses: m.supportsResponses,
+    supportsResponses: m.supports_responses,
   }));
 
   return (
@@ -29,9 +29,9 @@ export function DirectApiDetail() {
         <UsageExplorer
           models={models}
           emptyHint={
-            catalog.isLoading
+            mine.isLoading
               ? "載入模型中…"
-              : "目前沒有你可用的模型。請先在「分配」領取，或請管理員授予。"
+              : "目前沒有開放給你的模型，請聯絡管理員。"
           }
         />
       </CardContent>

@@ -21,6 +21,19 @@ def _unauthorized(message: str) -> HTTPException:
     )
 
 
+KEY_EXPIRED = (
+    "這把金鑰已失效（公用電腦的登入只有 12 小時，或太久沒有使用）。"
+    "請重新登入：在這台電腦重新執行安裝指令，或到網站的「金鑰」建立新的。"
+)
+
+
+async def explain_unusable(token: str, service: AllocationService) -> tuple[str, str]:
+    """(code, message) for a token that no longer works."""
+    if await service.token_ran_out(token):
+        return "key_expired", KEY_EXPIRED
+    return "unauthorized", "invalid credential"
+
+
 def _forbidden_revoked() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,

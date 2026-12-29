@@ -1,6 +1,7 @@
 """Which models a key can use right now (spec 061) — the only place that decides.
 
-An ordinary key belongs to a person and reaches every model open to them. A key
+An ordinary key belongs to a person and reaches every model open to everyone or
+granted to them. A key
 made only of service allocations keeps its fixed list, because those are exempt
 from personal limits. Allocations live on as the hidden per-person-per-model
 record (status, per-model limits): the first use of an open model creates one, so
@@ -49,6 +50,14 @@ class _Scope:
     fixed: bool  # a service key
     locks: frozenset[str] = frozenset()  # taken away and not yet unlocked by an admin
 
+    def slugs(self) -> set[str]:
+        granted = (AllocationStatus.active, *_BLOCKED)
+        return {
+            *self.linked,
+            *self.open,
+            *(a.resource_model for a in self.owned if a.status in granted),
+        }
+
     def entry(self, slug: str) -> Allocation | None:
         """What governs this person's use of `slug`; None → never used."""
         mine = self.linked.get(slug)
@@ -79,12 +88,12 @@ class _Scope:
         # The key's own models first: a new open model must not make a bare name
         # that worked yesterday ambiguous.
         return _by_name(name, self.linked) or (
-            None if self.fixed else _by_name(name, {*self.linked, *self.open})
+            None if self.fixed else _by_name(name, self.slugs())
         )
 
     def usable(self) -> list[str]:
         out = []
-        for slug in {*self.linked, *self.open}:
+        for slug in self.slugs():
             entry = self.entry(slug)
             if entry is None or entry.status == AllocationStatus.active:
                 out.append(slug)
@@ -108,10 +117,13 @@ class AccessService:
         }
         if linked and all(a.is_service_allocation for a in linked.values()):
             return _Scope(linked, [], {}, fixed=True)
+        return await self._person_scope(credential.member_id, linked)
+
+    async def _person_scope(self, member_id: str, linked: dict[str, Allocation]) -> _Scope:
         owned = await self._s.execute(
             select(Allocation)
             .where(
-                Allocation.member_id == credential.member_id,
+                Allocation.member_id == member_id,
                 Allocation.is_service_allocation.is_(False),
             )
             .order_by(Allocation.created_at.desc())
@@ -121,7 +133,7 @@ class AccessService:
                 ModelCatalog.status == "active", ModelCatalog.self_service_enabled.is_(True)
             )
         )
-        member = await self._s.get(Member, credential.member_id)
+        member = await self._s.get(Member, member_id)
         models = (
             await ModelAccessService(self._s).visible_to_member(member, list(catalog.scalars()))
             if member is not None
@@ -129,7 +141,7 @@ class AccessService:
         )
         locks = await self._s.execute(
             select(SelfServiceReclaimLock.model_slug).where(
-                SelfServiceReclaimLock.member_id == credential.member_id
+                SelfServiceReclaimLock.member_id == member_id
             )
         )
         return _Scope(
@@ -139,6 +151,11 @@ class AccessService:
             fixed=False,
             locks=frozenset(locks.scalars()),
         )
+
+    async def models_for(self, member_id: str) -> dict[str, Allocation | None]:
+        """Every model this person can use → their record of it (None: not used yet)."""
+        scope = await self._person_scope(member_id, {})
+        return {slug: scope.entry(slug) for slug in scope.usable()}
 
     async def usable_models(self, credential: Credential) -> Sequence[str]:
         return (await self._scope(credential)).usable()

@@ -4,8 +4,6 @@ import { useSearchParams } from "react-router-dom";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
 
@@ -14,13 +12,12 @@ interface ConsentInfo {
   client_name: string;
   redirect_uri: string;
   scope: string | null;
-  allocations: { id: string; resource_model: string; display_name: string | null }[];
 }
 
 /**
  * OAuth Authorization Code + PKCE consent page (`/oauth/authorize`). A first-party
  * web app redirects the (logged-in) member here with the standard params; they
- * pick which allocations to grant and approve, which mints a one-time code we send
+ * approve, which mints a one-time code we send
  * back to the app's redirect_uri. The app then exchanges it at /oauth/token.
  */
 export function OAuthAuthorizePage() {
@@ -29,7 +26,6 @@ export function OAuthAuthorizePage() {
   const started = React.useRef(false);
   const [info, setInfo] = React.useState<ConsentInfo | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [pick, setPick] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
 
   const clientName = params.get("client_name") ?? "";
@@ -39,8 +35,8 @@ export function OAuthAuthorizePage() {
   const state = params.get("state");
   const scope = params.get("scope");
 
-  // Register the consent once (creates a pending authorization + returns the
-  // member's allocations to grant). Guarded against React strict-mode double-run.
+  // Register the consent once (creates a pending authorization + returns its
+  // summary). Guarded against React strict-mode double-run.
   React.useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -81,7 +77,7 @@ export function OAuthAuthorizePage() {
     try {
       const r = await api<{ redirect_uri: string; code: string; state: string | null }>(
         `/me/oauth/${info.id}/approve`,
-        { method: "POST", body: JSON.stringify({ allocation_ids: [...pick] }) },
+        { method: "POST", body: JSON.stringify({}) },
       );
       redirectBack({ code: r.code, state: r.state });
     } catch (e) {
@@ -114,7 +110,7 @@ export function OAuthAuthorizePage() {
             {info ? (
               <>
                 <span className="font-medium text-foreground">「{info.client_name}」</span>
-                想以你的身分使用 AI API。核准後會在你的「應用金鑰」新增一把金鑰給它,可隨時撤回。
+                想以你的身分使用 AI API。核准後會在你的「應用金鑰」新增一把金鑰給它，能使用所有開放給你的模型，可隨時撤回。
               </>
             ) : (
               "確認要授權的應用與範圍。"
@@ -133,34 +129,8 @@ export function OAuthAuthorizePage() {
               <div className="text-xs text-muted-foreground break-all">
                 返回網址：{info.redirect_uri}
               </div>
-              <div className="space-y-2">
-                <Label>要授權哪些模型配額（可多選）</Label>
-                <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
-                  {info.allocations.map((a) => (
-                    <label key={a.id} className="flex items-center gap-2 py-1 text-sm">
-                      <Checkbox
-                        checked={pick.has(a.id)}
-                        onCheckedChange={(v) =>
-                          setPick((s) => {
-                            const n = new Set(s);
-                            if (v) n.add(a.id);
-                            else n.delete(a.id);
-                            return n;
-                          })
-                        }
-                      />
-                      <span className="font-mono text-xs">{a.display_name ?? a.resource_model}</span>
-                    </label>
-                  ))}
-                </div>
-                {info.allocations.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    你還沒有可用的分配,請先到儀表板領取一個模型。
-                  </p>
-                )}
-              </div>
               <div className="flex gap-2">
-                <Button className="flex-1" disabled={pick.size === 0 || busy} onClick={() => void approve()}>
+                <Button className="flex-1" disabled={busy} onClick={() => void approve()}>
                   {busy ? "處理中…" : "核准"}
                 </Button>
                 <Button variant="outline" disabled={busy} onClick={() => void deny()}>

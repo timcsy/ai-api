@@ -13,21 +13,15 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-const AGENT = {
-  id: "a-agent", resource_model: "azure/agent", display_name: "Agent GPT",
-  status: "active", agent_compatible: true,
-};
-const PLAIN = {
-  id: "a-plain", resource_model: "azure/plain", display_name: "Plain GPT",
-  status: "active", agent_compatible: false,
-};
+const AGENT = { slug: "azure/agent", display_name: "Agent GPT", kind: "chat", supports_responses: true, allocation_id: null };
+const PLAIN = { slug: "azure/plain", display_name: "Plain GPT", kind: "chat", supports_responses: false, allocation_id: null };
 
-function setupDetail(allocations: unknown[]) {
+function setupDetail(models: unknown[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = typeof input === "string" ? input : (input as Request).url;
     if (url.endsWith("/me")) return jsonResponse(200, { id: "m", email: "u@x.com", provider: "local_password" });
-    if (url.endsWith("/me/allocations")) return jsonResponse(200, allocations);
+    if (url.endsWith("/me/models")) return jsonResponse(200, models);
     if (url.endsWith("/me/credentials")) return jsonResponse(200, []);
     return jsonResponse(404, { error: {} });
   });
@@ -86,7 +80,7 @@ describe("應用商店 — GitHub Copilot (Phase 36 / spec 050)", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : (input as Request).url;
       if (url.endsWith("/me")) return jsonResponse(200, { id: "m", email: "u@x.com", provider: "local_password" });
-      if (url.endsWith("/me/allocations")) return jsonResponse(200, [AGENT]);
+      if (url.endsWith("/me/models")) return jsonResponse(200, [AGENT]);
       if (url.endsWith("/me/credentials") && init?.method === "POST")
         return jsonResponse(201, { id: "c1", name: "Copilot", token: "aiapi_tok", token_prefix: "aiapi_tok" });
       if (url.endsWith("/me/credentials")) return jsonResponse(200, []);

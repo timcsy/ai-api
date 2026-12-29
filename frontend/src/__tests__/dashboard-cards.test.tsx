@@ -10,13 +10,12 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function setup(allocations: unknown[], claimable: unknown[] = []) {
+function setup(allocations: unknown[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = typeof input === "string" ? input : (input as Request).url;
     if (url.endsWith("/me")) return jsonResponse(200, { id: "m", email: "u@x.com", provider: "local_password" });
     if (url.endsWith("/me/allocations")) return jsonResponse(200, allocations);
-    if (url.endsWith("/me/claimable-models")) return jsonResponse(200, claimable);
     return jsonResponse(404, { error: {} }); // /me/usage* → degrade
   });
   return render(
@@ -67,24 +66,16 @@ describe("dashboard allocation cards (US1)", () => {
 });
 
 describe("dashboard onboarding (US3)", () => {
-  it("shows the 3-step guide when there are no allocations", async () => {
+  it("says open models need no claiming when nothing was used yet", async () => {
     setup([]);
-    await waitFor(() => expect(screen.getByText(/① 領取憑證/)).toBeInTheDocument());
-    expect(screen.getByText(/② 複製/)).toBeInTheDocument();
-    expect(screen.getByText(/③ 貼進 Authorization/)).toBeInTheDocument();
+    const link = await screen.findByRole("link", { name: "建立一把金鑰" });
+    expect(link).toHaveAttribute("href", "/keys");
+    expect(screen.queryByRole("button", { name: /領取/ })).not.toBeInTheDocument();
   });
 
   it("does not show the guide once there is an allocation", async () => {
     setup([ALLOC]);
     await waitFor(() => expect(screen.getByText("GPT-5.4 mini")).toBeInTheDocument());
-    expect(screen.queryByText(/① 領取憑證/)).not.toBeInTheDocument();
-  });
-});
-
-describe("claimable card links to model detail (US2)", () => {
-  it("renders the claimable card as a link to /catalog/{slug}", async () => {
-    setup([], [{ slug: "azure/m9", display_name: "M9", provider: "azure", default_quota: 50000, state: "claimable" }]);
-    const link = await screen.findByRole("link", { name: /M9/ });
-    expect(link).toHaveAttribute("href", "/catalog/azure/m9");
+    expect(screen.queryByText(/還沒有用過任何模型/)).not.toBeInTheDocument();
   });
 });

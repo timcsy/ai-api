@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -30,6 +30,7 @@ from ai_api.models import (
 from ai_api.services import model_roles, responses_support
 from ai_api.services.access import AccessService
 from ai_api.services.allocations import AllocationService
+from ai_api.services.credentials import OWN_DEVICE, PUBLIC_DEVICE
 from ai_api.services.crypto import decrypt_str, encrypt_str
 
 # user_code alphabet — Crockford-ish, no ambiguous chars (0/O, 1/I/L).
@@ -142,7 +143,12 @@ class DeviceFlowService:
         return row
 
     async def approve(
-        self, user_code: str, member: Member, allocation_ids: Sequence[str]
+        self,
+        user_code: str,
+        member: Member,
+        allocation_ids: Sequence[str] = (),
+        *,
+        shared_computer: bool = False,
     ) -> DeviceAuthorization:
         """Approve a pending request, minting one application key scoped to the
         chosen allocations, if any (spec 061: open models need none).
@@ -152,7 +158,10 @@ class DeviceFlowService:
         if row is None:
             raise DeviceAuthError("device authorization not found, expired, or already used")
         credential, token = await AllocationService(self._s).create_member_credential(
-            member.id, row.device_label or "Codex", allocation_ids
+            member.id,
+            row.device_label or "Codex",
+            allocation_ids,
+            kind=PUBLIC_DEVICE if shared_computer else OWN_DEVICE,
         )
         now = datetime.now(UTC)
         row.member_id = member.id
@@ -172,6 +181,18 @@ class DeviceFlowService:
         )
         await self._s.flush()
         return row
+
+    async def looks_shared(self, row: DeviceAuthorization) -> bool:
+        """Two or more people have signed in on a computer of this name."""
+        if not row.device_label:
+            return False
+        people = await self._s.scalar(
+            select(func.count(func.distinct(Credential.member_id))).where(
+                Credential.name == row.device_label,
+                Credential.kind.in_((PUBLIC_DEVICE, OWN_DEVICE)),
+            )
+        )
+        return int(people or 0) >= 2
 
     async def deny(self, user_code: str, member: Member) -> bool:
         row = await self.get_pending(user_code)

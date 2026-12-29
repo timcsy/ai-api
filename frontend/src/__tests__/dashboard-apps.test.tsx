@@ -15,9 +15,8 @@ function setup(allocations: unknown[]) {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = typeof input === "string" ? input : (input as Request).url;
     if (url.endsWith("/me")) return jsonResponse(200, { id: "m", email: "u@x.com", provider: "local_password" });
-    if (url.endsWith("/me/allocations")) return jsonResponse(200, allocations);
+    if (url.endsWith("/me/models")) return jsonResponse(200, allocations);
     if (url.endsWith("/me/credentials")) return jsonResponse(200, []);
-    if (url.endsWith("/me/claimable-models")) return jsonResponse(200, []);
     return jsonResponse(404, { error: {} });
   });
   return render(
@@ -33,8 +32,8 @@ function setup(allocations: unknown[]) {
   );
 }
 
-const AGENT = { id: "a1", status: "active", agent_compatible: true };
-const PLAIN = { id: "a2", status: "active", agent_compatible: false };
+const AGENT = { slug: "azure/a", supports_responses: true };
+const PLAIN = { slug: "azure/b", supports_responses: false };
 
 afterEach(() => vi.restoreAllMocks());
 

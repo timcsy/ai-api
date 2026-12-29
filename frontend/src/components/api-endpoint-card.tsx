@@ -33,8 +33,8 @@ export function ApiEndpointCard() {
       </Card>
       <Alert className="mt-3">
         <AlertDescription>
-          API token 在你<strong>自助領取</strong>或管理員建立分配時一次性顯示；系統僅保存雜湊。
-          如需取得新 token，請進入單筆分配後點「重新產生 token」（舊 token 立即失效）。
+          API token 只在<strong>建立金鑰</strong>時顯示一次；系統僅保存雜湊。
+          如需取得新 token，請在下方的金鑰按「重新產生」（舊 token 立即失效）。
         </AlertDescription>
       </Alert>
     </>

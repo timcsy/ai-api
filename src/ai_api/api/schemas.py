@@ -120,7 +120,11 @@ class AppCredentialOut(BaseModel):
     token_prefix: str
     created_at: datetime
     last_used_at: datetime | None = None
-    status: str  # active | revoked
+    status: str  # active | revoked | expired | disabled
+    kind: str | None = None  # public_device | own_device | program; None = older key
+    expires_at: datetime | None = None
+    idle: bool = False  # not used for 90 days
+    fixed: bool = False  # a service key: only the models listed below
     allocations: list[AllocationRef]
 
 

@@ -1,6 +1,8 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { KeyStatusBadge } from "@/components/key-status";
+import { keyLifetime } from "@/lib/key-lifetime";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +23,10 @@ interface AppCredential {
   name: string;
   token_prefix: string;
   status: string;
+  kind?: string | null;
+  expires_at?: string | null;
+  idle?: boolean;
+  fixed?: boolean;
   allocations: AllocationRef[];
 }
 
@@ -50,6 +56,11 @@ export function AdminMemberCredentials({ memberId }: { memberId: string }) {
     onSuccess: () => { invalidate(); toast({ title: "已撤回金鑰" }); },
     onError: (e: ApiError) => toast({ title: "撤回失敗", description: e.message, variant: "destructive" }),
   });
+  const restoreMut = useMutation({
+    mutationFn: (id: string) => api(`/admin/credentials/${id}/restore`, { method: "POST" }),
+    onSuccess: () => { invalidate(); toast({ title: "已恢復金鑰", description: "原本的 token 可以繼續使用" }); },
+    onError: (e: ApiError) => toast({ title: "恢復失敗", description: e.message, variant: "destructive" }),
+  });
   const renameMut = useMutation({
     mutationFn: (v: { id: string; name: string }) =>
       api(`/admin/credentials/${v.id}`, { method: "PATCH", body: JSON.stringify({ name: v.name }) }),
@@ -67,7 +78,7 @@ export function AdminMemberCredentials({ memberId }: { memberId: string }) {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="text-lg">應用金鑰</CardTitle>
-            <CardDescription>該成員的應用金鑰；可改名或撤回（撤回會讓該金鑰涵蓋的所有模型一起失效）。</CardDescription>
+            <CardDescription>該成員的應用金鑰；可改名、撤回，或恢復因太久沒用而停用的金鑰。</CardDescription>
           </div>
           {revokedCount > 0 && (
             <div className="flex shrink-0 items-center gap-2">
@@ -76,7 +87,7 @@ export function AdminMemberCredentials({ memberId }: { memberId: string }) {
                 checked={showRevoked}
                 onCheckedChange={setShowRevoked}
               />
-              <Label htmlFor="show-revoked-member-keys" className="text-sm">含已撤回</Label>
+              <Label htmlFor="show-revoked-member-keys" className="text-sm">含已失效</Label>
             </div>
           )}
         </div>
@@ -88,7 +99,7 @@ export function AdminMemberCredentials({ memberId }: { memberId: string }) {
         )}
         {q.isSuccess && allCreds.length > 0 && creds.length === 0 && (
           <p className="text-muted-foreground py-3 text-center">
-            目前沒有使用中的金鑰；開啟「含已撤回」可查看 {revokedCount} 把已撤回的金鑰。
+            目前沒有使用中的金鑰；開啟「含已失效」可查看 {revokedCount} 把已失效的金鑰。
           </p>
         )}
         {creds.length > 0 && (
@@ -105,20 +116,27 @@ export function AdminMemberCredentials({ memberId }: { memberId: string }) {
                   ) : (
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{c.name}</span>
-                      <Badge variant={c.status === "active" ? "default" : "secondary"} className="text-[10px]">
-                        {c.status === "active" ? "使用中" : "已撤回"}
-                      </Badge>
+                      <KeyStatusBadge status={c.status} idle={c.idle} />
                       <code className="font-mono text-xs text-muted-foreground">{c.token_prefix}…</code>
                     </div>
                   )}
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {c.allocations.map((a) => (
-                      <Badge key={a.allocation_id} variant="secondary" className="font-mono text-[10px]">
-                        {a.display_name ?? a.resource_model}
-                      </Badge>
-                    ))}
+                    {c.fixed ? (
+                      c.allocations.map((a) => (
+                        <Badge key={a.allocation_id} variant="secondary" className="font-mono text-[10px]">
+                          {a.display_name ?? a.resource_model}
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{keyLifetime(c)}</span>
+                    )}
                   </div>
                 </div>
+                {c.status === "disabled" && (
+                  <Button size="sm" variant="outline" disabled={restoreMut.isPending} onClick={() => restoreMut.mutate(c.id)}>
+                    恢復
+                  </Button>
+                )}
                 {c.status === "active" && renameId !== c.id && (
                   <div className="flex gap-1">
                     <Button size="sm" variant="ghost" onClick={() => { setRenameId(c.id); setRenameName(c.name); }}>改名</Button>

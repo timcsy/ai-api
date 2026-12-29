@@ -31,5 +31,8 @@ spec:
               envFrom:
                 - secretRef:
                     name: {{ include "ai-api.fullname" . }}-secrets
+              env:
+                - name: DISABLE_IDLE_KEYS
+                  value: {{ .Values.keyUpkeep.disableIdleKeys | quote }}
               command: ["python3", "-m", "ai_api.cli.run_key_upkeep"]
 {{- end }}

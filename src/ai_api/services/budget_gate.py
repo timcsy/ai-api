@@ -163,7 +163,7 @@ async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> st
         return f"模型 {model} 還沒有設定定價，無法計入預算，暫時不能使用。請通知管理員補上定價，或改用其他模型。"
     everyday = model in p.everyday
     instead = (
-        f"可以先換成主力模型 {p.suggestion}（在 Codex 用 /model 切換；清單裡沒有的話，先到網站的「分配」領取）。"
+        f"可以先換成主力模型 {p.suggestion}（在 Codex 用 /model 切換）。"
         if p.suggestion
         else ""
     )

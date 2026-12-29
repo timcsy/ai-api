@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.models import Allocation, Credential, Member, ModelCatalog
 from ai_api.proxy.allowlist import check_allowed, parse_provider
+from ai_api.proxy.auth import explain_unusable
 from ai_api.proxy.guard import enforce_model_binding
 from ai_api.services import budget_gate
 from ai_api.services.access import AccessService
@@ -118,9 +119,10 @@ async def run_preflight(
     requested_model: str,
 ) -> PreflightSuccess | PreflightRejection:
     """Run all pre-upstream checks. Returns success context or a rejection."""
-    credential = await AllocationService(session).lookup_credential_by_token(token)
+    keys = AllocationService(session)
+    credential = await keys.lookup_credential_by_token(token)
     if credential is None:
-        return PreflightRejection("unauthorized", "invalid credential", 401)
+        return PreflightRejection(*await explain_unusable(token, keys), 401)
     result = await _check(session, settings, credential, requested_model)
     result.credential_id = credential.id
     return result

@@ -16,17 +16,15 @@ function jsonResponse(status: number, body: unknown): Response {
 const ME = { id: "m", email: "alice@x.com", provider: "local_password" };
 
 function renderDashboard(opts: {
-  allocations?: unknown[];
+  models?: unknown[];
   credentials?: unknown[];
-  claimable?: unknown[];
 } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = typeof input === "string" ? input : (input as Request).url;
     if (url.endsWith("/me")) return jsonResponse(200, ME);
-    if (url.endsWith("/me/allocations")) return jsonResponse(200, opts.allocations ?? []);
+    if (url.endsWith("/me/models")) return jsonResponse(200, opts.models ?? []);
     if (url.endsWith("/me/credentials")) return jsonResponse(200, opts.credentials ?? []);
-    if (url.endsWith("/me/claimable-models")) return jsonResponse(200, opts.claimable ?? []);
     return jsonResponse(404, { error: {} }); // /me/usage* → UsageSummary degrades quietly
   });
   return render(
@@ -47,17 +45,14 @@ function renderDashboard(opts: {
 afterEach(() => vi.restoreAllMocks());
 
 describe("<DashboardPage /> slim overview (Phase 22 US2)", () => {
-  it("shows active key and allocation counts, not full management widgets", async () => {
+  it("shows active key and usable model counts, not full management widgets", async () => {
     renderDashboard({
-      allocations: [
-        { id: "a1", status: "active" },
-        { id: "a2", status: "revoked" },
-      ],
+      models: [{ slug: "azure/a", supports_responses: false }],
       credentials: [{ id: "c1", status: "active" }],
     });
     await waitFor(() => expect(screen.getByText("活躍金鑰")).toBeInTheDocument());
-    expect(screen.getByText("活躍分配")).toBeInTheDocument();
-    // counts: 1 active key, 1 active allocation
+    expect(screen.getByText("可用模型")).toBeInTheDocument();
+    // counts: 1 active key, 1 usable model
     expect(screen.getAllByText("1").length).toBeGreaterThanOrEqual(2);
     // management widgets are NOT on the overview
     expect(screen.queryByText("可用 model")).not.toBeInTheDocument(); // credentials table header
@@ -69,14 +64,5 @@ describe("<DashboardPage /> slim overview (Phase 22 US2)", () => {
     renderDashboard({ credentials: [] });
     const link = await screen.findByRole("link", { name: /去建立金鑰/ });
     expect(link).toHaveAttribute("href", "/keys");
-  });
-
-  it("nudges to claim when claimable models exist, linking to /allocations", async () => {
-    renderDashboard({
-      credentials: [{ id: "c1", status: "active" }],
-      claimable: [{ state: "claimable" }],
-    });
-    const link = await screen.findByRole("link", { name: /去領取/ });
-    expect(link).toHaveAttribute("href", "/allocations");
   });
 });

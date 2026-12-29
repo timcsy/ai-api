@@ -54,7 +54,7 @@ export function AdminOAuthPage() {
       <div>
         <h1 className="text-3xl font-bold">應用授權（OAuth）</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          第一方網頁應用透過 OAuth 導轉領取金鑰時,只允許把授權碼送回「允許清單」內的返回網址（redirect_uri）。
+          第一方網頁應用透過 OAuth 導轉取得金鑰時，只允許把授權碼送回「允許清單」內的返回網址（redirect_uri）。
           這是防止授權碼被劫持的關鍵設定。
         </p>
       </div>

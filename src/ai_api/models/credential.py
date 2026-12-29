@@ -37,6 +37,11 @@ class Credential(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Spec 061. kind: public_device | own_device | program; NULL = made before kinds.
+    kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Switched off for disuse; an admin can restore it (revoked_at is for good).
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     member: Mapped[Member] = relationship(back_populates="credentials")
     # scope: the allocations this key may use (M:N via CredentialAllocation).

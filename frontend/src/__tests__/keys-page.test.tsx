@@ -39,13 +39,13 @@ describe("<KeysPage /> (Phase 22 US1/US3)", () => {
     renderKeys();
     await waitFor(() => expect(screen.getByText("API 端點")).toBeInTheDocument());
     expect(screen.getByText("我的應用 / 金鑰")).toBeInTheDocument();
-    expect(screen.getByText(/自助領取/)).toBeInTheDocument(); // one-time-token hint
+    expect(screen.getByText(/建立金鑰時|顯示一次；系統僅保存雜湊/)).toBeInTheDocument(); // one-time-token hint
   });
 
-  it("shows the 分配 vs 金鑰 one-line explainer", async () => {
+  it("explains that open models need no claiming", async () => {
     renderKeys();
     await waitFor(() =>
-      expect(screen.getByText(/拿來連線的鑰匙/)).toBeInTheDocument(),
+      expect(screen.getByText(/開放的模型不用領取/)).toBeInTheDocument(),
     );
   });
 });

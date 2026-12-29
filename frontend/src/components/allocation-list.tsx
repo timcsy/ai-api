@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -7,20 +7,10 @@ import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
-import { copyToClipboard } from "@/lib/clipboard";
 import { per1kToPer1m } from "@/lib/price-format";
 import { statusLabel } from "@/lib/status-label";
 
@@ -44,23 +34,12 @@ interface UsageByAlloc {
   breakdown?: { group_key: string; total_tokens: number }[];
 }
 
-interface ClaimableModel {
-  slug: string;
-  display_name: string;
-  provider: string;
-  default_quota: number | null;
-  state: "claimable" | "already_claimed" | "reclaim_locked";
-}
-
 /**
  * Phase 22: extracted from the old single-scroll dashboard. The member's
- * "可自助領取" + "我的分配" sections, now the body of the 分配 page.
+ * "我的分配" list, now the body of the 分配 page.
  */
 export function AllocationList() {
   const [includeRevoked, setIncludeRevoked] = React.useState(false);
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const [tokenDialog, setTokenDialog] = React.useState<string | null>(null);
 
   const query = useQuery<Allocation[], ApiError>({
     queryKey: ["me", "allocations"],
@@ -79,25 +58,6 @@ export function AllocationList() {
     return m;
   }, [usageByAlloc.data]);
 
-  const claimableQuery = useQuery<ClaimableModel[], ApiError>({
-    queryKey: ["me", "claimable-models"],
-    queryFn: () => api<ClaimableModel[]>("/me/claimable-models"),
-  });
-
-  const claimMut = useMutation<{ token: string }, ApiError, string>({
-    mutationFn: (model) =>
-      api<{ token: string }>("/me/allocations", {
-        method: "POST",
-        body: JSON.stringify({ model }),
-      }),
-    onSuccess: (r) => {
-      setTokenDialog(r.token);
-      queryClient.invalidateQueries({ queryKey: ["me", "allocations"] });
-      queryClient.invalidateQueries({ queryKey: ["me", "claimable-models"] });
-    },
-    onError: (e) => toast({ title: "領取失敗", description: e.message, variant: "destructive" }),
-  });
-
   const filtered = React.useMemo(() => {
     if (!query.data) return [];
     return includeRevoked
@@ -107,54 +67,6 @@ export function AllocationList() {
 
   return (
     <>
-      {(claimableQuery.data?.length ?? 0) > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">可自助領取</h2>
-          <p className="text-sm text-muted-foreground">
-            以下模型已開放自助領取且你被允許使用。按「領取憑證」即可取得一張可呼叫的 token。
-          </p>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {claimableQuery.data?.map((m) => (
-              <Link key={m.slug} to={`/catalog/${m.slug}`} className="block">
-                <Card className="hover:bg-accent transition-colors cursor-pointer">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{m.display_name}</CardTitle>
-                  <CardDescription className="font-mono text-xs">{m.slug}</CardDescription>
-                  <ModelRoleBadge slug={m.slug} className="w-fit" />
-                </CardHeader>
-                <CardContent className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    月配額 {m.default_quota?.toLocaleString() ?? "—"}
-                  </span>
-                  {m.state === "claimable" && (
-                    <Button
-                      size="sm"
-                      disabled={claimMut.isPending}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        claimMut.mutate(m.slug);
-                      }}
-                    >
-                      領取憑證
-                    </Button>
-                  )}
-                  {m.state === "already_claimed" && (
-                    <Badge variant="secondary">已領取</Badge>
-                  )}
-                  {m.state === "reclaim_locked" && (
-                    <Badge variant="outline" className="shrink-0 whitespace-nowrap text-amber-700 border-amber-500">
-                      需管理員解鎖
-                    </Badge>
-                  )}
-                </CardContent>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">我的分配</h2>
@@ -186,12 +98,10 @@ export function AllocationList() {
         {query.data && filtered.length === 0 && (
           <Card>
             <CardContent className="py-8 space-y-4 text-sm text-muted-foreground">
-              <p className="text-center">尚未獲得任何分配。三步開始使用：</p>
-              <ol className="mx-auto max-w-md space-y-2">
-                <li><span className="font-semibold text-foreground">① 領取憑證</span>——上方「可自助領取」按「領取憑證」，或請管理員分配。</li>
-                <li><span className="font-semibold text-foreground">② 複製 token</span>——領取/建立時一次性顯示，立即複製保存。</li>
-                <li><span className="font-semibold text-foreground">③ 貼進 Authorization</span>——呼叫 API 時放於 <code className="text-xs">Authorization: Bearer &lt;token&gt;</code>，端點見「金鑰」頁。</li>
-              </ol>
+              <p className="text-center">
+                你還沒有用過任何模型。開放的模型不用領取，
+                <Link to="/keys" className="underline">建立一把金鑰</Link>就能直接使用。
+              </p>
             </CardContent>
           </Card>
         )}
@@ -260,27 +170,6 @@ export function AllocationList() {
         </div>
       </section>
 
-      <Dialog open={!!tokenDialog} onOpenChange={(open) => !open && setTokenDialog(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>憑證已領取 — 此 token 只顯示一次</DialogTitle>
-            <DialogDescription>請立即複製並安全保存。關閉後無法再次取得。</DialogDescription>
-          </DialogHeader>
-          <pre className="bg-muted p-3 rounded text-xs overflow-x-auto break-all">{tokenDialog}</pre>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={async () => {
-                if (tokenDialog) await copyToClipboard(tokenDialog);
-                toast({ title: "已複製" });
-              }}
-            >
-              複製
-            </Button>
-            <Button onClick={() => setTokenDialog(null)}>我已複製</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

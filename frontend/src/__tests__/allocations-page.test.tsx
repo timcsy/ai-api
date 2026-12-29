@@ -47,10 +47,10 @@ describe("<AllocationsPage /> (Phase 22 US1/US3)", () => {
     expect(await screen.findByText("GPT-4o mini")).toBeInTheDocument();
   });
 
-  it("shows the 分配 vs 金鑰 one-line explainer", async () => {
+  it("explains that open models need no claiming", async () => {
     renderAllocations([]);
     await waitFor(() =>
-      expect(screen.getByText(/拿來連線的鑰匙/)).toBeInTheDocument(),
+      expect(screen.getByText(/開放的模型不用領取/)).toBeInTheDocument(),
     );
   });
 });

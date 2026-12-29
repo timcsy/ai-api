@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.api.deps import get_db_session
 from ai_api.models import Credential, ModelCatalog
 from ai_api.proxy.allowlist import parse_provider
-from ai_api.proxy.auth import parse_bearer_token
+from ai_api.proxy.auth import explain_unusable, parse_bearer_token
 from ai_api.services.access import AccessService
 from ai_api.services.allocations import AllocationService
 
@@ -65,7 +65,8 @@ async def _resolve_credential(
     service = AllocationService(session)
     credential = await service.lookup_credential_by_token(token)
     if credential is None:
-        raise HTTPException(status_code=401, detail={"error": {"code": "unauthorized", "message": "invalid credential"}})
+        code, message = await explain_unusable(token, service)
+        raise HTTPException(status_code=401, detail={"error": {"code": code, "message": message}})
     return credential
 
 

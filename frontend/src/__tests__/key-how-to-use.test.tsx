@@ -22,7 +22,7 @@ const CREDS = [
     ],
   },
 ];
-const ALLOCS = [{ id: "a1", resource_model: "azure/gpt-5.4-mini", status: "active" }];
+const MODELS = [{ slug: "azure/gpt-5.4-mini", display_name: "GPT 5.4 mini", kind: "chat", supports_responses: true, allocation_id: null }];
 const CATALOG = [
   { slug: "azure/gpt-5.4-mini", display_name: "GPT 5.4 mini", kind: "chat", responses_support: { state: "available" } },
 ];
@@ -31,7 +31,7 @@ function mockFetch() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = typeof input === "string" ? input : (input as Request).url;
     if (url.endsWith("/me/credentials")) return json(200, CREDS);
-    if (url.endsWith("/me/allocations")) return json(200, ALLOCS);
+    if (url.endsWith("/me/models")) return json(200, MODELS);
     if (url.endsWith("/catalog/models")) return json(200, CATALOG);
     return json(404, { error: {} });
   });

@@ -8,15 +8,15 @@
 - [X] T005 [US3] src/ai_api/services/records.py 與 router／responses／engine／realtime 記錄金鑰；測試歸戶
 - [X] T006 [US3] src/ai_api/services/key_upkeep.py 補寫舊列、cli/run_key_upkeep.py、Helm 排程
 - [X] T007 模組邊界測試 tests/unit/test_module_boundaries.py
-- [ ] T008 [US1] 前端移除領取：catalog.tsx、catalog-detail.tsx；安裝與建立金鑰不需先領取
-- [ ] T009 全套測試、部署、前後帳目比對
+- [X] T008 [US1] 前端移除領取：catalog.tsx、catalog-detail.tsx；安裝與建立金鑰不需先領取
+- [X] T009 全套測試、部署、前後帳目比對
 
 ## B. 登入與金鑰
-- [ ] T010 [US6] migration alembic/versions/0031_key_lifetime.py（data-model.md：`credentials.kind`、`credentials.expires_at`、`credentials.disabled_at`）
-- [ ] T011 [P] [US6] 失敗測試 tests/contract/test_key_lifetime.py
-- [ ] T012 [US6] allocations.py 查驗、device_flow.py、me.py、admin 恢復
-- [ ] T013 [US6] key_upkeep.py 停用規則與 `--dry-run`
-- [ ] T014 [US6] 前端 device-authorize.tsx、app-credentials-card.tsx、管理員恢復
+- [X] T010 [US6] migration alembic/versions/0031_key_lifetime.py（data-model.md：`credentials.kind`、`credentials.expires_at`、`credentials.disabled_at`）
+- [X] T011 [P] [US6] 失敗測試 tests/contract/test_key_lifetime.py
+- [X] T012 [US6] allocations.py 查驗、device_flow.py、me.py、admin 恢復
+- [X] T013 [US6] key_upkeep.py 停用規則與 `--dry-run`
+- [X] T014 [US6] 前端 device-authorize.tsx、app-credentials-card.tsx、管理員恢復
 - [ ] T015 全套測試、部署、先列數量再啟用
 
 依賴：T001 → T003 → T004 → T005；T010 之後才做 T012–T014。A 可單獨上線。

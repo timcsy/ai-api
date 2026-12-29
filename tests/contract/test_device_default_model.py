@@ -34,11 +34,12 @@ async def test_default_wins_whatever_the_order(app_client: AsyncClient, admin_he
         assert await _install(app_client, list(order)) == "day"
 
 
-async def test_falls_back_to_other_everyday_then_first_pick(app_client: AsyncClient, admin_headers: dict[str, str], allocs: dict[str, str]) -> None:
+async def test_default_wins_even_when_an_older_page_did_not_tick_it(app_client: AsyncClient, admin_headers: dict[str, str], allocs: dict[str, str]) -> None:
     await _role(app_client, admin_headers, "azure/day", "everyday", True)
     await _role(app_client, admin_headers, "azure/alt", "everyday")
-    assert await _install(app_client, [allocs["pro"], allocs["alt"]]) == "alt"
-    assert await _install(app_client, [allocs["pro"]]) == "pro"
+    # Spec 061: the key reaches the default anyway.
+    assert await _install(app_client, [allocs["pro"], allocs["alt"]]) == "day"
+    assert await _install(app_client, []) == "day"
 
 
 async def test_unconfigured_is_unchanged(app_client: AsyncClient, allocs: dict[str, str]) -> None:

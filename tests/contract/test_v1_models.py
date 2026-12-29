@@ -94,18 +94,23 @@ async def test_list_models_401_no_token(app_client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_list_models_scope_isolation(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
-    """Two keys with different scopes see only their own models."""
+async def test_list_models_same_for_all_my_keys_and_never_someone_elses(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
     mid = await _login(app_client, admin_headers, "alice@x.com")
     a = await _alloc(app_client, admin_headers, mid, "gpt-4o")
     b = await _alloc(app_client, admin_headers, mid, "gpt-4o-mini")
-    k1 = await _key(app_client, [a], name="k1")
-    k2 = await _key(app_client, [b], name="k2")
+    mine = [await _key(app_client, [a], name="k1"), await _key(app_client, [b], name="k2")]
+    other = await _login(app_client, admin_headers, "bob@x.com")
+    c = await _alloc(app_client, admin_headers, other, "o-other")
+    theirs = await _key(app_client, [c], name="k3")
 
-    r1 = await app_client.get("/v1/models", headers={"Authorization": f"Bearer {k1['token']}"})
-    r2 = await app_client.get("/v1/models", headers={"Authorization": f"Bearer {k2['token']}"})
-    assert {m["id"] for m in r1.json()["data"]} == {"gpt-4o"}
-    assert {m["id"] for m in r2.json()["data"]} == {"gpt-4o-mini"}
+    async def listed(key: dict[str, str]) -> set[str]:
+        r = await app_client.get("/v1/models", headers={"Authorization": f"Bearer {key['token']}"})
+        return {m["id"] for m in r.json()["data"]}
+
+    assert [await listed(k) for k in mine] == [{"gpt-4o", "gpt-4o-mini"}] * 2
+    assert await listed(theirs) == {"o-other"}
 
 
 @pytest.mark.asyncio

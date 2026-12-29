@@ -25,7 +25,15 @@ from ai_api.models import (
     MemberProvider,
     MemberStatus,
 )
-from ai_api.services.credentials import GeneratedToken, fingerprint_for, generate_token
+from ai_api.services.credentials import (
+    PROGRAM,
+    PUBLIC_DEVICE,
+    PUBLIC_DEVICE_LIFETIME,
+    GeneratedToken,
+    fingerprint_for,
+    generate_token,
+    key_status,
+)
 
 
 class InvalidAllocationState(Exception):
@@ -100,6 +108,7 @@ class AllocationService:
             id=str(ULID()),
             member_id=member.id,
             name=self.DEFAULT_CREDENTIAL_NAME,
+            kind=PROGRAM,
             token_fingerprint=token.fingerprint,
             token_prefix=token.prefix,
             created_at=now,
@@ -302,8 +311,8 @@ class AllocationService:
     # ---- Phase 20: token resolution (model-aware) ----
 
     async def lookup_credential_by_token(self, plaintext: str) -> Credential | None:
-        """Resolve a token to its application key (credential). Revoked keys
-        (`revoked_at` set) and keys of disabled accounts do not resolve; fingerprint is unique → ≤1 match.
+        """Resolve a token to its application key (credential). Revoked, expired and
+        switched-off keys, and keys of disabled accounts, do not resolve; fingerprint is unique → ≤1 match.
         Updates `last_used_at` throttled (>5 min). The caller then picks the
         allocation by request model via `resolve_scope_allocation`."""
         fp = fingerprint_for(plaintext)
@@ -318,15 +327,24 @@ class AllocationService:
                 )
             )
         ).scalar_one_or_none()
-        if cred is None:
-            return None
         now = datetime.now(UTC)
+        if cred is None or key_status(cred, now) != "active":
+            return None
         last = cred.last_used_at
         if last is not None and last.tzinfo is None:
             last = last.replace(tzinfo=UTC)  # SQLite reads naive
         if last is None or (now - last).total_seconds() > 300:
             cred.last_used_at = now
         return cred
+
+    async def token_ran_out(self, plaintext: str) -> bool:
+        """Whether an unusable token is a real key that expired or was switched off."""
+        cred = (
+            await self._s.execute(
+                select(Credential).where(Credential.token_fingerprint == fingerprint_for(plaintext))
+            )
+        ).scalar_one_or_none()
+        return cred is not None and key_status(cred) in ("expired", "disabled")
 
     async def resolve_scope_allocation(
         self, credential: Credential, model: str
@@ -430,7 +448,12 @@ class AllocationService:
         )
 
     async def create_member_credential(
-        self, member_id: str, name: str, allocation_ids: Sequence[str]
+        self,
+        member_id: str,
+        name: str,
+        allocation_ids: Sequence[str] = (),
+        *,
+        kind: str = PROGRAM,
     ) -> tuple[Credential, GeneratedToken]:
         """Create a named application key for a member. Naming allocations is
         optional (spec 061: a key reaches every model open to its owner); those
@@ -446,6 +469,8 @@ class AllocationService:
             token_fingerprint=token.fingerprint,
             token_prefix=token.prefix,
             created_at=now,
+            kind=kind,
+            expires_at=now + PUBLIC_DEVICE_LIFETIME if kind == PUBLIC_DEVICE else None,
         )
         self._s.add(credential)
         await self._s.flush()
@@ -508,7 +533,7 @@ class AllocationService:
         for a in add_allocs:
             if a.resource_model in kept_models:
                 raise ValueError(f"duplicate model '{a.resource_model}' in scope")
-        if not kept and not add_allocs:
+        if remove_set and not kept and not add_allocs:
             raise ValueError("a credential needs at least one allocation")
         for ln in links:
             if ln.allocation_id in remove_set:
@@ -594,6 +619,18 @@ class AllocationService:
             await self._s.flush()
         return credential
 
+    async def restore_credential(self, credential_id: str) -> Credential | None:
+        """Switch a key turned off for disuse back on, and restart its idle clock."""
+        credential = await self._s.get(Credential, credential_id)
+        if credential is None:
+            return None
+        if key_status(credential) != "disabled":
+            raise ValueError("only a key switched off for disuse can be restored")
+        credential.disabled_at = None
+        credential.last_used_at = datetime.now(UTC)
+        await self._s.flush()
+        return credential
+
     async def rotate_credential(
         self, credential_id: str
     ) -> tuple[Credential, GeneratedToken] | None:
@@ -606,6 +643,8 @@ class AllocationService:
             return None
         if credential.revoked_at is not None:
             raise ValueError("cannot rotate a revoked credential")
+        if key_status(credential) != "active":
+            raise ValueError("這把金鑰已失效，請重新登入或建立新的金鑰")
         token = generate_token()
         credential.token_fingerprint = token.fingerprint
         credential.token_prefix = token.prefix

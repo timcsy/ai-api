@@ -245,3 +245,29 @@ async def test_rejected_call_still_names_the_person_and_key(app_client: AsyncCli
         c = (await s.execute(select(CallRecord))).scalar_one()
     assert c.member_id == member_id
     assert c.credential_id is not None
+
+
+async def test_model_granted_to_one_person_works_with_every_key_of_theirs(app_client: AsyncClient) -> None:
+    await _seed()
+    member_id, _t, _ = await _member_key(A)
+    async with get_sessionmaker()() as s:
+        (await s.get_one(ModelCatalog, B)).self_service_enabled = False
+        service = AllocationService(s)
+        await service.create(member_id=member_id, resource_model=B)
+        _c, token = await service.create_member_credential(member_id, "new", [])
+        await s.commit()
+    assert await _listed(app_client, token.plaintext) == [A, B]
+    assert (await _call(app_client, token.plaintext, B)).status_code == 200
+
+
+async def test_my_models_lists_what_i_can_use_before_first_use(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    await _seed()
+    account = {"email": "p@x.com", "password": "VerySafePass123"}
+    await app_client.post("/admin/members", headers=admin_headers, json={
+        "email": account["email"], "provider": "local_password",
+        "initial_password": account["password"], "send_invitation": False})
+    await app_client.post("/auth/local/login", json=account)
+    mine = (await app_client.get("/me/models")).json()
+    assert [(m["slug"], m["allocation_id"]) for m in mine] == [(A, None), (B, None)]

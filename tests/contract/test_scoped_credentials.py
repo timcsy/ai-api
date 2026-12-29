@@ -110,17 +110,17 @@ async def test_patch_scope_revoke_rotate(app_client: AsyncClient, admin_headers:
         await app_client.post("/me/credentials", headers=_csrf(app_client), json={"name": "k", "allocation_ids": [a]})
     ).json()
     cid, token = created["id"], created["token"]
-    assert await _call(app_client, token, "gpt-4o") == 403  # B not in scope yet
+    assert await _call(app_client, token, "gpt-4o") == 200  # spec 061: granted to the person
 
-    # Add B → same token can now call B.
+    # The scope can still be edited (an older page may do it), without losing access.
     pr = await app_client.patch(f"/me/credentials/{cid}", headers=_csrf(app_client), json={"add": [b]})
     assert pr.status_code == 200
     assert await _call(app_client, token, "gpt-4o") == 200
 
-    # Remove A → can't call A; removing all → 409.
+    # Removing A from the key does not take the model away from the person; all → 409.
     await app_client.patch(f"/me/credentials/{cid}", headers=_csrf(app_client), json={"remove": [a]})
-    assert await _call(app_client, token, "gpt-4o-mini") == 403
-    empty = await app_client.patch(f"/me/credentials/{cid}", headers=_csrf(app_client), json={"remove": [b]})
+    assert await _call(app_client, token, "gpt-4o-mini") == 200
+    empty = await app_client.patch(f"/me/credentials/{cid}", headers=_csrf(app_client), json={"remove": [a, b]})
     assert empty.status_code == 409
 
     # Rotate → new token works, old invalid, scope unchanged.

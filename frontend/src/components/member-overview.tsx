@@ -7,18 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { SpendingCard } from "@/components/spending-card";
 import { useAuth } from "@/contexts/auth";
 import { ApiError, api } from "@/lib/api-client";
+import { useMyModels } from "@/lib/my-models";
 
-interface Allocation {
-  id: string;
-  status: string;
-  agent_compatible?: boolean;
-}
 interface AppCredential {
   id: string;
   status: string;
-}
-interface ClaimableModel {
-  state: "claimable" | "already_claimed" | "reclaim_locked";
 }
 
 /**
@@ -27,25 +20,15 @@ interface ClaimableModel {
 export function MemberOverview() {
   const { member } = useAuth();
 
-  const allocsQuery = useQuery<Allocation[], ApiError>({
-    queryKey: ["me", "allocations"],
-    queryFn: () => api<Allocation[]>("/me/allocations"),
-  });
+  const models = useMyModels().data ?? [];
   const credsQuery = useQuery<AppCredential[], ApiError>({
     queryKey: ["me", "credentials"],
     queryFn: () => api<AppCredential[]>("/me/credentials"),
   });
-  const claimableQuery = useQuery<ClaimableModel[], ApiError>({
-    queryKey: ["me", "claimable-models"],
-    queryFn: () => api<ClaimableModel[]>("/me/claimable-models"),
-  });
 
-  const allocs = allocsQuery.data ?? [];
-  const activeAllocs = allocs.filter((a) => a.status === "active").length;
-  const hasAgentModel = allocs.some((a) => a.status === "active" && a.agent_compatible);
+  const hasAgentModel = models.some((m) => m.supports_responses);
   const activeKeys = (credsQuery.data ?? []).filter((c) => c.status === "active").length;
   const hasNoKey = credsQuery.isSuccess && activeKeys === 0;
-  const hasClaimable = (claimableQuery.data ?? []).some((m) => m.state === "claimable");
 
   return (
     <div className="container mx-auto py-8 space-y-6">
@@ -63,24 +46,14 @@ export function MemberOverview() {
         </div>
       </section>
 
-      {(hasNoKey || hasClaimable) && (
+      {hasNoKey && (
         <section className="space-y-2">
-          {hasNoKey && (
-            <Alert>
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>你還沒有任何金鑰。建立一把就能開始呼叫。</span>
-                <Link to="/keys" className="font-medium underline underline-offset-4">去建立金鑰 →</Link>
-              </AlertDescription>
-            </Alert>
-          )}
-          {hasClaimable && (
-            <Alert>
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>有可自助領取的模型等你領取。</span>
-                <Link to="/allocations" className="font-medium underline underline-offset-4">去領取 →</Link>
-              </AlertDescription>
-            </Alert>
-          )}
+          <Alert>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>你還沒有任何金鑰。建立一把就能開始呼叫。</span>
+              <Link to="/keys" className="font-medium underline underline-offset-4">去建立金鑰 →</Link>
+            </AlertDescription>
+          </Alert>
         </section>
       )}
 
@@ -104,13 +77,13 @@ export function MemberOverview() {
             <CardContent className="text-sm text-muted-foreground">前往金鑰管理 →</CardContent>
           </Card>
         </Link>
-        <Link to="/allocations" className="block">
+        <Link to="/catalog" className="block">
           <Card className="hover:bg-accent transition-colors cursor-pointer h-full">
             <CardHeader className="pb-2">
-              <CardDescription>活躍分配</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">{activeAllocs}</CardTitle>
+              <CardDescription>可用模型</CardDescription>
+              <CardTitle className="text-3xl tabular-nums">{models.length}</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">前往分配 →</CardContent>
+            <CardContent className="text-sm text-muted-foreground">前往模型目錄 →</CardContent>
           </Card>
         </Link>
       </section>

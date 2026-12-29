@@ -158,7 +158,7 @@ export function AdminAllocationsPage() {
       api("/admin/self-service-locks/unlock", { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "self-service-locks"] });
-      toast({ title: "已解鎖，成員可重新自助領取" });
+      toast({ title: "已解鎖，成員可以再次使用" });
     },
     onError: (e) => toast({ title: "解鎖失敗", description: e.message, variant: "destructive" }),
   });
@@ -488,9 +488,9 @@ export function AdminAllocationsPage() {
 
       {(locksQuery.data?.length ?? 0) > 0 && (
         <div className="space-y-2">
-          <h2 className="text-lg font-semibold">自助領取鎖定</h2>
+          <h2 className="text-lg font-semibold">已收回的模型</h2>
           <p className="text-sm text-muted-foreground">
-            這些（成員, 模型）的自助憑證被撤回後鎖定，解鎖後成員才能再次自助領取。
+            這些成員的模型使用權已被收回；解鎖後，成員用自己的金鑰就能再次使用。
           </p>
           <Table>
             <TableHeader>

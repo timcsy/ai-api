@@ -25,6 +25,7 @@ from ai_api.config import get_settings
 from ai_api.models import Member, MemberProvider
 from ai_api.services import budget_gate
 from ai_api.services.allocations import AllocationService
+from ai_api.services.credentials import is_idle, key_status
 from ai_api.services.records import RecordsService
 
 router = APIRouter()
@@ -276,6 +277,37 @@ async def get_my_usage_timeseries(
             for p in points
         ],
     }
+
+
+@router.get("/me/models")
+async def list_my_models(
+    member: Member = Depends(current_member),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[dict[str, Any]]:
+    """Every model I can use right now, with any of my keys (spec 061)."""
+    from sqlalchemy import select
+
+    from ai_api.models import ModelCatalog
+    from ai_api.services import model_kind, responses_support
+    from ai_api.services.access import AccessService
+
+    entries = await AccessService(db).models_for(member.id)
+    rows = await db.execute(select(ModelCatalog).where(ModelCatalog.slug.in_(entries)))
+    catalog = {m.slug: m for m in rows.scalars()}
+    out = []
+    for slug, entry in entries.items():
+        m = catalog.get(slug)
+        support = responses_support.get_support(m.capabilities or [])["state"] if m else "unknown"
+        out.append(
+            {
+                "slug": slug,
+                "display_name": m.display_name if m else slug,
+                "kind": model_kind.model_kind(m) if m else "unknown",
+                "supports_responses": support == "available",
+                "allocation_id": entry.id if entry else None,
+            }
+        )
+    return out
 
 
 @router.get("/me/claimable-models")
@@ -710,7 +742,9 @@ async def rotate_my_credential(
 
 
 class ApproveDeviceRequest(BaseModel):
-    # Phase 20: a Codex install can be authorised over several allocations/models.
+    # Spec 061: whose computer it is decides how long the sign-in lasts.
+    computer: Literal["public", "own"] = "own"
+    # Not needed since spec 061; still accepted from a page loaded before it.
     allocation_ids: list[str] = Field(default_factory=list)
 
 
@@ -723,7 +757,8 @@ async def get_my_device_request(
     """Summary of a pending device-flow request, for the authorization page."""
     from ai_api.services.device_flow import DeviceFlowService
 
-    row = await DeviceFlowService(db).get_pending(user_code)
+    service = DeviceFlowService(db)
+    row = await service.get_pending(user_code)
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -735,6 +770,7 @@ async def get_my_device_request(
         "status": row.status,
         "created_at": row.created_at.isoformat(),
         "expires_at": row.expires_at.isoformat(),
+        "suggested_computer": "public" if await service.looks_shared(row) else "own",
     }
 
 
@@ -754,7 +790,9 @@ async def approve_my_device_request(
     from ai_api.services.device_flow import DeviceAuthError, DeviceFlowService
 
     try:
-        await DeviceFlowService(db).approve(user_code, member, payload.allocation_ids)
+        await DeviceFlowService(db).approve(
+            user_code, member, payload.allocation_ids, shared_computer=payload.computer == "public"
+        )
     except PermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -815,7 +853,11 @@ def _app_cred_out(c: Any) -> AppCredentialOut:
         token_prefix=c.token_prefix,
         created_at=c.created_at,
         last_used_at=c.last_used_at,
-        status="revoked" if c.revoked_at else "active",
+        status=key_status(c),
+        kind=c.kind,
+        expires_at=c.expires_at,
+        idle=is_idle(c),
+        fixed=bool(c.allocations) and all(a.is_service_allocation for a in c.allocations),
         allocations=_alloc_refs(c),
     )
 

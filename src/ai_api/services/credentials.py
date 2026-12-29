@@ -4,8 +4,36 @@ from __future__ import annotations
 import hashlib
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from ai_api.models import Credential
 
 TOKEN_PREFIX = "aiapi_"
+
+PUBLIC_DEVICE = "public_device"
+OWN_DEVICE = "own_device"
+PROGRAM = "program"
+PUBLIC_DEVICE_LIFETIME = timedelta(hours=12)
+IDLE_AFTER = timedelta(days=90)
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)  # SQLite reads naive
+
+
+def key_status(key: Credential, now: datetime | None = None) -> str:
+    """active | revoked | expired | disabled — only `active` keys work."""
+    if key.revoked_at is not None:
+        return "revoked"
+    if key.disabled_at is not None:
+        return "disabled"
+    if key.expires_at is not None and _aware(key.expires_at) <= (now or datetime.now(UTC)):
+        return "expired"
+    return "active"
+
+
+def is_idle(key: Credential, now: datetime | None = None) -> bool:
+    return _aware(key.last_used_at or key.created_at) < (now or datetime.now(UTC)) - IDLE_AFTER
 
 
 @dataclass(frozen=True)

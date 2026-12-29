@@ -8,7 +8,7 @@ export function AllocationsPage() {
         <h1 className="text-3xl font-bold tracking-tight">分配</h1>
         <Alert className="mt-3">
           <AlertDescription>
-            <strong>分配</strong>＝你能用哪些模型；<strong>金鑰</strong>＝拿來連線的鑰匙。
+            開放的模型不用領取，任何一把<strong>金鑰</strong>都能直接使用；<strong>分配</strong>＝你用過的模型與每月上限。
           </AlertDescription>
         </Alert>
       </section>

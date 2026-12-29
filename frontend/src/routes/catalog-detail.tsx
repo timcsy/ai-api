@@ -1,5 +1,4 @@
-import * as React from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -7,31 +6,12 @@ import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useToast } from "@/components/ui/use-toast";
 import { ApiUsageExample } from "@/components/api-usage-example";
 import { ApiError, api } from "@/lib/api-client";
 import { facetHint, facetLabel } from "@/lib/catalog-labels";
+import { useMyModels } from "@/lib/my-models";
 import { per1kToPer1m } from "@/lib/price-format";
-import { copyToClipboard } from "@/lib/clipboard";
-import { familyLabel, statusLabel } from "@/lib/status-label";
-
-interface MyAllocation {
-  id: string;
-  resource_model: string;
-  status: string;
-}
-interface ClaimableModel {
-  slug: string;
-  state: "claimable" | "already_claimed" | "reclaim_locked";
-}
+import { familyLabel } from "@/lib/status-label";
 
 interface ModelDetail {
   slug: string;
@@ -75,46 +55,14 @@ export function CatalogDetailPage() {
   const location = useLocation();
   const slug = location.pathname.replace(/^\/catalog\//, "");
 
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const [tokenDialog, setTokenDialog] = React.useState<string | null>(null);
-
   const query = useQuery<ModelDetail, ApiError>({
     queryKey: ["catalog", "model", slug],
     queryFn: () => api<ModelDetail>(`/catalog/models/${slug}`),
     enabled: !!slug,
   });
 
-  // A+C: surface the member's relationship to this model (held → link to the
-  // allocation; claimable → claim here; otherwise just catalog info).
-  const myAllocsQuery = useQuery<MyAllocation[], ApiError>({
-    queryKey: ["me", "allocations"],
-    queryFn: () => api<MyAllocation[]>("/me/allocations"),
-    enabled: !!slug,
-  });
-  const claimableQuery = useQuery<ClaimableModel[], ApiError>({
-    queryKey: ["me", "claimable-models"],
-    queryFn: () => api<ClaimableModel[]>("/me/claimable-models"),
-    enabled: !!slug,
-  });
-  const heldAlloc = (myAllocsQuery.data ?? []).find(
-    (a) => a.resource_model === slug && a.status === "active",
-  );
-  const claimable = (claimableQuery.data ?? []).find((c) => c.slug === slug);
-
-  const claimMut = useMutation<{ token: string }, ApiError, void>({
-    mutationFn: () =>
-      api<{ token: string }>("/me/allocations", {
-        method: "POST",
-        body: JSON.stringify({ model: slug }),
-      }),
-    onSuccess: (r) => {
-      setTokenDialog(r.token);
-      queryClient.invalidateQueries({ queryKey: ["me", "allocations"] });
-      queryClient.invalidateQueries({ queryKey: ["me", "claimable-models"] });
-    },
-    onError: (e) => toast({ title: "領取失敗", description: e.message, variant: "destructive" }),
-  });
+  const myModels = useMyModels();
+  const mine = myModels.data?.find((x) => x.slug === slug);
 
   if (query.error?.status === 404) {
     return (
@@ -179,37 +127,27 @@ export function CatalogDetailPage() {
         <ModelRoleHint />
       </section>
 
-      {/* A+C: your relationship to this model */}
-      {heldAlloc ? (
+      {mine ? (
         <Card className="border-primary/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div className="text-sm min-w-0">
-              <span className="font-medium">你已領取此模型</span>
-              <Badge variant="default" className="ml-2">{statusLabel(heldAlloc.status)}</Badge>
-              <p className="text-xs text-muted-foreground mt-1">用 token 呼叫即可；憑證與用量在儀表板管理。</p>
+            <div className="min-w-0 text-sm">
+              <span className="font-medium">你可以直接使用這個模型</span>
+              <p className="mt-1 text-xs text-muted-foreground">不用領取，你的任何一把金鑰都能呼叫。</p>
             </div>
             <Button asChild variant="outline" size="sm" className="shrink-0">
-              <Link to={`/dashboard/allocations/${heldAlloc.id}`}>查看憑證與用量 →</Link>
+              {mine.allocation_id ? (
+                <Link to={`/dashboard/allocations/${mine.allocation_id}`}>查看用量 →</Link>
+              ) : (
+                <Link to="/keys">我的金鑰 →</Link>
+              )}
             </Button>
           </CardContent>
         </Card>
-      ) : claimable?.state === "claimable" ? (
-        <Card className="border-primary/40">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div className="text-sm min-w-0">
-              <span className="font-medium">此模型開放自助領取</span>
-              <p className="text-xs text-muted-foreground mt-1">一鍵領取一張可呼叫的憑證（token 只顯示一次）。</p>
-            </div>
-            <Button size="sm" className="shrink-0" disabled={claimMut.isPending} onClick={() => claimMut.mutate()}>
-              領取憑證
-            </Button>
-          </CardContent>
-        </Card>
-      ) : claimable?.state === "reclaim_locked" ? (
+      ) : myModels.isSuccess ? (
         <Card>
           <CardContent className="py-4 text-sm">
-            <span className="font-medium">自助領取已鎖定</span>
-            <p className="text-xs text-muted-foreground mt-1">先前的憑證被撤回，需管理員解鎖後才能再次領取。</p>
+            <span className="font-medium">這個模型目前沒有開放給你</span>
+            <p className="mt-1 text-xs text-muted-foreground">需要使用的話，請聯絡管理員。</p>
           </CardContent>
         </Card>
       ) : null}
@@ -285,27 +223,6 @@ export function CatalogDetailPage() {
         </p>
       )}
 
-      <Dialog open={!!tokenDialog} onOpenChange={(open) => !open && setTokenDialog(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>憑證已領取 — 此 token 只顯示一次</DialogTitle>
-            <DialogDescription>請立即複製並安全保存。關閉後無法再次取得。</DialogDescription>
-          </DialogHeader>
-          <pre className="bg-muted p-3 rounded text-xs overflow-x-auto break-all">{tokenDialog}</pre>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={async () => {
-                if (tokenDialog) await copyToClipboard(tokenDialog);
-                toast({ title: "已複製" });
-              }}
-            >
-              複製
-            </Button>
-            <Button onClick={() => setTokenDialog(null)}>我已複製</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

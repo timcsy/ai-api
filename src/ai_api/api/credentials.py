@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.api.schemas import AllocationRef, AppCredentialOut, ScopePatchRequest
 from ai_api.services.allocations import AllocationService
+from ai_api.services.credentials import is_idle, key_status
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -24,7 +25,11 @@ def _app_cred_out(c: Any) -> AppCredentialOut:
         token_prefix=c.token_prefix,
         created_at=c.created_at,
         last_used_at=c.last_used_at,
-        status="revoked" if c.revoked_at else "active",
+        status=key_status(c),
+        kind=c.kind,
+        expires_at=c.expires_at,
+        idle=is_idle(c),
+        fixed=bool(c.allocations) and all(a.is_service_allocation for a in c.allocations),
         allocations=[
             AllocationRef(
                 allocation_id=a.id,
@@ -69,6 +74,40 @@ async def admin_revoke_credential(
         target_type="credential",
         target_id=credential_id,
     )
+
+
+@router.post("/credentials/{credential_id}/restore", response_model=AppCredentialOut)
+async def admin_restore_credential(
+    credential_id: str,
+    session: AsyncSession = Depends(get_db_session),
+) -> AppCredentialOut:
+    """Switch a key turned off for disuse back on."""
+    from ai_api.auth import audit
+    from ai_api.models import ActorType, AuditEventType
+
+    service = AllocationService(session)
+    try:
+        restored = await service.restore_credential(credential_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error": {"code": "not_disabled", "message": str(exc)}},
+        ) from exc
+    if restored is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "not_found", "message": "credential not found"}},
+        )
+    await audit.record(
+        session,
+        event_type=AuditEventType.credential_restored,
+        actor_type=ActorType.admin,
+        target_type="credential",
+        target_id=credential_id,
+    )
+    full = await service.get_credential_with_scope(credential_id)
+    assert full is not None
+    return _app_cred_out(full)
 
 
 @router.patch("/credentials/{credential_id}", response_model=AppCredentialOut)

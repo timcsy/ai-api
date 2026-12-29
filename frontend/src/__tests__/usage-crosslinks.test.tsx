@@ -25,8 +25,7 @@ describe("dashboard cross-link to 如何呼叫 (Phase 34)", () => {
       const url = typeof input === "string" ? input : (input as Request).url;
       if (url.endsWith("/me")) return json(200, ME);
       if (url.endsWith("/me/credentials")) return json(200, CREDS);
-      if (url.endsWith("/me/allocations")) return json(200, []);
-      if (url.endsWith("/me/claimable-models")) return json(200, []);
+      if (url.endsWith("/me/models")) return json(200, []);
       return json(200, {});
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

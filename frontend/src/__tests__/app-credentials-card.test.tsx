@@ -43,7 +43,7 @@ function renderCard() {
 }
 
 describe("<AppCredentialsCard />", () => {
-  it("lists keys with their models and no plaintext", async () => {
+  it("lists keys with what they are for and no plaintext", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : (input as Request).url;
       if (url.endsWith("/me/credentials")) return jsonResponse(200, CREDS);
@@ -52,13 +52,11 @@ describe("<AppCredentialsCard />", () => {
     });
     renderCard();
     await waitFor(() => expect(screen.getByText("我的筆電")).toBeInTheDocument());
-    // both models shown as badges
-    expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
-    expect(screen.getByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.getByText("較早建立的金鑰")).toBeInTheDocument();
     expect(screen.queryByText(/aiapi_aa[a-z0-9]{6,}/i)).not.toBeInTheDocument();
   });
 
-  it("creates a key by naming it and multi-selecting models, then reveals the token once", async () => {
+  it("creates a key by naming it, with no model to pick, then reveals the token once", async () => {
     const created = {
       id: "c2",
       name: "桌機",
@@ -80,15 +78,13 @@ describe("<AppCredentialsCard />", () => {
 
     await user.click(screen.getByRole("button", { name: "建立金鑰" }));
     await user.type(screen.getByLabelText("名稱"), "桌機");
-    // tick a model checkbox
-    const boxes = screen.getAllByRole("checkbox");
-    await user.click(boxes[0]!);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "建立" }));
 
     await waitFor(() => expect(screen.getByText("aiapi_secretsecret")).toBeInTheDocument());
   });
 
-  it("hides revoked keys by default and reveals them with the 含已撤回 toggle", async () => {
+  it("hides revoked keys by default and reveals them with the 含已失效 toggle", async () => {
     const withRevoked = [
       CREDS[0],
       {
@@ -109,11 +105,11 @@ describe("<AppCredentialsCard />", () => {
     // revoked key hidden by default
     expect(screen.queryByText("舊裝置")).not.toBeInTheDocument();
     // toggle reveals it
-    await user.click(screen.getByRole("switch", { name: /含已撤回/ }));
+    await user.click(screen.getByRole("switch", { name: /含已失效/ }));
     await waitFor(() => expect(screen.getByText("舊裝置")).toBeInTheDocument());
   });
 
-  it("has a single 編輯 action (no separate 改名 / 編輯 model)", async () => {
+  it("offers renaming, not picking models", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : (input as Request).url;
       if (url.endsWith("/me/credentials")) return jsonResponse(200, CREDS);
@@ -122,12 +118,11 @@ describe("<AppCredentialsCard />", () => {
     });
     renderCard();
     await waitFor(() => expect(screen.getByText("我的筆電")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "編輯" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "改名" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "編輯 model" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "改名" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "編輯" })).not.toBeInTheDocument();
   });
 
-  it("edits name + model in one dialog, sending a single PATCH with both", async () => {
+  it("renames a key", async () => {
     let patchBody: Record<string, unknown> | null = null;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : (input as Request).url;
@@ -144,16 +139,33 @@ describe("<AppCredentialsCard />", () => {
     renderCard();
     await waitFor(() => expect(screen.getByText("我的筆電")).toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "編輯" }));
+    await user.click(screen.getByRole("button", { name: "改名" }));
     const input = screen.getByLabelText("名稱");
     await user.clear(input);
     await user.type(input, "改好的名");
-    // untick the second model (a2 → remove)
-    const boxes = screen.getAllByRole("checkbox");
-    await user.click(boxes[1]!);
     await user.click(screen.getByRole("button", { name: "儲存" }));
 
     await waitFor(() => expect(patchBody).not.toBeNull());
-    expect(patchBody).toMatchObject({ name: "改好的名", remove: ["a2"] });
+    expect(patchBody).toEqual({ name: "改好的名" });
+  });
+
+  it("says how long each kind of key lasts and flags idle ones", async () => {
+    const base = { token_prefix: "aiapi_", created_at: "2026-06-01T00:00:00Z", last_used_at: null, allocations: [] };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.endsWith("/me/credentials")) {
+        return jsonResponse(200, [
+          { ...base, id: "p", name: "lab", status: "active", kind: "public_device", expires_at: "2026-06-01T12:00:00Z" },
+          { ...base, id: "o", name: "mine", status: "active", kind: "own_device" },
+          { ...base, id: "s", name: "script", status: "active", kind: "program", idle: true },
+        ]);
+      }
+      return jsonResponse(404, { error: {} });
+    });
+    renderCard();
+    expect(await screen.findByText(/公用電腦・到/)).toBeInTheDocument();
+    expect(screen.getByText("自己的電腦・90 天沒用才停用")).toBeInTheDocument();
+    expect(screen.getByText("程式・不會自動停用")).toBeInTheDocument();
+    expect(screen.getAllByText("超過 90 天沒使用")).toHaveLength(1);
   });
 });
