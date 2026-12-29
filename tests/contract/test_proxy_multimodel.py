@@ -15,7 +15,9 @@ from ulid import ULID
 
 from ai_api.db import get_sessionmaker
 from ai_api.models import Member, MemberProvider, MemberStatus
+from ai_api.proxy.realtime import _allocation_is_active
 from ai_api.services.allocations import AllocationService
+from ai_api.services.members import MemberService
 
 
 async def _member_scoped(models: list[str]) -> str:
@@ -182,3 +184,27 @@ async def test_mismatch_says_how_to_get_the_model(
     missing, hidden = await message("gpt-unknown"), await message("gpt-secret")
     assert "沒有提供" in missing and "gpt-5.4" in missing and "領取" not in missing
     assert hidden == missing.replace("gpt-unknown", "gpt-secret")
+
+
+async def test_disabled_account_keys_stop_working_at_once(app_client: AsyncClient) -> None:
+    """Disabling an account must cut its keys, not only its web sessions."""
+    member_id, alloc_id, _b, token = await _member_two_allocations()
+    headers = {"Authorization": f"Bearer {token}"}
+    body = {"model": "gpt-4o", "messages": [{"role": "user", "content": "x"}]}
+
+    async def set_status(status: MemberStatus) -> None:
+        async with get_sessionmaker()() as s:
+            await MemberService(s).update(member_id, status=status)
+            await s.commit()
+
+    with patch("ai_api.proxy.upstream.acompletion", return_value=_stub("gpt-4o")) as upstream:
+        await set_status(MemberStatus.disabled)
+        r = await app_client.post("/v1/chat/completions", headers=headers, json=body)
+        assert r.status_code == 401
+        assert (await app_client.get("/v1/models", headers=headers)).status_code == 401
+        upstream.assert_not_called()
+        assert not await _allocation_is_active(alloc_id)  # ends open realtime sessions
+
+        await set_status(MemberStatus.active)
+        r = await app_client.post("/v1/chat/completions", headers=headers, json=body)
+        assert r.status_code == 200, r.text

@@ -303,15 +303,18 @@ class AllocationService:
 
     async def lookup_credential_by_token(self, plaintext: str) -> Credential | None:
         """Resolve a token to its application key (credential). Revoked keys
-        (`revoked_at` set) no longer resolve; fingerprint is unique → ≤1 match.
+        (`revoked_at` set) and keys of disabled accounts do not resolve; fingerprint is unique → ≤1 match.
         Updates `last_used_at` throttled (>5 min). The caller then picks the
         allocation by request model via `resolve_scope_allocation`."""
         fp = fingerprint_for(plaintext)
         cred = (
             await self._s.execute(
-                select(Credential).where(
+                select(Credential)
+                .join(Member, Member.id == Credential.member_id)
+                .where(
                     Credential.token_fingerprint == fp,
                     Credential.revoked_at.is_(None),
+                    Member.status == MemberStatus.active,
                 )
             )
         ).scalar_one_or_none()
