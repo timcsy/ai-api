@@ -88,6 +88,21 @@ describe("groups", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/admin/groups/g1")).toBe(true));
   });
 
+  it("letting people open groups starts from a default the admin can change", async () => {
+    const calls = serve({
+      "GET /admin/groups/g1": { ...detail, total_usd: null, share_usd: null, open_max_usd: null, open_max_count: null },
+    });
+    const user = show("/admin/group/g1");
+    await user.click(await screen.findByRole("button", { name: "編輯" }));
+    await user.click(screen.getByText("讓成員自行開設群組"));
+    await user.click(screen.getByRole("button", { name: /使用預設值/ }));
+    expect(screen.getByLabelText(/每個群組最多/)).toHaveValue("30");
+    expect(screen.queryByRole("button", { name: /使用預設值/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ open_max_usd: 30, open_max_count: 1 });
+  });
+
   it("removing one person shows the effect on that person only", async () => {
     const calls = serve({ "GET /admin/groups/g1": detail, "GET /admin/groups/g1/impact": impact });
     const user = show("/admin/group/g1");

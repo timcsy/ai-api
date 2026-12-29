@@ -316,6 +316,9 @@ export function AdminGroupDetailPage() {
   );
 }
 
+/** About US$1 a person for a day's workshop of thirty; one such group at a time. */
+const OPEN_DEFAULT = { usd: 30, count: 1 };
+
 /** What changes for whom, before it happens. */
 function Effects({ loading, failed, people }: { loading: boolean; failed: boolean; people: Effect[] }) {
   if (loading) return <p className="text-sm text-muted-foreground">正在計算影響…</p>;
@@ -455,6 +458,20 @@ function EditGroup({ group, onClose, onSaved }: { group: GroupDetail; onClose: (
                 <Input id="g-open-count" inputMode="numeric" className="mt-1" value={openCount} onChange={(e) => setOpenCount(e.target.value)} />
               </div>
             </div>
+            {!openMax && !openCount && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  setOpenMax(shown(OPEN_DEFAULT.usd));
+                  setOpenCount(String(OPEN_DEFAULT.count));
+                }}
+              >
+                使用預設值（{format(OPEN_DEFAULT.usd)}，同時 {OPEN_DEFAULT.count} 個）
+              </Button>
+            )}
             {openUsd !== null && count !== null && !badMoney && (
               <p className="mt-2 text-xs">每人最多開出 {format(openUsd * count)}。</p>
             )}
