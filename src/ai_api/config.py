@@ -71,7 +71,7 @@ class Settings(BaseSettings):
         default=10000, alias="ANOMALY_ABSOLUTE_COLD_START"
     )
     anomaly_min_calls: int = Field(default=100, alias="ANOMALY_MIN_CALLS")
-    perip_lockout_threshold: int = Field(default=10, alias="PERIP_LOCKOUT_THRESHOLD")
+    perip_lockout_threshold: int = Field(default=100, alias="PERIP_LOCKOUT_THRESHOLD")
 
     # Phase 3a: usage & billing
     cors_origins: list[str] = Field(default=[], alias="CORS_ORIGINS")

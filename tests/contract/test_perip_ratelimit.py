@@ -5,53 +5,23 @@ import pytest
 from httpx import AsyncClient
 
 
-@pytest.mark.asyncio
-async def test_perip_lockout_after_10_failures(
-    app_client: AsyncClient, admin_headers: dict[str, str]
-) -> None:
-    # All requests from app_client share the same source IP (127.0.0.1 by default
-    # via ASGITransport — actually it's empty; the test relies on that consistency).
-    # First, 10 attempts at distinct emails — all 401 (unknown email)
-    for i in range(10):
-        r = await app_client.post(
-            "/auth/local/login",
-            json={"email": f"nobody{i}@nowhere.com", "password": "x"},
-        )
-        assert r.status_code == 401, f"attempt {i + 1} unexpectedly {r.status_code}"
-
-    # 11th attempt — even with a valid (but unrelated) email — should 429
-    r = await app_client.post(
-        "/auth/local/login",
-        json={"email": "valid-but-locked@x.com", "password": "x"},
-    )
-    assert r.status_code == 429
-    assert r.json()["error"]["code"] == "rate_limited"
+async def _fail(client: AsyncClient, times: int) -> None:
+    for i in range(times):
+        r = await client.post("/auth/local/login", json={"email": f"x{i}@y.com", "password": "wrong"})
+        assert r.status_code == 401, f"attempt {i + 1}: {r.status_code}"
 
 
 @pytest.mark.asyncio
-async def test_ip_lock_blocks_even_correct_password(
+async def test_a_room_may_mistype_but_not_try_without_end(
     app_client: AsyncClient, admin_headers: dict[str, str]
 ) -> None:
-    # Create a local member with a known password
-    await app_client.post(
-        "/admin/members",
-        headers=admin_headers,
-        json={
-            "email": "real@x.com",
-            "provider": "local_password",
-            "initial_password": "RealPass2026",
-            "send_invitation": False,
-        },
-    )
-    # Burn 10 failures from this IP
-    for i in range(10):
-        await app_client.post(
-            "/auth/local/login",
-            json={"email": f"x{i}@y.com", "password": "wrong"},
-        )
-    # Now try with the CORRECT password — should still be locked
-    r = await app_client.post(
-        "/auth/local/login",
-        json={"email": "real@x.com", "password": "RealPass2026"},
-    )
-    assert r.status_code == 429
+    """One address is a whole room (maintainer's decision, 2026-12-29: 100 a minute)."""
+    right = {"email": "real@x.com", "password": "RealPass2026"}
+    await app_client.post("/admin/members", headers=admin_headers, json={
+        "email": right["email"], "provider": "local_password",
+        "initial_password": right["password"], "send_invitation": False})
+    await _fail(app_client, 99)
+    assert (await app_client.post("/auth/local/login", json=right)).status_code == 200
+    await _fail(app_client, 1)
+    r = await app_client.post("/auth/local/login", json=right)  # locked, even when right
+    assert (r.status_code, r.json()["error"]["code"]) == (429, "rate_limited")
