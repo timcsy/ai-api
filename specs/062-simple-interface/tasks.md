@@ -18,7 +18,7 @@
 - [X] T008 [US1] src/ai_api/services/spending.py、src/ai_api/api/me.py 回傳 `quota`
 - [X] T009 [US1] frontend/src/components/quota-bar.tsx（新）、member-overview.tsx、advanced-allowance.tsx 與測試 frontend/src/__tests__/quota-bar.test.tsx
 - [X] T010 [US1] frontend/src/routes/admin/budget.tsx 改為「每人每月額度」的說明與欄位
-- [ ] T011 [US1] 全套測試、部署 A、比對前後帳目
+- [X] T011 [US1] 全套測試、部署 A、比對前後帳目
 
 ## Phase 4: US2 知道選哪個模型划算（P1，部分 B）
 目標：每天約幾元、占幾 %、能用幾天。獨立測試：固定 30 天紀錄，三個數字與手算一致。
@@ -38,16 +38,16 @@
 目標：所有功能都找得到。獨立測試：逐一核對每個管理網址都屬於某一組。
 - [X] T020 [P] [US4] 失敗測試 frontend/src/__tests__/admin-sections.test.tsx：每個管理路由恰好屬於一組
 - [X] T021 [US4] frontend/src/lib/admin-sections.ts（新）、app-shell.tsx、routes/admin/observability.tsx、routes/admin/home.tsx（待處理事項排最前）
-- [ ] T022 [US4] 全套測試、部署 C、逐一打開舊網址，並在 320／768／1280 像素量測
+- [X] T022 [US4] 全套測試、部署 C、逐一打開舊網址，並在 320／768／1280 像素量測
 
 ## Phase 7: US5 台幣與美金即時切換（P2，部分 D）
 目標：一鍵切換所有金額。獨立測試：切換後同頁金額匯率一致，重新整理後維持。
 - [X] T023 [P] [US5] 失敗測試 frontend/src/__tests__/money.test.tsx
 - [X] T024 [US5] frontend/src/lib/money.ts、components/money.tsx（新），套用到 routes/admin/、components/admin-*-charts.tsx、per-call-scatter.tsx；定價輸入維持美金
-- [ ] T025 [US5] 全套測試、部署 D
+- [X] T025 [US5] 全套測試、部署 D
 
 ## Phase 8: Polish
-- [ ] T026 依 quickstart.md 完整驗證；更新 knowledge/vision.md 與進行中檔，教訓寫入 knowledge/experience.md
+- [X] T026 依 quickstart.md 完整驗證；更新 knowledge/vision.md 與進行中檔，教訓寫入 knowledge/experience.md
 
 ## 依賴
 T002 → US1 → US2（用到額度）；US3、US4 同時改 app-shell.tsx，依序做；US5 獨立，放最後以免與改版衝突。

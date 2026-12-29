@@ -130,7 +130,7 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle className="text-base">每日用量</CardTitle>
-            <CardDescription>所有分配加總（{range.from} ~ {range.to}）</CardDescription>
+            <CardDescription>全部用量加總（{range.from} ~ {range.to}）</CardDescription>
           </div>
           <div className="inline-flex rounded-md border text-xs">
             <button

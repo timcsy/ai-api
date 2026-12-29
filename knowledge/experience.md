@@ -167,6 +167,13 @@
   比對兩者的測試，而不是各測各的。
 - **來源**：commit aaa33bf、b133d6c（`tests/integration/test_schema_matches_models.py`）；Arc 9／10。
 
+### 量測程式略過的情況，就是缺陷會躲的地方
+
+- **情境**：30 頁量過 320px「沒有左右捲動」。後來看截圖，金鑰表格在卡片內被切掉，名稱要在表格裡捲動才看得到。
+- **原因**：量測刻意略過「外層可捲動」的元素以免誤報，表格元件的外框剛好都可捲動，所以全部被略過。
+- **準則**：量測要略過某類情況時，先問「真正的缺陷會不會長成這樣」；會，就改成列出來由人判斷。數字全過之後仍要看幾張截圖。
+- 來源：`specs/062-simple-interface/`（2026-12-29）。
+
 ### 流程：feature 級（新表+migration+auth+安全）動工前先走 speckit；auth 上 production 前停下 review
 - **實際發生**：OAuth 在「做完」目標下直接做、被維護者抓到沒走 spec；補救＝回填 spec/plan/tasks（那份 spec 同時
   當 auth review 文件），並在 review gate 停下等核准才合併。使用者說「亂」時先分辨是哪種亂（概念/找不到/缺結構/

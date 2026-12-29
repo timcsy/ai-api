@@ -326,7 +326,7 @@ export function AdminModelDetailPage() {
         <CardHeader>
           <div className="flex flex-col items-start justify-between gap-2 sm:flex-row">
             <div className="min-w-0 break-words">
-              <CardTitle className="text-xl">{model.display_name}</CardTitle>
+              <CardTitle className="text-xl"><h1>{model.display_name}</h1></CardTitle>
               <CardDescription className="font-mono text-xs">{model.slug}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-1 sm:shrink-0">

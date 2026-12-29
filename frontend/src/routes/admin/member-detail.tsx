@@ -153,7 +153,7 @@ export function AdminMemberDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">{member.email}</CardTitle>
+          <CardTitle className="text-xl"><h1>{member.email}</h1></CardTitle>
           <CardDescription className="font-mono text-xs">{member.id}</CardDescription>
         </CardHeader>
         <CardContent>

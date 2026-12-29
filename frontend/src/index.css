@@ -84,6 +84,10 @@
     border: none;
     text-align: right;
   }
+  /* Several buttons in one cell are wider than a phone. */
+  table.responsive-table > tbody > tr > td > .flex {
+    flex-wrap: wrap;
+  }
   table.responsive-table > tbody > tr > td[data-label]::before {
     content: attr(data-label);
     font-weight: 500;

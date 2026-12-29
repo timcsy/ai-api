@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -237,29 +238,35 @@ export function AllocationDetailPage() {
             <p className="text-muted-foreground py-6 text-center">尚無呼叫紀錄</p>
           )}
           {items.length > 0 && (
-            <div className="space-y-2 overflow-x-auto">
-              <div className="grid min-w-[620px] grid-cols-[1.6fr_0.6fr_1fr_0.8fr_0.8fr_1.4fr] gap-3 text-xs font-medium text-muted-foreground border-b pb-2">
-                <span>時間</span>
-                <span>狀態</span>
-                <span>結果</span>
-                <span className="text-right">總 tokens</span>
-                <span className="text-right">花費</span>
-                <span className="text-right">請求 ID</span>
-              </div>
-              {items.map((c) => (
-                <div key={c.id} className="grid min-w-[620px] grid-cols-[1.6fr_0.6fr_1fr_0.8fr_0.8fr_1.4fr] gap-3 text-sm py-1 border-b border-border/30">
-                  <span className="truncate">{new Date(c.started_at).toLocaleString("zh-TW")}</span>
-                  <span>{c.status_code}</span>
-                  <span className="text-xs truncate">{c.outcome}</span>
-                  <span className="text-right tabular-nums">{c.total_tokens ?? "—"}</span>
-                  <span className="text-right tabular-nums text-xs">
-                    {c.cost_usd != null ? format(Number(c.cost_usd), { fine: true }) : (c.unit && c.unit !== "token" ? `${c.quantity ?? "?"} ${c.unit}` : "—")}
-                  </span>
-                  <span className="min-w-0 text-right font-mono text-xs text-muted-foreground truncate" title={c.request_id}>
-                    {c.request_id}
-                  </span>
-                </div>
-              ))}
+            <div className="space-y-2">
+              <Table className="responsive-table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>時間</TableHead>
+                    <TableHead>狀態</TableHead>
+                    <TableHead>結果</TableHead>
+                    <TableHead className="text-right">總 tokens</TableHead>
+                    <TableHead className="text-right">花費</TableHead>
+                    <TableHead className="text-right">請求 ID</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell data-label="時間">{new Date(c.started_at).toLocaleString("zh-TW")}</TableCell>
+                      <TableCell data-label="狀態">{c.status_code}</TableCell>
+                      <TableCell className="text-xs" data-label="結果">{c.outcome}</TableCell>
+                      <TableCell className="text-right tabular-nums" data-label="總 tokens">{c.total_tokens ?? "—"}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums" data-label="花費">
+                        {c.cost_usd != null ? format(Number(c.cost_usd), { fine: true }) : (c.unit && c.unit !== "token" ? `${c.quantity ?? "?"} ${c.unit}` : "—")}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs text-muted-foreground" data-label="請求 ID">
+                        <span className="min-w-0 break-all">{c.request_id}</span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
               {callsQuery.hasNextPage && (
                 <div className="pt-3 text-center">
                   <Button

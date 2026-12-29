@@ -16,9 +16,11 @@ const DATA = {
 const TOKENS = { input_per_1k: "0.0025", cached_input_per_1k: "0.00025", output_per_1k: "0.015" };
 const PAGE = { input_per_1k: "0", output_per_1k: "0", price_unit: "page", price_per_unit: "0.01" };
 
+const ROLES = { configured: true, install_default: null, models: { "azure/luna": { role: "everyday" } } };
+
 function show(body: unknown, slugs: string[]) {
   vi.spyOn(globalThis, "fetch").mockImplementation(
-    async () => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }),
+    async (input) => new Response(JSON.stringify(String(input).includes("model-roles") ? ROLES : body), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -67,4 +69,11 @@ it("prices per thousand characters, and USD only without a rate", () => {
     per: "每千字元", rows: [{ label: "價格", usd: "US$0.015", twd: "NT$0.48" }],
   });
   expect(priceTable(PAGE, null).rows[0]).toEqual({ label: "價格", usd: "US$0.01", twd: null });
+});
+
+it("an everyday model still works after the quota is used up", async () => {
+  const gone = { daily_usd: 1, percent_per_day: 5, days_left: 0, enough_for_month: false };
+  show({ ...DATA, models: { "azure/luna": gone, "azure/big": gone } }, ["azure/luna", "azure/big"]);
+  expect(await screen.findByText(/額度用完仍可使用/)).toBeInTheDocument();
+  expect(screen.getByText(/剩下的不到一天份/)).toBeInTheDocument();
 });
