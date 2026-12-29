@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
+import { useMoney } from "@/contexts/money";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api-client";
@@ -41,11 +42,11 @@ function rangeQuery(r: Range): string {
   return `group_by=model&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
 }
 
-const money = (n: number) => `$${n.toFixed(4)}`;
 
 /** Member's own aggregate usage. Self-contained; degrades quietly on error so it
  * never breaks the dashboard. */
 export function UsageSummary() {
+  const { format } = useMoney();
   const [range, setRange] = React.useState<Range>("month");
   const q = useQuery<UsageResp, ApiError>({
     queryKey: ["me", "usage", range],
@@ -83,7 +84,7 @@ export function UsageSummary() {
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Stat label="總 tokens" value={s.total_tokens.toLocaleString()} />
-              <Stat label="估算花費" value={money(s.total_cost_usd)} />
+              <Stat label="估算花費" value={format(s.total_cost_usd)} />
               <Stat label="呼叫次數" value={s.call_count.toLocaleString()} />
             </div>
             {(s.reasoning_tokens > 0 || s.cached_tokens > 0) && (
@@ -106,7 +107,7 @@ export function UsageSummary() {
                   <div key={b.group_key} className="grid grid-cols-3 py-1 text-sm">
                     <span className="truncate font-mono text-xs">{b.group_key}</span>
                     <span className="text-right tabular-nums">{b.total_tokens.toLocaleString()}</span>
-                    <span className="text-right tabular-nums">{money(b.total_cost_usd)}</span>
+                    <span className="text-right tabular-nums">{format(b.total_cost_usd)}</span>
                   </div>
                 ))}
               </div>

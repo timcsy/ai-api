@@ -48,8 +48,8 @@ describe("dashboard allocation cards (US1)", () => {
   it("shows current price per 1M", async () => {
     setup([ALLOC]);
     // 0.00015 per 1k → 0.15 per 1m ; 0.0006 → 0.6
-    await waitFor(() => expect(screen.getByText(/輸入 \$0\.15/)).toBeInTheDocument());
-    expect(screen.getByText(/輸出 \$0\.6/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/輸入 US\$0\.15/)).toBeInTheDocument());
+    expect(screen.getByText(/輸出 US\$0\.6/)).toBeInTheDocument();
   });
 
   it("shows 未定價 when price is null", async () => {

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 
+import { CurrencySwitch } from "@/components/currency-switch";
 import { ADMIN_SECTIONS, findAdminPage } from "@/lib/admin-sections";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +11,8 @@ export function AdminNav() {
   const here = findAdminPage(useLocation().pathname);
   return (
     <div className="border-t bg-background/60">
-      <nav aria-label="管理區" className={row}>
+      <div className={row}>
+      <nav aria-label="管理區" className="flex flex-wrap items-center gap-x-5 gap-y-1">
         {ADMIN_SECTIONS.map((s) => (
           <Link
             key={s.label}
@@ -25,6 +27,10 @@ export function AdminNav() {
           </Link>
         ))}
       </nav>
+        <div className="ml-auto">
+          <CurrencySwitch />
+        </div>
+      </div>
       {here && (
         <nav aria-label={`${here.section.label}的頁面`} className={cn(row, "border-t")}>
           {here.section.pages.map((p) => (

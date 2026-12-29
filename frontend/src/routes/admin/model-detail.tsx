@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 
+import { useMoney } from "@/contexts/money";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,7 +45,6 @@ import { FieldSourceBadge, type FieldSource } from "@/components/field-source-ba
 import { ModelRoleCard } from "@/components/model-role-card";
 import { LiteLLMRawPanel } from "@/components/litellm-raw-panel";
 import { LiteLLMUpdateDiff } from "@/components/litellm-update-diff";
-import { per1kToPer1m } from "@/lib/price-format";
 import { ApiError, api } from "@/lib/api-client";
 import type { ModelRole } from "@/lib/model-roles";
 
@@ -131,6 +131,7 @@ const UNIT_LABEL: Record<string, string> = {
 };
 
 export function AdminModelDetailPage() {
+  const { format } = useMoney();
   const location = useLocation();
   const slug = location.pathname.replace(/^\/admin\/model\//, "");
 
@@ -385,9 +386,9 @@ export function AdminModelDetailPage() {
             <div className="sm:col-span-3">
               <span className="text-muted-foreground">價格：</span>
               {model.price?.price_unit && model.price.price_per_unit
-                ? <span className="font-mono">${model.price.price_per_unit} / {UNIT_LABEL[model.price.price_unit] ?? model.price.price_unit}</span>
+                ? <span className="font-mono">{format(Number(model.price.price_per_unit), { exact: true })} / {UNIT_LABEL[model.price.price_unit] ?? model.price.price_unit}</span>
                 : model.price
-                ? <span className="font-mono">輸入 ${per1kToPer1m(model.price.input_per_1k)} / 輸出 ${per1kToPer1m(model.price.output_per_1k)}{model.price.cached_input_per_1k && ` / 快取輸入 $${per1kToPer1m(model.price.cached_input_per_1k)}`} <span className="text-muted-foreground">（每 1M tokens）</span></span>
+                ? <span className="font-mono">輸入 {format(Number(model.price.input_per_1k) * 1000, { exact: true })} / 輸出 {format(Number(model.price.output_per_1k) * 1000, { exact: true })}{model.price.cached_input_per_1k && ` / 快取輸入 ${format(Number(model.price.cached_input_per_1k) * 1000, { exact: true })}`} <span className="text-muted-foreground">（每 1M tokens）</span></span>
                 : <span className="text-amber-700">未定價</span>}
               <Link to="/admin/model/prices" className="ml-2 text-xs text-primary hover:underline">管理價目 →</Link>
             </div>

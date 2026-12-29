@@ -45,7 +45,7 @@ describe("<AdminPricesPage />", () => {
     renderPage();
     expect(await screen.findByText("azure/gpt-4o-mini")).toBeInTheDocument();
     // default display unit is per-1M: 0.0001/1K → 0.1/1M
-    expect(screen.getByText("$0.1")).toBeInTheDocument();
+    expect(screen.getByText("US$0.1")).toBeInTheDocument();
     expect(screen.getByText("未定價")).toBeInTheDocument();
   });
 

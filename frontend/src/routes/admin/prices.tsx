@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useMoney } from "@/contexts/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -93,6 +94,7 @@ interface DialogState {
 }
 
 export function AdminPricesPage() {
+  const { format } = useMoney();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [dialog, setDialog] = React.useState<DialogState | null>(null);
@@ -117,7 +119,7 @@ export function AdminPricesPage() {
         </Button>
       </div>
       <p className="text-sm text-muted-foreground max-w-2xl">
-        每個模型的目前生效單價（USD / {unitLabel} tokens）。標「未定價」者用量成本會算成 0，請補上價格；
+        每個模型的目前生效單價（每 {unitLabel} tokens）。標「未定價」者用量成本會算成 0，請補上價格；
         批次匯入仍可用 <code className="text-xs">load_prices</code> CLI。
       </p>
 
@@ -173,10 +175,10 @@ export function AdminPricesPage() {
                     </TableCell>
                     {row.current ? (
                       <>
-                        <TableCell className="text-right font-mono text-sm tabular-nums" data-label="輸入">${displayPrice(row.current.input_per_1k, displayUnit)}</TableCell>
-                        <TableCell className="text-right font-mono text-sm tabular-nums" data-label="輸出">${displayPrice(row.current.output_per_1k, displayUnit)}</TableCell>
+                        <TableCell className="text-right font-mono text-sm tabular-nums" data-label="輸入">{format(Number(displayPrice(row.current.input_per_1k, displayUnit)), { exact: true })}</TableCell>
+                        <TableCell className="text-right font-mono text-sm tabular-nums" data-label="輸出">{format(Number(displayPrice(row.current.output_per_1k, displayUnit)), { exact: true })}</TableCell>
                         <TableCell className="text-right font-mono text-sm tabular-nums text-muted-foreground" data-label="快取輸入">
-                          {row.current.cached_input_per_1k ? `$${displayPrice(row.current.cached_input_per_1k, displayUnit)}` : "—"}
+                          {row.current.cached_input_per_1k ? format(Number(displayPrice(row.current.cached_input_per_1k, displayUnit)), { exact: true }) : "—"}
                         </TableCell>
                         <TableCell className="text-right text-xs text-muted-foreground tabular-nums" data-label="生效日">{fmtDate(row.current.effective_from)}</TableCell>
                       </>
@@ -231,6 +233,7 @@ export function AdminPricesPage() {
 }
 
 function PriceHistory({ provider, model, unit }: { provider: string; model: string; unit: Unit }) {
+  const { format } = useMoney();
   const q = useQuery<PriceVersion[], ApiError>({
     queryKey: ["admin", "price-history", provider, model],
     queryFn: () =>
@@ -247,8 +250,8 @@ function PriceHistory({ provider, model, unit }: { provider: string; model: stri
           <li key={v.id} className="flex items-center gap-2">
             <span className="font-mono">{fmtDate(v.effective_from)}</span>
             <span className="font-mono">
-              in ${displayPrice(v.input_per_1k, unit)} / out ${displayPrice(v.output_per_1k, unit)}
-              {v.cached_input_per_1k != null && ` / cached ${displayPrice(v.cached_input_per_1k, unit)}`}
+              輸入 {format(Number(displayPrice(v.input_per_1k, unit)), { exact: true })} / 輸出 {format(Number(displayPrice(v.output_per_1k, unit)), { exact: true })}
+              {v.cached_input_per_1k != null && ` / 快取 ${format(Number(displayPrice(v.cached_input_per_1k, unit)), { exact: true })}`}
             </span>
             {v.is_current && <Badge variant="default" className="text-[10px]">目前生效</Badge>}
             {future && <Badge variant="outline" className="text-[10px]">排程生效</Badge>}
@@ -432,7 +435,7 @@ function AddPriceDialog({
           </div>
           {unit === "per_1m" && (input || output || cached) && (
             <p className="text-xs text-muted-foreground">
-              換算後（每 1K）：in ${input ? per1mToPer1k(input) : "—"} / out ${output ? per1mToPer1k(output) : "—"}
+              換算後（每 1K，美元）：in ${input ? per1mToPer1k(input) : "—"} / out ${output ? per1mToPer1k(output) : "—"}
               {cached && ` / cached $${per1mToPer1k(cached)}`}
             </p>
           )}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CartesianGrid, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 
+import { useMoney } from "@/contexts/money";
 import { Button } from "@/components/ui/button";
 import { Chart } from "@/components/ui/chart";
 import { CHART_COLORS } from "@/lib/time-range";
@@ -18,7 +19,6 @@ export interface CallPoint {
   status_code?: number;
 }
 
-const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 const fmtInt = new Intl.NumberFormat("zh-TW");
 
 /**
@@ -27,6 +27,7 @@ const fmtInt = new Intl.NumberFormat("zh-TW");
  * Shared by the admin records page and the member's own allocation view.
  */
 export function PerCallScatter({ records }: { records: CallPoint[] }) {
+  const { format } = useMoney();
   const [metric, setMetric] = useState<"cost" | "tokens">("cost");
 
   const points = records
@@ -73,7 +74,7 @@ export function PerCallScatter({ records }: { records: CallPoint[] }) {
               type="number"
               dataKey="y"
               fontSize={11}
-              tickFormatter={(v) => (metric === "cost" ? fmtUsd(v) : fmtInt.format(v))}
+              tickFormatter={(v) => (metric === "cost" ? format(v, { fine: true }) : fmtInt.format(v))}
             />
             <Tooltip content={<CallTooltip metric={metric} />} />
             <Scatter data={ok} fill={CHART_COLORS[0]} />
@@ -94,6 +95,7 @@ function CallTooltip({
   payload?: Array<{ payload: { rec: CallPoint } }>;
   metric: "cost" | "tokens";
 }) {
+  const { format } = useMoney();
   const first = active ? payload?.[0] : undefined;
   if (!first) return null;
   const r: CallPoint = first.payload.rec;
@@ -104,7 +106,7 @@ function CallTooltip({
       <div>狀態：{r.outcome}{r.status_code ? `（${r.status_code}）` : ""}</div>
       <div>tokens：{r.total_tokens != null ? fmtInt.format(r.total_tokens) : "—"}</div>
       <div>
-        花費：{r.cost_usd != null ? fmtUsd(Number(r.cost_usd)) : "未定價"}
+        花費：{r.cost_usd != null ? format(Number(r.cost_usd), { fine: true }) : "未定價"}
         {r.unit && r.unit !== "token" ? `（${r.quantity ?? "?"} ${r.unit}）` : ""}
       </div>
       {metric === "cost" && r.cost_usd == null && (

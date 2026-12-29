@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 
+import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ interface CallsPage {
 }
 
 export function AllocationDetailPage() {
+  const { format } = useMoney();
   const { id = "" } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -251,7 +253,7 @@ export function AllocationDetailPage() {
                   <span className="text-xs truncate">{c.outcome}</span>
                   <span className="text-right tabular-nums">{c.total_tokens ?? "—"}</span>
                   <span className="text-right tabular-nums text-xs">
-                    {c.cost_usd != null ? `$${Number(c.cost_usd).toFixed(Number(c.cost_usd) < 1 ? 4 : 2)}` : (c.unit && c.unit !== "token" ? `${c.quantity ?? "?"} ${c.unit}` : "—")}
+                    {c.cost_usd != null ? format(Number(c.cost_usd), { fine: true }) : (c.unit && c.unit !== "token" ? `${c.quantity ?? "?"} ${c.unit}` : "—")}
                   </span>
                   <span className="min-w-0 text-right font-mono text-xs text-muted-foreground truncate" title={c.request_id}>
                     {c.request_id}

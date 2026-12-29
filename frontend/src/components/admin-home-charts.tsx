@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { useMoney } from "@/contexts/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chart } from "@/components/ui/chart";
 import { ApiError, api } from "@/lib/api-client";
@@ -44,7 +45,6 @@ function qs(fromIso: string, toIso: string): string {
 }
 
 const fmtInt = new Intl.NumberFormat("zh-TW");
-const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 
 /**
  * Phase 14 (US1): the three admin-home charts. Kept in its own component file
@@ -53,6 +53,7 @@ const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
  * the same {from,to} so they move together.
  */
 export function DashboardCharts({ range }: { range: TimeRange }) {
+  const { format } = useMoney();
   const { fromIso, toIso } = rangeToIso(range);
   const navigate = useNavigate();
   const [metric, setMetric] = useState<"cost" | "tokens">("cost");
@@ -158,14 +159,14 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
                 tickLine={false}
                 width={48}
                 tickFormatter={(v: number) =>
-                  metric === "cost" ? fmtUsd(v) : fmtInt.format(v)
+                  metric === "cost" ? format(v) : fmtInt.format(v)
                 }
               />
               <Tooltip
                 formatter={(_v, _n, item) => {
                   const p = item.payload as (typeof dailyData)[number];
                   return [
-                    `${fmtInt.format(p.tokens)} tokens · ${fmtUsd(p.cost_usd)} · ${p.call_count} 次`,
+                    `${fmtInt.format(p.tokens)} tokens · ${format(p.cost_usd)} · ${p.call_count} 次`,
                     p.day,
                   ];
                 }}
@@ -206,7 +207,7 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
                   ))}
                 </Pie>
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Tooltip formatter={(v: number) => fmtUsd(v)} />
+                <Tooltip formatter={(v: number) => format(v)} />
               </PieChart>
             </Chart>
           </CardContent>
@@ -229,7 +230,7 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
                   type="number"
                   fontSize={11}
                   tickLine={false}
-                  tickFormatter={(v: number) => fmtUsd(v)}
+                  tickFormatter={(v: number) => format(v)}
                 />
                 <YAxis
                   type="category"
@@ -241,7 +242,7 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
                 <Tooltip
                   formatter={(_v, _n, item) => {
                     const p = item.payload as (typeof allocData)[number];
-                    return [`${fmtUsd(p.cost_usd)} · ${fmtInt.format(p.tokens)} tokens`, p.name];
+                    return [`${format(p.cost_usd)} · ${fmtInt.format(p.tokens)} tokens`, p.name];
                   }}
                 />
                 <Bar
@@ -280,7 +281,7 @@ export function DashboardCharts({ range }: { range: TimeRange }) {
                   >
                     <span className="font-medium">{t.group_key}</span>
                     <span className="text-muted-foreground">
-                      {fmtUsd(t.total_cost_usd)} · {fmtInt.format(t.total_tokens)} tokens
+                      {format(t.total_cost_usd)} · {fmtInt.format(t.total_tokens)} tokens
                     </span>
                   </button>
                 </li>

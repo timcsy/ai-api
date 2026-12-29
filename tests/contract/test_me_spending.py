@@ -134,3 +134,12 @@ async def test_topup_by_percent_of_the_quota(app_client: AsyncClient, admin_head
     assert (await topup({"amount_usd": 1}))[0] == 201  # what an already open page still sends
     for bad in ({}, {"percent": 0}, {"percent": 5, "amount_usd": 1}):
         assert (await topup(bad))[0] == 422
+
+
+async def test_exchange_rate_for_the_currency_switch(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    assert (await app_client.get("/me/exchange-rate")).status_code == 401
+    await _login(app_client, admin_headers, "r@x.com")
+    r = await app_client.get("/me/exchange-rate")
+    assert (r.status_code, r.json()) == (200, {"twd_per_usd": None})

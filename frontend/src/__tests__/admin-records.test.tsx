@@ -35,7 +35,7 @@ describe("<AdminRecordsPage /> (spec 056)", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "逐筆記錄" })).toBeInTheDocument());
     expect(screen.getByText("逐筆散點")).toBeInTheDocument();
     // priced row shows $, unpriced shows 未定價
-    await waitFor(() => expect(screen.getByText("$0.0600")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("US$0.0600")).toBeInTheDocument());
     expect(screen.getByText("未定價")).toBeInTheDocument();
     expect(screen.getByText(/共 2 筆/)).toBeInTheDocument();
   });

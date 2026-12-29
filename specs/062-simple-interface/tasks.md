@@ -26,7 +26,7 @@
 - [X] T013 [P] [US2] 失敗測試 tests/contract/test_me_estimates.py
 - [X] T014 [US2] src/ai_api/services/habits.py（新）與 src/ai_api/api/me.py `GET /me/estimates`
 - [X] T015 [US2] frontend/src/routes/catalog.tsx、catalog-detail.tsx 顯示估算與台幣單價；src/ai_api/services/model_roles.py、frontend/src/components/model-role-badge.tsx 移除花費倍數
-- [ ] T016 [US2] 全套測試、部署 B、以自己的帳號核對一個模型的手算結果
+- [X] T016 [US2] 全套測試、部署 B、以自己的帳號核對一個模型的手算結果
 
 ## Phase 5: US3 只要兩頁就能開始（P2，部分 C）
 目標：選單三項、沒有「分配」。獨立測試：登入到取得安裝指令不經過其他頁。
@@ -42,8 +42,8 @@
 
 ## Phase 7: US5 台幣與美金即時切換（P2，部分 D）
 目標：一鍵切換所有金額。獨立測試：切換後同頁金額匯率一致，重新整理後維持。
-- [ ] T023 [P] [US5] 失敗測試 frontend/src/__tests__/money.test.tsx
-- [ ] T024 [US5] frontend/src/lib/money.ts、components/money.tsx（新），套用到 routes/admin/、components/admin-*-charts.tsx、per-call-scatter.tsx；定價輸入維持美金
+- [X] T023 [P] [US5] 失敗測試 frontend/src/__tests__/money.test.tsx
+- [X] T024 [US5] frontend/src/lib/money.ts、components/money.tsx（新），套用到 routes/admin/、components/admin-*-charts.tsx、per-call-scatter.tsx；定價輸入維持美金
 - [ ] T025 [US5] 全套測試、部署 D
 
 ## Phase 8: Polish

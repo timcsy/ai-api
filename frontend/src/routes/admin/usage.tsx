@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -57,6 +58,7 @@ function thirtyDaysAgo(): string {
 }
 
 export function AdminUsagePage() {
+  const { format } = useMoney();
   const [params, setParams] = useSearchParams();
   const { toast } = useToast();
 
@@ -203,7 +205,7 @@ export function AdminUsagePage() {
               <TableHead className="text-right">推理 tokens</TableHead>
               <TableHead className="text-right">快取 tokens</TableHead>
               <TableHead className="text-right">總 tokens</TableHead>
-              <TableHead className="text-right">費用 (USD)</TableHead>
+              <TableHead className="text-right">費用</TableHead>
               <TableHead className="text-right">呼叫次數</TableHead>
             </TableRow>
           </TableHeader>
@@ -219,7 +221,7 @@ export function AdminUsagePage() {
                   <TableCell className="text-right text-muted-foreground" data-label="推理 tokens">{it.reasoning_tokens.toLocaleString()}</TableCell>
                   <TableCell className="text-right text-muted-foreground" data-label="快取 tokens">{it.cached_tokens.toLocaleString()}</TableCell>
                   <TableCell className="text-right" data-label="總 tokens">{it.total_tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-right" data-label="費用 (USD)">${it.total_cost_usd.toFixed(4)}</TableCell>
+                  <TableCell className="text-right" data-label="費用">{format(it.total_cost_usd)}</TableCell>
                   <TableCell className="text-right" data-label="呼叫次數">{it.call_count}</TableCell>
                 </TableRow>
               ),
@@ -239,6 +241,7 @@ export function AdminUsagePage() {
 }
 
 function TagRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; toIso: string }) {
+  const { format } = useMoney();
   const [open, setOpen] = React.useState(false);
   const drill = useQuery<TagMembersResponse, ApiError>({
     queryKey: ["admin", "usage", "tag-members", item.group_key, fromIso, toIso],
@@ -263,7 +266,7 @@ function TagRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; to
         <TableCell className="text-right text-muted-foreground" data-label="推理 tokens">{item.reasoning_tokens.toLocaleString()}</TableCell>
         <TableCell className="text-right text-muted-foreground" data-label="快取 tokens">{item.cached_tokens.toLocaleString()}</TableCell>
         <TableCell className="text-right" data-label="總 tokens">{item.total_tokens.toLocaleString()}</TableCell>
-        <TableCell className="text-right" data-label="費用 (USD)">${item.total_cost_usd.toFixed(4)}</TableCell>
+        <TableCell className="text-right" data-label="費用">{format(item.total_cost_usd)}</TableCell>
         <TableCell className="text-right" data-label="呼叫次數">{item.call_count}</TableCell>
       </TableRow>
       {open && (
@@ -284,7 +287,7 @@ function TagRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; to
                       <tr key={m.group_key} className="border-t border-border/50">
                         <td className="py-1">{m.display_name ?? m.group_key}</td>
                         <td className="py-1 text-right">{m.total_tokens.toLocaleString()} tokens</td>
-                        <td className="py-1 text-right">${m.total_cost_usd.toFixed(4)}</td>
+                        <td className="py-1 text-right">{format(m.total_cost_usd)}</td>
                         <td className="py-1 text-right">{m.call_count} 次</td>
                       </tr>
                     ))}

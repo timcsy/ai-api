@@ -51,6 +51,14 @@ async def get_me(member: Member = Depends(current_member)) -> dict[str, Any]:
     return _member_public(member)
 
 
+@router.get("/me/exchange-rate")
+async def get_exchange_rate(
+    _: Member = Depends(current_member), db: AsyncSession = Depends(get_db_session)
+) -> dict[str, float | None]:
+    """TWD per USD from the budget settings; null until an admin sets it."""
+    return {"twd_per_usd": await budget_gate.twd_per_usd(db)}
+
+
 def _repr_token_prefix(a: Any) -> str | None:
     """Phase 18: an allocation has many per-device credentials. For the legacy
     single-prefix display, pick the first active one, else the first credential."""

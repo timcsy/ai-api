@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 
+import { useMoney } from "@/contexts/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chart } from "@/components/ui/chart";
 import { TimeRangeSelect } from "@/components/time-range-select";
@@ -25,7 +26,6 @@ interface HeatmapResponse {
 }
 
 const fmtInt = new Intl.NumberFormat("zh-TW");
-const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 
 /**
  * Per-allocation usage charts (Phase 18 follow-up): a daily time-series line +
@@ -34,6 +34,7 @@ const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
  * member's data. Reuses the shared <Chart>/<UsageHeatmap>/<TimeRangeSelect>.
  */
 export function AllocationUsageCharts({ allocationId }: { allocationId: string }) {
+  const { format } = useMoney();
   const [range, setRange] = useState(() => presetRange("month"));
   const [metric, setMetric] = useState<"cost" | "tokens">("tokens");
   const { fromIso, toIso } = rangeToIso(range);
@@ -100,13 +101,13 @@ export function AllocationUsageCharts({ allocationId }: { allocationId: string }
                 fontSize={11}
                 tickLine={false}
                 width={40}
-                tickFormatter={(v: number) => (metric === "cost" ? fmtUsd(v) : fmtCompact(v))}
+                tickFormatter={(v: number) => (metric === "cost" ? format(v) : fmtCompact(v))}
               />
               <Tooltip
                 formatter={(_v, _n, item) => {
                   const p = item.payload as (typeof dailyData)[number];
                   return [
-                    `${fmtInt.format(p.tokens)} tokens · ${fmtUsd(p.cost_usd)} · ${p.call_count} 次`,
+                    `${fmtInt.format(p.tokens)} tokens · ${format(p.cost_usd)} · ${p.call_count} 次`,
                     p.day,
                   ];
                 }}

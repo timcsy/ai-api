@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell";
 import { ProtectedRoute } from "@/components/protected-route";
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/contexts/auth";
+import { MoneyProvider } from "@/contexts/money";
 import { LegacyRedirectRoutes } from "@/lib/legacy-redirects";
 import { AdminAllocationsPage } from "@/routes/admin/allocations";
 import { AdminAnomalyPage } from "@/routes/admin/anomaly";
@@ -65,7 +66,7 @@ export function App() {
         <AuthProvider queryClient={queryClient}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+            <Route element={<ProtectedRoute><MoneyProvider><AppShell /></MoneyProvider></ProtectedRoute>}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/dashboard/models/:id" element={<AllocationDetailPage />} />

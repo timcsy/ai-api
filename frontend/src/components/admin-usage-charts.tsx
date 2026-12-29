@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Cell, Legend, Pie, PieChart, Tooltip } from "recharts";
 
+import { useMoney } from "@/contexts/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chart } from "@/components/ui/chart";
 import { UsageHeatmap, type HeatCell } from "@/components/usage-heatmap";
@@ -27,6 +28,7 @@ interface HeatmapResponse {
  * The heatmap grid is the shared <UsageHeatmap> (plain CSS, cheap divs).
  */
 export function UsageCharts({ fromIso, toIso }: { fromIso: string; toIso: string }) {
+  const { format } = useMoney();
   const byProvider = useQuery<UsageResponse, ApiError>({
     queryKey: ["admin", "viz", "provider", { fromIso, toIso }],
     queryFn: () =>
@@ -72,7 +74,7 @@ export function UsageCharts({ fromIso, toIso }: { fromIso: string; toIso: string
                 ))}
               </Pie>
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Tooltip formatter={(v: number) => `$${v.toFixed(2)}`} />
+              <Tooltip formatter={(v: number) => format(v)} />
             </PieChart>
           </Chart>
         </CardContent>

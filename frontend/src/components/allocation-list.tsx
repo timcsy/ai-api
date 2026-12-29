@@ -2,6 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
+import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ModelRoleBadge, ModelRoleHint } from "@/components/model-role-badge";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { ApiError, api } from "@/lib/api-client";
-import { per1kToPer1m } from "@/lib/price-format";
 import { statusLabel } from "@/lib/status-label";
 
 interface Allocation {
@@ -37,6 +37,7 @@ interface UsageByAlloc {
  * The models this member has used, each linking to its own calls and settings.
  */
 export function AllocationList() {
+  const { format } = useMoney();
   const [includeRevoked, setIncludeRevoked] = React.useState(false);
 
   const query = useQuery<Allocation[], ApiError>({
@@ -142,7 +143,7 @@ export function AllocationList() {
                     return (
                       <div className="space-y-1">
                         <div className={near ? "text-destructive" : "text-foreground"}>
-                          本月花費 ${used.toFixed(2)} / 上限 ${cap.toFixed(2)}
+                          本月花費 {format(used)} / 上限 {format(cap)}
                           {near && "（接近上限）"}
                         </div>
                         <Progress value={cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0} />
@@ -152,7 +153,7 @@ export function AllocationList() {
                   <div>
                     現價（每 1M）：
                     {a.price
-                      ? <span className="font-mono break-words">輸入 ${per1kToPer1m(a.price.input_per_1k)} / 輸出 ${per1kToPer1m(a.price.output_per_1k)}{a.price.cached_input_per_1k && ` / 快取 $${per1kToPer1m(a.price.cached_input_per_1k)}`}</span>
+                      ? <span className="font-mono break-words">輸入 {format(Number(a.price.input_per_1k) * 1000, { exact: true })} / 輸出 {format(Number(a.price.output_per_1k) * 1000, { exact: true })}{a.price.cached_input_per_1k && ` / 快取 ${format(Number(a.price.cached_input_per_1k) * 1000, { exact: true })}`}</span>
                       : <span>未定價</span>}
                   </div>
                   <div>建立於 {new Date(a.created_at).toLocaleString("zh-TW")}</div>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
+import { useMoney } from "@/contexts/money";
 import { PerCallScatter, type CallPoint } from "@/components/per-call-scatter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -24,11 +25,11 @@ interface Rec extends CallPoint {
 interface AdminMember { id: string; email: string }
 
 const fmtInt = new Intl.NumberFormat("zh-TW");
-const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 
 const LIMIT = 200;
 
 export function AdminRecordsPage() {
+  const { format } = useMoney();
   const [range, setRange] = React.useState(() => presetRange("week"));
   const [memberId, setMemberId] = React.useState<string>("");
   const [outcome, setOutcome] = React.useState<string>("");
@@ -118,7 +119,7 @@ export function AdminRecordsPage() {
               <TableCell data-label="模型">{r.model ?? "—"}</TableCell>
               <TableCell className="text-right" data-label="tokens">{r.total_tokens != null ? fmtInt.format(r.total_tokens) : "—"}</TableCell>
               <TableCell className="text-right" data-label="花費">
-                {r.cost_usd != null ? fmtUsd(Number(r.cost_usd)) : (r.unit && r.unit !== "token" ? `${r.quantity ?? "?"} ${r.unit}` : "未定價")}
+                {r.cost_usd != null ? format(Number(r.cost_usd), { fine: true }) : (r.unit && r.unit !== "token" ? `${r.quantity ?? "?"} ${r.unit}` : "未定價")}
               </TableCell>
               <TableCell data-label="狀態">
                 <span className={r.outcome === "success" ? "" : "text-destructive"}>

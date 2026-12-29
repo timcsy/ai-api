@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { useMoney } from "@/contexts/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chart } from "@/components/ui/chart";
 import { ApiError, api } from "@/lib/api-client";
@@ -40,7 +41,6 @@ interface MyUsageResponse {
 }
 
 const fmtInt = new Intl.NumberFormat("zh-TW");
-const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 
 /**
  * Phase 17: charts of the MEMBER's OWN usage (daily trend + spend-by-model),
@@ -51,6 +51,7 @@ const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
  * admin ["admin","viz",...] cache.
  */
 export function MemberUsageCharts({ range }: { range: TimeRange }) {
+  const { format } = useMoney();
   const { fromIso, toIso } = rangeToIso(range);
   const [metric, setMetric] = useState<"cost" | "tokens">("cost");
   const qs = `from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`;
@@ -119,13 +120,13 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
                 fontSize={11}
                 tickLine={false}
                 width={40}
-                tickFormatter={(v: number) => (metric === "cost" ? fmtUsd(v) : fmtCompact(v))}
+                tickFormatter={(v: number) => (metric === "cost" ? format(v) : fmtCompact(v))}
               />
               <Tooltip
                 formatter={(_v, _n, item) => {
                   const p = item.payload as (typeof dailyData)[number];
                   return [
-                    `${fmtInt.format(p.tokens)} tokens · ${fmtUsd(p.cost_usd)} · ${p.call_count} 次`,
+                    `${fmtInt.format(p.tokens)} tokens · ${format(p.cost_usd)} · ${p.call_count} 次`,
                     p.day,
                   ];
                 }}
@@ -162,7 +163,7 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
                 ))}
               </Pie>
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Tooltip formatter={(v: number) => fmtUsd(v)} />
+              <Tooltip formatter={(v: number) => format(v)} />
             </PieChart>
           </Chart>
         </CardContent>

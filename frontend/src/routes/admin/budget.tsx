@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,6 @@ const STATE: Record<State, { label: string; text: string; variant: "secondary" |
   saving: { label: "省用", text: "剩下的錢大約只夠大家用主力模型到月底。", variant: "destructive" },
 };
 
-const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const month = (ym: string) => `${ym.slice(0, 4)} 年 ${Number(ym.slice(5))} 月`;
 
 function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -102,6 +102,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
 }
 
 function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; enforce: boolean }) {
+  const { format } = useMoney();
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -117,18 +118,18 @@ function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; 
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Figure label="年度總額" value={usd(o.total_usd)} note={`已用 ${usd(o.spent_usd)}`} />
+          <Figure label="年度總額" value={format(o.total_usd)} note={`已用 ${format(o.spent_usd)}`} />
           {o.phase === "active" && (
             <>
               <Figure
                 label="本月額度"
-                value={usd(o.month_allotment_usd)}
-                note={`最多再向後面借 ${usd(o.borrow_limit_usd)}`}
+                value={format(o.month_allotment_usd)}
+                note={`最多再向後面借 ${format(o.borrow_limit_usd)}`}
               />
-              <Figure label="本月已用" value={usd(o.month_spent_usd)} />
+              <Figure label="本月已用" value={format(o.month_spent_usd)} />
               <Figure
                 label="預計月底"
-                value={o.month_forecast_usd === null ? "—" : usd(o.month_forecast_usd)}
+                value={o.month_forecast_usd === null ? "—" : format(o.month_forecast_usd)}
                 note={o.enough_data ? "依近 7 天平均，誤差可能不小" : "資料太少，還不能預測"}
               />
             </>
@@ -145,12 +146,12 @@ function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; 
             )}
             {o.exhausted && <li>年度總額已經用完{enforce && "，目前所有模型都暫停"}。</li>}
             <li>
-              本月每人的額度是 {usd(o.quota_usd ?? 0)}，所有模型都算在內。
+              本月每人的額度是 {format(o.quota_usd ?? 0)}，所有模型都算在內。
               {enforce ? "" : "如果正式啟用，"}預計用完額度、其他模型會暫停的有 {o.would_affect} 人。
             </li>
             {o.planned_quota_usd !== null && o.quota_usd !== null && o.planned_quota_usd < o.quota_usd && (
               <li>
-                照現在的設定應該是 {usd(o.planned_quota_usd)}；月中不調降，下個月 1 日再重新計算。
+                照現在的設定應該是 {format(o.planned_quota_usd)}；月中不調降，下個月 1 日再重新計算。
               </li>
             )}
             {!o.everyday_configured && (
@@ -208,6 +209,7 @@ function toConfig(f: Form): Config | null {
 }
 
 function BudgetForm({ data }: { data: BudgetResp }) {
+  const { format } = useMoney();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [form, setForm] = React.useState<Form>(() => toForm(data.config ?? data.suggested));
@@ -229,6 +231,7 @@ function BudgetForm({ data }: { data: BudgetResp }) {
   const saveMut = useMutation<BudgetResp, ApiError, Config>({
     mutationFn: (c) => api("/admin/budget", { method: "PUT", body: JSON.stringify(c) }),
     onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ["exchange-rate"] });
       toast({ title: "預算已儲存" });
       setPreview(null);
       qc.setQueryData(["admin", "budget"], r);
@@ -238,7 +241,7 @@ function BudgetForm({ data }: { data: BudgetResp }) {
 
   const shown = preview ?? data.overview;
   const auto = (k: TextKey, now: number | null | undefined, more: string) =>
-    `${form[k].trim() === "" ? `空白＝自動${now ? `，目前約 ${usd(now)}` : ""}。` : ""}${more}`;
+    `${form[k].trim() === "" ? `空白＝自動${now ? `，目前約 ${format(now)}` : ""}。` : ""}${more}`;
   const field = (id: TextKey | "start_date" | "end_date", label: string, type = "text", hint?: string) => (
     <div className="space-y-1">
       <Label htmlFor={`b-${id}`}>{label}</Label>
@@ -378,6 +381,7 @@ auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人�
 }
 
 export function AdminBudgetPage() {
+  const { format } = useMoney();
   const q = useQuery<BudgetResp, ApiError>({
     queryKey: ["admin", "budget"],
     queryFn: () => api<BudgetResp>("/admin/budget"),
@@ -415,7 +419,7 @@ export function AdminBudgetPage() {
               {q.data.topups.map((t) => (
                 <TableRow key={`${t.member}-${t.created_at}`}>
                   <TableCell data-label="成員">{t.member}</TableCell>
-                  <TableCell data-label="金額" className="text-right">{usd(t.amount_usd)}</TableCell>
+                  <TableCell data-label="金額" className="text-right">{format(t.amount_usd)}</TableCell>
                   <TableCell data-label="用途">{t.purpose}</TableCell>
                   <TableCell data-label="時間">{new Date(t.created_at).toLocaleString("zh-TW")}</TableCell>
                 </TableRow>
@@ -444,10 +448,10 @@ export function AdminBudgetPage() {
                 <TableRow key={d.day}>
                   <TableCell data-label="日期">{d.day}</TableCell>
                   <TableCell data-label="狀態">{STATE[d.state].label}</TableCell>
-                  <TableCell data-label="本月額度" className="text-right">{usd(d.allotment_usd)}</TableCell>
-                  <TableCell data-label="本月已用" className="text-right">{usd(d.spent_usd)}</TableCell>
+                  <TableCell data-label="本月額度" className="text-right">{format(d.allotment_usd)}</TableCell>
+                  <TableCell data-label="本月已用" className="text-right">{format(d.spent_usd)}</TableCell>
                   <TableCell data-label="預計月底" className="text-right">
-                    {d.forecast_usd === null ? "—" : usd(d.forecast_usd)}
+                    {d.forecast_usd === null ? "—" : format(d.forecast_usd)}
                   </TableCell>
                   <TableCell data-label="若啟用會影響" className="text-right">{d.would_affect} 人</TableCell>
                   <TableCell data-label="提醒人數" className="text-right">{d.alerted_members} 人</TableCell>
