@@ -6,10 +6,17 @@ import { LegacyRedirectRoutes } from "@/lib/legacy-redirects";
 
 function LocationProbe() {
   const loc = useLocation();
-  return <div data-testid="path">{loc.pathname + loc.search}</div>;
+  return <div data-testid="path">{loc.pathname + loc.search + loc.hash}</div>;
 }
 
 const cases: Array<[string, string]> = [
+  ["/apps", "/start"],
+  ["/apps/codex?from=mail", "/start/codex?from=mail"],
+  ["/keys", "/start#keys"],
+  ["/usage", "/dashboard#usage"],
+  ["/allocations", "/dashboard#usage"],
+  ["/dashboard/allocations/01ABC", "/dashboard/models/01ABC"],
+  ["/admin/observability", "/admin/observability/usage"],
   ["/admin/catalog-manage", "/admin/model"],
   ["/admin/model-access", "/admin/model"],
   ["/admin/catalog", "/admin/model"],
@@ -27,7 +34,8 @@ describe("LegacyRedirectRoutes", () => {
       render(
         <MemoryRouter initialEntries={[from]}>
           <Routes>
-            {LegacyRedirectRoutes()}
+            {LegacyRedirectRoutes("member")}
+            {LegacyRedirectRoutes("admin")}
             <Route path="*" element={<LocationProbe />} />
           </Routes>
         </MemoryRouter>,

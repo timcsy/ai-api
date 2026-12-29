@@ -97,13 +97,13 @@ export function AdminHomePage() {
   }> = [
     {
       done: activeProviders.length > 0,
-      label: "新增至少一筆供應商憑證",
+      label: "新增至少一個供應商",
       description:
         activeProviders.length > 0
-          ? `已有 ${activeProviders.length} 筆使用中的憑證`
-          : "沒有憑證，所有模型對成員都隱藏",
+          ? `已有 ${activeProviders.length} 個使用中的供應商`
+          : "沒有供應商，所有模型對成員都隱藏",
       to: "/admin/providers",
-      cta: "去供應商憑證",
+      cta: "去供應商",
     },
     {
       done: totalModels > 0,
@@ -127,13 +127,13 @@ export function AdminHomePage() {
     },
     {
       done: totalAllocations > 0,
-      label: "建立成員的分配（發 token）",
+      label: "有人開始使用",
       description:
         totalAllocations > 0
-          ? `已建立 ${totalAllocations} 筆分配`
-          : "成員需要分配 token 才能呼叫 proxy",
-      to: "/admin/member",
-      cta: "去成員（建立分配）",
+          ? "已經有成員用過模型"
+          : "請成員登入後到「開始使用」選一個工具；開放的模型可以直接用",
+      to: "/admin/model",
+      cta: "檢查開放的模型",
     },
   ];
 
@@ -231,6 +231,33 @@ export function AdminHomePage() {
   );
 }
 
+const BUDGET_NOTICE: Record<string, string> = {
+  tight: "照最近的速度，本月用量會接近或超過本月預算。",
+  saving: "本月剩下的預算大約只夠大家用主力模型。",
+};
+
+function BudgetNotice() {
+  const q = useQuery<{ overview: { state: string | null; exhausted: boolean } | null }, ApiError>({
+    queryKey: ["admin", "budget"],
+    queryFn: () => api("/admin/budget"),
+  });
+  const o = q.data?.overview;
+  const text = o?.exhausted ? "年度預算已經用完。" : BUDGET_NOTICE[o?.state ?? ""];
+  if (!text) return null;
+  return (
+    <Card className="border-amber-500">
+      <CardHeader>
+        <CardTitle className="text-base text-amber-900">⚠ {text}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/observability/budget">去看預算</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Dashboard({
   hiddenModels, unpriced, audit, quarantinedCount, pausedCount, systemInfo,
 }: {
@@ -247,31 +274,32 @@ function Dashboard({
   return (
     <div className="container mx-auto py-8 max-w-4xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">管理員儀表板</h1>
-        <p className="text-muted-foreground mt-1">基礎設定完成。日常維運從這裡開始。</p>
+        <h1 className="text-3xl font-bold">總覽</h1>
       </div>
+
+      <BudgetNotice />
 
       {(quarantinedCount > 0 || pausedCount > 0) && (
         <Card className={quarantinedCount > 0 ? "border-destructive" : "border-amber-500"}>
           <CardHeader>
             <CardTitle className="text-base">
-              {quarantinedCount > 0 && <span className="text-destructive">🚨 {quarantinedCount} 個分配被自動隔離</span>}
+              {quarantinedCount > 0 && <span className="text-destructive">🚨 {quarantinedCount} 個人的模型被自動暫停</span>}
               {quarantinedCount > 0 && pausedCount > 0 && <span className="text-muted-foreground"> · </span>}
               {pausedCount > 0 && <span className="text-amber-900">⏸ {pausedCount} 個被暫停</span>}
             </CardTitle>
             <CardDescription>
               {quarantinedCount > 0
-                ? "被異常偵測器自動隔離（突發用量）。確認後可解除隔離；若為已知 agent/服務用途，可標為「服務型」永久豁免異常偵測。"
-                : "有分配處於暫停狀態，使用者目前無法呼叫。"}
+                ? "短時間用量突然暴增，系統先擋下。確認沒問題後可以恢復；如果是固定執行的服務，可標為「服務型」不再偵測。"
+                : "被暫停的人目前不能用那個模型。"}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
-              <Link to="/admin/observability/allocations">去檢視 / 解除隔離</Link>
+              <Link to="/admin/observability/allocations">去檢視或恢復</Link>
             </Button>
             {quarantinedCount > 0 && (
               <Button asChild variant="ghost" size="sm">
-                <Link to="/admin/observability/anomaly">暫停 / 調整自動隔離</Link>
+                <Link to="/admin/observability/anomaly">調整偵測方式</Link>
               </Button>
             )}
           </CardContent>
@@ -336,22 +364,6 @@ function Dashboard({
           <Button asChild variant="link" size="sm" className="mt-2 px-0">
             <Link to="/admin/observability/audit">看完整稽核紀錄 →</Link>
           </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">快速入口</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
-            <Link className="text-primary hover:underline" to="/admin/model">模型</Link>
-            <Link className="text-primary hover:underline" to="/admin/member">成員</Link>
-            <Link className="text-primary hover:underline" to="/admin/tag">標籤</Link>
-            <Link className="text-primary hover:underline" to="/admin/providers">供應商憑證</Link>
-            <Link className="text-primary hover:underline" to="/admin/observability/usage">用量</Link>
-            <Link className="text-primary hover:underline" to="/admin/observability/quota">配額池</Link>
-          </div>
         </CardContent>
       </Card>
 

@@ -91,7 +91,7 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle className="text-base">我的每日用量</CardTitle>
-            <CardDescription>跨我所有憑證加總（只看自己）</CardDescription>
+            <CardDescription>所有金鑰加總（只看自己）</CardDescription>
           </div>
           <div className="inline-flex rounded-md border text-xs">
             <button

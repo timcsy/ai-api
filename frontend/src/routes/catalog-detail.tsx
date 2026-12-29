@@ -122,13 +122,13 @@ export function CatalogDetailPage() {
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
             <div className="min-w-0 text-sm">
               <span className="font-medium">你可以直接使用這個模型</span>
-              <p className="mt-1 text-xs text-muted-foreground">不用領取，你的任何一把金鑰都能呼叫。</p>
+              <p className="mt-1 text-xs text-muted-foreground">你的任何一把金鑰都能呼叫。</p>
             </div>
             <Button asChild variant="outline" size="sm" className="shrink-0">
               {mine.allocation_id ? (
-                <Link to={`/dashboard/allocations/${mine.allocation_id}`}>查看用量 →</Link>
+                <Link to={`/dashboard/models/${mine.allocation_id}`}>查看用量 →</Link>
               ) : (
-                <Link to="/keys">我的金鑰 →</Link>
+                <Link to="/start">開始使用 →</Link>
               )}
             </Button>
           </CardContent>
@@ -176,7 +176,7 @@ export function CatalogDetailPage() {
         kind={m.kind}
       />
       <p className="text-sm text-muted-foreground">
-        想接 Codex 等工具？<Link to="/apps" className="underline underline-offset-4">看應用 →</Link>
+        想接 Codex 等工具？<Link to="/start" className="underline underline-offset-4">開始使用 →</Link>
       </p>
 
       {m.official_doc_url && (

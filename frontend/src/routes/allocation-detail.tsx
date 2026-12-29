@@ -106,7 +106,7 @@ export function AllocationDetailPage() {
     return (
       <div className="container mx-auto py-10 max-w-md text-center space-y-4">
         <h1 className="text-xl font-semibold">無權限查看</h1>
-        <p className="text-muted-foreground">此分配不屬於您的帳號。</p>
+        <p className="text-muted-foreground">這筆紀錄不屬於你的帳號。</p>
         <Button asChild variant="outline">
           <Link to="/dashboard">回首頁</Link>
         </Button>
@@ -116,7 +116,7 @@ export function AllocationDetailPage() {
   if (callsQuery.error?.status === 404) {
     return (
       <div className="container mx-auto py-10 max-w-md text-center space-y-4">
-        <h1 className="text-xl font-semibold">找不到分配</h1>
+        <h1 className="text-xl font-semibold">找不到這個模型的紀錄</h1>
         <Button asChild variant="outline">
           <Link to="/dashboard">回首頁</Link>
         </Button>
@@ -134,8 +134,8 @@ export function AllocationDetailPage() {
   return (
     <div className="container mx-auto py-8 space-y-6">
       <section className="space-y-2">
-        <Link to="/dashboard" className="text-sm text-muted-foreground hover:underline">
-          ← 回儀表板
+        <Link to="/dashboard#usage" className="text-sm text-muted-foreground hover:underline">
+          ← 回首頁
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-3xl font-bold min-w-0 truncate">{alloc?.display_name ?? alloc?.resource_model ?? id}</h1>
@@ -152,7 +152,7 @@ export function AllocationDetailPage() {
                 onClick={() => pauseResumeMut.mutate("pause")}
                 disabled={pauseResumeMut.isPending}
               >
-                {pauseResumeMut.isPending ? "處理中…" : "暫停整筆分配"}
+                {pauseResumeMut.isPending ? "處理中…" : "暫停使用這個模型"}
               </Button>
             )}
             {alloc?.status === "paused" && (
@@ -162,7 +162,7 @@ export function AllocationDetailPage() {
                 onClick={() => pauseResumeMut.mutate("resume")}
                 disabled={pauseResumeMut.isPending}
               >
-                {pauseResumeMut.isPending ? "處理中…" : "恢復分配"}
+                {pauseResumeMut.isPending ? "處理中…" : "恢復使用"}
               </Button>
             )}
           </div>
@@ -178,23 +178,23 @@ export function AllocationDetailPage() {
 
       <ApiUsageExample model={alloc?.resource_model ?? ""} supportsResponses={supportsResponses} />
       <p className="text-sm text-muted-foreground">
-        想接 Codex 等工具？<Link to="/apps" className="underline underline-offset-4">看應用 →</Link>
+        想接 Codex 等工具？<Link to="/start" className="underline underline-offset-4">開始使用 →</Link>
       </p>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">配額與價格</CardTitle>
+          <CardTitle className="text-lg">上限與價格</CardTitle>
           <CardDescription>
             {quota === null
-              ? "配額：無限額"
-              : `配額：已用 ${usedThisPage.toLocaleString()} / ${quota.toLocaleString()}`}
+              ? "這個模型沒有另外設上限，只算在本月額度裡"
+              : `這個模型本月已用 ${usedThisPage.toLocaleString()} / ${quota.toLocaleString()}`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {quota !== null && (
             <>
               <Progress value={usagePct} className={isOver ? "[&>div]:bg-destructive" : ""} />
-              {isOver && <p className="text-destructive text-sm">⚠ 超出本月配額</p>}
+              {isOver && <p className="text-destructive text-sm">⚠ 超出這個模型的本月上限</p>}
             </>
           )}
           <div className="text-sm">

@@ -29,10 +29,10 @@ function setup(models: unknown[]) {
   });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/apps/codex"]}>
+      <MemoryRouter initialEntries={["/start/codex"]}>
         <AuthProvider queryClient={qc}>
           <Routes>
-            <Route path="/apps/:appId" element={<AppDetailPage />} />
+            <Route path="/start/:appId" element={<AppDetailPage />} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>

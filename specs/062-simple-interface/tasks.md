@@ -30,14 +30,14 @@
 
 ## Phase 5: US3 只要兩頁就能開始（P2，部分 C）
 目標：選單三項、沒有「分配」。獨立測試：登入到取得安裝指令不經過其他頁。
-- [ ] T017 [P] [US3] 失敗測試 frontend/src/__tests__/start-page.test.tsx、legacy-redirects.test.tsx、app-shell.test.tsx
-- [ ] T018 [US3] frontend/src/routes/start.tsx（新）、dashboard.tsx、frontend/src/lib/legacy-redirects.tsx、App.tsx、app-shell.tsx
-- [ ] T019 [US3] 使用者畫面與錯誤訊息改用中性用詞：frontend/src/components/、src/ai_api/services/budget_gate.py、notifier_email.py、src/ai_api/proxy/responses.py；加測試擋住內部用詞
+- [X] T017 [P] [US3] 失敗測試 frontend/src/__tests__/start-page.test.tsx、legacy-redirects.test.tsx、app-shell.test.tsx
+- [X] T018 [US3] frontend/src/routes/start.tsx（新）、dashboard.tsx、frontend/src/lib/legacy-redirects.tsx、App.tsx、app-shell.tsx
+- [X] T019 [US3] 使用者畫面與錯誤訊息改用中性用詞：frontend/src/components/、src/ai_api/services/budget_gate.py、notifier_email.py、src/ai_api/proxy/responses.py；加測試擋住內部用詞
 
 ## Phase 6: US4 管理員四個入口（P2，部分 C）
 目標：所有功能都找得到。獨立測試：逐一核對每個管理網址都屬於某一組。
-- [ ] T020 [P] [US4] 失敗測試 frontend/src/__tests__/admin-sections.test.tsx：每個管理路由恰好屬於一組
-- [ ] T021 [US4] frontend/src/lib/admin-sections.ts（新）、app-shell.tsx、routes/admin/observability.tsx、routes/admin/home.tsx（待處理事項排最前）
+- [X] T020 [P] [US4] 失敗測試 frontend/src/__tests__/admin-sections.test.tsx：每個管理路由恰好屬於一組
+- [X] T021 [US4] frontend/src/lib/admin-sections.ts（新）、app-shell.tsx、routes/admin/observability.tsx、routes/admin/home.tsx（待處理事項排最前）
 - [ ] T022 [US4] 全套測試、部署 C、逐一打開舊網址，並在 320／768／1280 像素量測
 
 ## Phase 7: US5 台幣與美金即時切換（P2，部分 D）

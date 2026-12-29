@@ -50,7 +50,7 @@ function renderShell(isAdmin: boolean) {
   );
 }
 
-const SUBNAV = ["首頁", "模型", "成員", "標籤", "供應商憑證", "存取", "通知", "觀測"];
+const SUBNAV = ["總覽", "成員", "模型", "設定"];
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -70,27 +70,23 @@ describe("mobile navigation (Phase 16 US1)", () => {
     // drawer (dialog) contains all main destinations + admin sub-nav + logout
     const dialog = await screen.findByRole("dialog");
     const drawer = within(dialog);
-    expect(drawer.getByText("我的儀表板")).toBeInTheDocument();
-    expect(drawer.getByText("金鑰")).toBeInTheDocument();
-    expect(drawer.getByText("分配")).toBeInTheDocument();
-    expect(drawer.getByText("用量")).toBeInTheDocument();
-    expect(drawer.getByText("模型目錄")).toBeInTheDocument();
-    expect(drawer.getByText("應用")).toBeInTheDocument();
-    expect(drawer.getByText("管理員")).toBeInTheDocument();
+    for (const label of ["首頁", "開始使用", "模型目錄", "管理"]) {
+      expect(drawer.getByText(label)).toBeInTheDocument();
+    }
     for (const label of SUBNAV) {
       expect(drawer.getByText(label)).toBeInTheDocument();
     }
     expect(drawer.getByRole("button", { name: "登出" })).toBeInTheDocument();
   });
 
-  it("drawer lists member destinations in the Phase 37 order (應用 second, 金鑰 last)", async () => {
+  it("drawer lists member destinations in the same order as desktop", async () => {
     setViewport(375);
     renderShell(false); // non-admin member
     await waitFor(() => expect(screen.getByTestId("dash")).toBeInTheDocument());
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /選單/ }));
     const drawer = within(await screen.findByRole("dialog"));
-    const member = ["我的儀表板", "應用", "模型目錄", "分配", "用量", "金鑰"];
+    const member = ["首頁", "開始使用", "模型目錄"];
     const order = drawer
       .getAllByRole("link")
       .map((a) => a.textContent)
@@ -112,7 +108,7 @@ describe("mobile navigation (Phase 16 US1)", () => {
     setViewport(1280);
     renderShell(true); // admin, but rendered at /dashboard
     await waitFor(() => expect(screen.getByTestId("dash")).toBeInTheDocument());
-    // second-row admin sub-nav (e.g. 觀測) is NOT shown on a member page
-    expect(screen.queryByText("觀測")).not.toBeInTheDocument();
+    // second-row admin sub-nav (e.g. 設定) is NOT shown on a member page
+    expect(screen.queryByText("設定")).not.toBeInTheDocument();
   });
 });

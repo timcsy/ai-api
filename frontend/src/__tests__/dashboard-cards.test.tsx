@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "@/contexts/auth";
-import { AllocationsPage } from "@/routes/allocations";
+import { AllocationList } from "@/components/allocation-list";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -23,7 +23,7 @@ function setup(allocations: unknown[]) {
       <MemoryRouter initialEntries={["/allocations"]}>
         <AuthProvider queryClient={qc}>
           <Routes>
-            <Route path="/allocations" element={<AllocationsPage />} />
+            <Route path="/allocations" element={<AllocationList />} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -66,10 +66,10 @@ describe("dashboard allocation cards (US1)", () => {
 });
 
 describe("dashboard onboarding (US3)", () => {
-  it("says open models need no claiming when nothing was used yet", async () => {
+  it("points to the start page when nothing was used yet", async () => {
     setup([]);
-    const link = await screen.findByRole("link", { name: "建立一把金鑰" });
-    expect(link).toHaveAttribute("href", "/keys");
+    const link = await screen.findByRole("link", { name: "開始使用" });
+    expect(link).toHaveAttribute("href", "/start");
     expect(screen.queryByRole("button", { name: /領取/ })).not.toBeInTheDocument();
   });
 

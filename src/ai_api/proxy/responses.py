@@ -388,7 +388,7 @@ async def proxy_responses(
             return await reject(
                 "response_forbidden",
                 "previous response does not belong to this allocation — "
-                "此對話屬於另一個分配（你切換了 model），請開新對話",
+                "這個對話是用另一個模型開始的，換模型後請開新對話",
                 403,
             )
         passthrough["previous_response_id"] = owned

@@ -245,7 +245,7 @@ def _render_budget_state_email(event: NotificationEvent) -> tuple[str, str]:
     before = _BUDGET_STATE_TEXT.get(str(details.get("previous")), ("尚無紀錄", ""))[0]
     body = (
         "管理員您好，\n\n"
-        f"全校 AI 預算狀態由「{before}」變為「{name}」。\n\n"
+        f"AI 預算狀態由「{before}」變為「{name}」。\n\n"
         f"  - {advice}\n"
         f"  - 若已正式啟用，會受影響的人數：{details.get('would_affect', 0)}\n"
         f"  - 時間：{_fmt_taipei(event.occurred_at)}\n\n"

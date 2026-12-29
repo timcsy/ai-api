@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +18,7 @@ const ME = { id: "m", email: "alice@x.com", provider: "local_password" };
 function renderDashboard(opts: {
   models?: unknown[];
   credentials?: unknown[];
+  at?: string;
 } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -25,16 +26,15 @@ function renderDashboard(opts: {
     if (url.endsWith("/me")) return jsonResponse(200, ME);
     if (url.endsWith("/me/models")) return jsonResponse(200, opts.models ?? []);
     if (url.endsWith("/me/credentials")) return jsonResponse(200, opts.credentials ?? []);
-    return jsonResponse(404, { error: {} }); // /me/usage* → UsageSummary degrades quietly
+    if (url.includes("/me/usage")) return jsonResponse(200, USAGE);
+    return jsonResponse(404, { error: {} });
   });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/dashboard"]}>
+      <MemoryRouter initialEntries={[opts.at ?? "/dashboard"]}>
         <AuthProvider queryClient={qc}>
           <Routes>
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/keys" element={<div data-testid="keys">keys</div>} />
-            <Route path="/allocations" element={<div data-testid="allocations">allocs</div>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -44,25 +44,27 @@ function renderDashboard(opts: {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("<DashboardPage /> slim overview (Phase 22 US2)", () => {
-  it("shows active key and usable model counts, not full management widgets", async () => {
-    renderDashboard({
-      models: [{ slug: "azure/a", supports_responses: false }],
-      credentials: [{ id: "c1", status: "active" }],
-    });
-    await waitFor(() => expect(screen.getByText("活躍金鑰")).toBeInTheDocument());
-    expect(screen.getByText("可用模型")).toBeInTheDocument();
-    // counts: 1 active key, 1 usable model
-    expect(screen.getAllByText("1").length).toBeGreaterThanOrEqual(2);
-    // management widgets are NOT on the overview
-    expect(screen.queryByText("可用 model")).not.toBeInTheDocument(); // credentials table header
-    expect(screen.queryByText("用量圖表")).not.toBeInTheDocument(); // usage charts heading
-    expect(screen.queryByText("我的分配")).not.toBeInTheDocument(); // allocation list heading
+const USAGE = { from: "", to: "", summary: { total_tokens: 1500, prompt_tokens: 1000, completion_tokens: 500, reasoning_tokens: 0, cached_tokens: 0, total_cost_usd: 1, call_count: 7, has_unpriced: false }, breakdown: [] };
+
+describe("home (spec 062)", () => {
+  it("someone without a key is pointed to the start page", async () => {
+    renderDashboard();
+    expect(await screen.findByText("還沒開始用嗎？")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "開始使用" })).toHaveAttribute("href", "/start");
   });
 
-  it("nudges to create a key when the member has none, linking to /keys", async () => {
-    renderDashboard({ credentials: [] });
-    const link = await screen.findByRole("link", { name: /去建立金鑰/ });
-    expect(link).toHaveAttribute("href", "/keys");
+  it("keeps details closed and unloaded until asked for", async () => {
+    renderDashboard({ credentials: [{ id: "c", status: "active" }] });
+    expect(await screen.findByText(/換一台電腦/)).toBeInTheDocument();
+    expect(screen.getByText("詳細用量")).toBeInTheDocument();
+    expect(screen.queryByText("用量圖表")).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes("/me/usage"))).toBe(false);
+  });
+
+  it("old usage links open the details", async () => {
+    renderDashboard({ at: "/dashboard#usage" });
+    expect(await screen.findByText("用量總覽")).toBeInTheDocument();
+    expect(screen.getByText("用量圖表")).toBeInTheDocument();
+    expect(screen.getByText("用過的模型")).toBeInTheDocument();
   });
 });

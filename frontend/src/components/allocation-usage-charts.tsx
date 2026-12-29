@@ -65,8 +65,8 @@ export function AllocationUsageCharts({ allocationId }: { allocationId: string }
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle className="text-lg">這筆分配的用量</CardTitle>
-            <CardDescription>每日趨勢與時段熱度（只看這個分配）</CardDescription>
+            <CardTitle className="text-lg">這個模型的用量</CardTitle>
+            <CardDescription>每日趨勢與時段熱度（只看你自己）</CardDescription>
           </div>
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-md border text-xs">

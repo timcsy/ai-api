@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { getApplication } from "@/lib/applications";
 
-/** Phase 28: a single application's home (storefront detail). */
+/** Phase 28: the steps for one tool. */
 export function AppDetailPage() {
   const { appId } = useParams();
   const app = getApplication(appId);
@@ -11,9 +11,9 @@ export function AppDetailPage() {
   if (!app) {
     return (
       <div className="container mx-auto py-10 max-w-md text-center space-y-4">
-        <h1 className="text-xl font-semibold">找不到這個應用</h1>
+        <h1 className="text-xl font-semibold">找不到這個工具</h1>
         <Button asChild variant="outline">
-          <Link to="/apps">回應用</Link>
+          <Link to="/start">回開始使用</Link>
         </Button>
       </div>
     );
@@ -21,7 +21,7 @@ export function AppDetailPage() {
 
   return (
     <div className="container mx-auto py-8 max-w-3xl space-y-6">
-      <Link to="/apps" className="text-sm text-muted-foreground hover:underline">← 應用</Link>
+      <Link to="/start" className="text-sm text-muted-foreground hover:underline">← 開始使用</Link>
       <section className="flex items-start gap-4">
         <div className="shrink-0 rounded-md bg-muted p-3 text-foreground">
           <app.Logo className="h-10 w-10" />

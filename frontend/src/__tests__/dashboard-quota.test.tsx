@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "@/contexts/auth";
-import { AllocationsPage } from "@/routes/allocations";
+import { AllocationList } from "@/components/allocation-list";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -48,7 +48,7 @@ function renderDashboard() {
       <MemoryRouter initialEntries={["/allocations"]}>
         <AuthProvider queryClient={qc}>
           <Routes>
-            <Route path="/allocations" element={<AllocationsPage />} />
+            <Route path="/allocations" element={<AllocationList />} />
             <Route path="/dashboard/allocations/:id" element={<div>detail</div>} />
           </Routes>
         </AuthProvider>
@@ -65,9 +65,9 @@ describe("dashboard allocation quota view (US3)", () => {
     expect(within(card).getByText(/50,000/)).toBeInTheDocument();
   });
 
-  it("shows unlimited for an allocation without a quota", async () => {
+  it("says nothing about limits when a model has none of its own", async () => {
     renderDashboard();
     const card = (await screen.findAllByText("gpt-4o"))[0]!.closest("a")!;
-    expect(within(card).getByText(/無上限/)).toBeInTheDocument();
+    expect(within(card).queryByText(/上限|本月已用/)).toBeNull();
   });
 });

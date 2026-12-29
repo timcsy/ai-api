@@ -40,7 +40,7 @@ describe("<AllocationUsageCharts />", () => {
     });
 
     const { container } = renderCharts();
-    expect(screen.getByText("這筆分配的用量")).toBeInTheDocument();
+    expect(screen.getByText("這個模型的用量")).toBeInTheDocument();
 
     // Heatmap renders plain divs; the populated cell carries a descriptive title.
     await waitFor(() => {

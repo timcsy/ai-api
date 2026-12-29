@@ -1,15 +1,22 @@
-import { Navigate, Route } from "react-router-dom";
+import { generatePath, Navigate, Route, useLocation, useParams } from "react-router-dom";
 
 /**
- * Phase 5.1 — admin URL consolidation.
- *
- * Old (Phase 5) URLs continue to work for bookmarked deep links.
- * Each entry redirects to the new consolidated location.
- *
- * Returning React elements (rather than an array of objects) keeps the
- * call site compatible with both `<Routes>` and React Router's `useRoutes`.
+ * Pages move; bookmarks, mails and printed handouts do not. Every URL that ever
+ * worked keeps working. Returning React elements keeps the call site compatible
+ * with `<Routes>`.
  */
-const REDIRECTS: Array<{ from: string; to: string }> = [
+type Redirect = { from: string; to: string };
+
+const MEMBER_REDIRECTS: Redirect[] = [
+  { from: "/apps", to: "/start" },
+  { from: "/apps/:appId", to: "/start/:appId" },
+  { from: "/keys", to: "/start#keys" },
+  { from: "/usage", to: "/dashboard#usage" },
+  { from: "/allocations", to: "/dashboard#usage" },
+  { from: "/dashboard/allocations/:id", to: "/dashboard/models/:id" },
+];
+
+const ADMIN_REDIRECTS: Redirect[] = [
   { from: "/admin/catalog-manage", to: "/admin/model" },
   { from: "/admin/model-access", to: "/admin/model" },
   { from: "/admin/catalog", to: "/admin/model" },
@@ -19,10 +26,20 @@ const REDIRECTS: Array<{ from: string; to: string }> = [
   { from: "/admin/quota-pool", to: "/admin/observability/quota" },
   { from: "/admin/rebalance-log", to: "/admin/observability/rebalance" },
   { from: "/admin/audit", to: "/admin/observability/audit" },
+  { from: "/admin/observability", to: "/admin/observability/usage" },
 ];
 
-export function LegacyRedirectRoutes() {
-  return REDIRECTS.map(({ from, to }) => (
-    <Route key={from} path={from} element={<Navigate to={to} replace />} />
+function Moved({ to }: { to: string }) {
+  const { search } = useLocation();
+  const params = useParams();
+  const [path = "/", hash] = to.split("#");
+  return (
+    <Navigate replace to={{ pathname: generatePath(path, params), search, hash: hash ? `#${hash}` : "" }} />
+  );
+}
+
+export function LegacyRedirectRoutes(area: "member" | "admin") {
+  return (area === "admin" ? ADMIN_REDIRECTS : MEMBER_REDIRECTS).map(({ from, to }) => (
+    <Route key={from} path={from} element={<Moved to={to} />} />
   ));
 }

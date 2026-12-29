@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "@/contexts/auth";
 import { APPLICATIONS } from "@/lib/applications";
-import { ApplicationsPage } from "@/routes/apps";
 import { AppDetailPage } from "@/routes/app-detail";
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -27,10 +26,10 @@ function setupDetail(models: unknown[]) {
   });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/apps/copilot"]}>
+      <MemoryRouter initialEntries={["/start/copilot"]}>
         <AuthProvider queryClient={qc}>
           <Routes>
-            <Route path="/apps/:appId" element={<AppDetailPage />} />
+            <Route path="/start/:appId" element={<AppDetailPage />} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -43,18 +42,6 @@ afterEach(() => vi.restoreAllMocks());
 describe("應用商店 — GitHub Copilot (Phase 36 / spec 050)", () => {
   it("registry includes the copilot app", () => {
     expect(APPLICATIONS.map((a) => a.id)).toContain("copilot");
-  });
-
-  it("apps page shows the GitHub Copilot tile", () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={["/apps"]}>
-          <ApplicationsPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    expect(screen.getByText("GitHub Copilot")).toBeInTheDocument();
   });
 
   it("detail renders setup + create-key shortcut when an agent-compatible allocation exists", async () => {
@@ -88,10 +75,10 @@ describe("應用商店 — GitHub Copilot (Phase 36 / spec 050)", () => {
     });
     render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={["/apps/copilot"]}>
+        <MemoryRouter initialEntries={["/start/copilot"]}>
           <AuthProvider queryClient={qc}>
             <Routes>
-              <Route path="/apps/:appId" element={<AppDetailPage />} />
+              <Route path="/start/:appId" element={<AppDetailPage />} />
             </Routes>
           </AuthProvider>
         </MemoryRouter>

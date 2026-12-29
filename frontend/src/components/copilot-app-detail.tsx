@@ -193,14 +193,14 @@ export function CopilotAppDetail() {
               <code className="text-xs">vision</code> 依該模型是否支援圖片輸入。
             </li>
             <li>
-              BYOK 只作用在 <strong className="text-foreground">Chat</strong>（不含行內補全 inline completions）；用量計入你在本平台的分配額度。
+              BYOK 只作用在 <strong className="text-foreground">Chat</strong>（不含行內補全 inline completions）；用量計入你在本平台的本月額度。
             </li>
           </ul>
 
           <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs">
-            <strong className="font-medium">跨分配對話的限制（用 Responses 時）：</strong>
-            伺服器端對話記憶（<code className="text-xs">store</code>）是「<strong>每個分配各自獨立</strong>」的。
-            若你設了多個模型、在同一把金鑰下<strong>跨 model 切換</strong>（＝切換分配）或對話過期，舊對話會接不上，
+            <strong className="font-medium">同一個對話換模型的限制（用 Responses 時）：</strong>
+            伺服器端對話記憶（<code className="text-xs">store</code>）是「<strong>每個模型各自獨立</strong>」的。
+            若你設了多個模型、在同一把金鑰下<strong>換模型</strong>或對話過期，舊對話會接不上，
             平台會明確請你 <strong>開新對話</strong>（而非無聲丟掉脈絡）——避免「以為續接、其實失憶」。
             把 API Type 設 <strong>Chat Completions</strong>（無狀態）則沒有這個問題。
           </div>

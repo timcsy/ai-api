@@ -65,7 +65,7 @@ describe("admin home charts (Phase 14 US1)", () => {
     mockFetch();
     renderHome();
     await waitFor(() =>
-      expect(screen.getByText(/管理員儀表板/)).toBeInTheDocument(),
+      expect(screen.getByRole("heading", { name: "總覽" })).toBeInTheDocument(),
     );
     const charts = await screen.findAllByTestId("chart");
     expect(charts.length).toBeLessThanOrEqual(3);
@@ -75,7 +75,7 @@ describe("admin home charts (Phase 14 US1)", () => {
   it("places the quarantine alert before the charts in the DOM", async () => {
     mockFetch();
     renderHome();
-    const alert = await screen.findByText(/個分配被自動隔離/);
+    const alert = await screen.findByText(/個人的模型被自動暫停/);
     const charts = await screen.findAllByTestId("chart");
     const firstChart = charts[0];
     expect(firstChart).toBeDefined();

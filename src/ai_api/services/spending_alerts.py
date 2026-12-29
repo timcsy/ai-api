@@ -100,7 +100,7 @@ def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None)
     why = {
         "expensive_model": "用的模型較貴。",
         "long_context": "對話太長：每一步都會重讀整段對話，越長越貴。做完一件事就開新對話，可以省下很多。",
-        "burst": "短時間大量使用：若不是你本人，請到「金鑰」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
+        "burst": "短時間大量使用：若不是你本人，請到網站的「開始使用」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
     }
     if cheaper is not None:
         why["expensive_model"] += (
@@ -112,7 +112,7 @@ def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None)
         "你好，\n\n"
         f"你今天已使用約 ${today_usd:.2f} 美元，比平常多不少。這封信只是提醒。\n\n"
         + "\n".join(lines)
-        + f"\n\n查看花費：\n{_public_base_url()}/dashboard\n\n— AI API Manager\n"
+        + f"\n\n查看用量：\n{_public_base_url()}/dashboard\n\n— AI API Manager\n"
     )
 
 

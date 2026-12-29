@@ -35,7 +35,7 @@ function UnusualSpending({ alert, limited }: { alert: NonNullable<Spending["aler
         ? `日常工作可以換成主力模型 ${m.display_name}，同樣的工作花費少很多。重要、規則很多或不能出錯的工作，仍建議用能力較強的模型。`
         : ""),
     long_context: "對話太長：每一步都會重讀整段對話。做完一件事就開新對話，可以省下很多。",
-    burst: "短時間大量使用：若不是你本人，請到「金鑰」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
+    burst: "短時間大量使用：若不是你本人，請到「開始使用」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
   };
   const lines = alert.reasons.map((r) => why[r]).filter(Boolean);
   return (

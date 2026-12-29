@@ -23,7 +23,6 @@ interface Allocation {
   status: string;
   created_at: string;
   revoked_at: string | null;
-  token_prefix: string;
   quota_tokens_per_month?: number | null;
   quota_cost_usd_per_month?: string | null;
   cost_used_this_month?: string | null;
@@ -35,8 +34,7 @@ interface UsageByAlloc {
 }
 
 /**
- * Phase 22: extracted from the old single-scroll dashboard. The member's
- * "我的分配" list, now the body of the 分配 page.
+ * The models this member has used, each linking to its own calls and settings.
  */
 export function AllocationList() {
   const [includeRevoked, setIncludeRevoked] = React.useState(false);
@@ -69,7 +67,7 @@ export function AllocationList() {
     <>
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold">我的分配</h2>
+          <h2 className="text-xl font-semibold">用過的模型</h2>
           <div className="flex items-center gap-2">
             <Switch
               id="include-revoked"
@@ -87,7 +85,7 @@ export function AllocationList() {
         {query.error && (
           <Alert variant="destructive">
             <AlertDescription className="flex items-center justify-between">
-              <span>無法載入分配：{query.error.message}</span>
+              <span>無法載入：{query.error.message}</span>
               <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
                 重試
               </Button>
@@ -99,8 +97,8 @@ export function AllocationList() {
           <Card>
             <CardContent className="py-8 space-y-4 text-sm text-muted-foreground">
               <p className="text-center">
-                你還沒有用過任何模型。開放的模型不用領取，
-                <Link to="/keys" className="underline">建立一把金鑰</Link>就能直接使用。
+                你還沒有用過任何模型。到
+                <Link to="/start" className="underline">開始使用</Link>選一個工具就能開始。
               </p>
             </CardContent>
           </Card>
@@ -108,7 +106,7 @@ export function AllocationList() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {filtered.map((a) => (
-            <Link key={a.id} to={`/dashboard/allocations/${a.id}`}>
+            <Link key={a.id} to={`/dashboard/models/${a.id}`}>
               <Card className="hover:bg-accent transition-colors cursor-pointer">
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
@@ -121,9 +119,6 @@ export function AllocationList() {
                   <CardDescription className="space-y-0.5 text-xs">
                     <span className="block">
                       呼叫用模型名稱：<span className="font-mono text-foreground">{a.resource_model}</span>
-                    </span>
-                    <span className="block">
-                      憑證：<span className="font-mono">{a.token_prefix}…</span>
                     </span>
                   </CardDescription>
                 </CardHeader>
@@ -138,9 +133,7 @@ export function AllocationList() {
                           value={Math.min(100, Math.round(((usedByAlloc.get(a.id) ?? 0) / a.quota_tokens_per_month) * 100))}
                         />
                       </div>
-                    ) : (
-                      <div>配額：無上限</div>
-                    )
+                    ) : null
                   )}
                   {a.status === "active" && a.quota_cost_usd_per_month != null && (() => {
                     const used = Number(a.cost_used_this_month ?? 0);

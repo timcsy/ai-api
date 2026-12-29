@@ -61,7 +61,7 @@ export function UsageSummary() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="text-base">用量總覽</CardTitle>
-            <CardDescription>你跨所有分配的用量（只看自己）</CardDescription>
+            <CardDescription>你用過的所有模型（只看自己）</CardDescription>
           </div>
           <div className="flex gap-1 shrink-0">
             {(["month", "7d", "30d"] as Range[]).map((r) => (

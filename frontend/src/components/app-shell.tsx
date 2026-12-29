@@ -1,7 +1,8 @@
 import { Github, Menu } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
+import { AdminNav } from "@/components/admin-nav";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/auth";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { ADMIN_SECTIONS } from "@/lib/admin-sections";
 import { cn } from "@/lib/utils";
 
 const GITHUB_URL = "https://github.com/timcsy/ai-api";
@@ -22,37 +24,11 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? "text-foreground" : "text-muted-foreground",
   );
 
-const subNavClass = ({ isActive }: { isActive: boolean }) =>
-  cn(
-    // Phase 16: shrink-0 + whitespace-nowrap so the horizontal sub-nav scrolls
-    // instead of squeezing Chinese labels into one-character-per-line columns.
-    "shrink-0 whitespace-nowrap text-sm transition-colors hover:text-foreground",
-    isActive ? "text-foreground font-semibold" : "text-muted-foreground",
-  );
-
-// Phase 5.1: consolidated 6 entries (was 11)
-const ADMIN_SUBNAV = [
-  { to: "/admin", label: "首頁", end: true },
-  { to: "/admin/model", label: "模型" },
-  { to: "/admin/member", label: "成員" },
-  { to: "/admin/tag", label: "標籤" },
-  { to: "/admin/providers", label: "供應商憑證" },
-  { to: "/admin/access", label: "存取" },
-  { to: "/admin/oauth", label: "應用授權" },
-  { to: "/admin/notifications", label: "通知" },
-  { to: "/admin/observability", label: "觀測" },
-];
-
 const MAIN_NAV = [
-  // Phase 37: 凸顯「應用」——把面向「真的用起來」的入口提到第二位、金鑰降到最後
-  // （但不隱藏）。路由/標籤逐項不變，只改順序；桌機與手機 Sheet 皆 map 此單一來源。
-  { to: "/dashboard", label: "我的儀表板", adminOnly: false },
-  { to: "/apps", label: "應用", adminOnly: false },
+  { to: "/dashboard", label: "首頁", adminOnly: false },
+  { to: "/start", label: "開始使用", adminOnly: false },
   { to: "/catalog", label: "模型目錄", adminOnly: false },
-  { to: "/allocations", label: "分配", adminOnly: false },
-  { to: "/usage", label: "用量", adminOnly: false },
-  { to: "/keys", label: "金鑰", adminOnly: false },
-  { to: "/admin", label: "管理員", adminOnly: true },
+  { to: "/admin", label: "管理", adminOnly: true },
 ];
 
 export function AppShell() {
@@ -96,7 +72,7 @@ function DesktopHeader({
         </div>
         <nav className="flex items-center space-x-6">
           {MAIN_NAV.filter((n) => !n.adminOnly || isAdmin).map((n) => (
-            <NavLink key={n.to} to={n.to} className={navLinkClass} end={n.to === "/admin"}>
+            <NavLink key={n.to} to={n.to} className={navLinkClass}>
               {n.label}
             </NavLink>
           ))}
@@ -123,17 +99,7 @@ function DesktopHeader({
           </Button>
         </div>
       </div>
-      {isAdmin && onAdminRoute && (
-        <div className="border-t bg-background/60">
-          <div className="container mx-auto flex h-10 items-center gap-5 overflow-x-auto">
-            {ADMIN_SUBNAV.map((item) => (
-              <NavLink key={item.to} to={item.to} className={subNavClass} end={item.end}>
-                {item.label}
-              </NavLink>
-            ))}
-          </div>
-        </div>
-      )}
+      {isAdmin && onAdminRoute && <AdminNav />}
     </>
   );
 }
@@ -149,7 +115,7 @@ function MobileHeader({
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const mainItems = MAIN_NAV.filter((n) => !n.adminOnly || isAdmin);
+  const mainItems = MAIN_NAV.filter((n) => !n.adminOnly);
 
   return (
     <div className="container mx-auto flex h-14 items-center justify-between">
@@ -167,7 +133,6 @@ function MobileHeader({
               <NavLink
                 key={n.to}
                 to={n.to}
-                end={n.to === "/admin"}
                 onClick={close}
                 className="rounded-md px-2 py-2 text-sm font-medium hover:bg-muted"
               >
@@ -177,18 +142,17 @@ function MobileHeader({
           </nav>
           {isAdmin && (
             <div className="border-t pt-3">
-              <div className="px-2 pb-1 text-xs text-muted-foreground">管理區</div>
+              <div className="px-2 pb-1 text-xs text-muted-foreground">管理</div>
               <nav className="flex flex-col gap-1">
-                {ADMIN_SUBNAV.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
+                {ADMIN_SECTIONS.map((item) => (
+                  <Link
+                    key={item.label}
+                    to={item.pages[0].to}
                     onClick={close}
                     className="rounded-md px-2 py-2 text-sm hover:bg-muted"
                   >
                     {item.label}
-                  </NavLink>
+                  </Link>
                 ))}
               </nav>
             </div>

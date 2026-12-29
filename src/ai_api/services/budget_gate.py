@@ -176,7 +176,7 @@ async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> st
     if p.daily_cap is not None and today >= p.daily_cap:
         return (
             f"你今天的花費已達每日安全上限 ${p.daily_cap:.2f}，明天 0 點恢復。"
-            "如果這不是你自己用的，請到網站的「金鑰」頁撤銷可疑的金鑰。"
+            "如果這不是你自己用的，請到網站的「開始使用」頁撤銷可疑的金鑰。"
         )
     if everyday or p.quota is None or month < p.quota + (await _topups(db, member_id))[1]:
         return None

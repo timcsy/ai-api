@@ -20,7 +20,6 @@ import { AdminNotificationsPage } from "@/routes/admin/notifications";
 import { AdminMemberDetailPage } from "@/routes/admin/member-detail";
 import { AdminModelPage } from "@/routes/admin/model";
 import { AdminModelDetailPage } from "@/routes/admin/model-detail";
-import { AdminObservabilityPage } from "@/routes/admin/observability";
 import { AdminPricesPage } from "@/routes/admin/prices";
 import { AdminProvidersPage } from "@/routes/admin/providers";
 import { AdminBudgetPage } from "@/routes/admin/budget";
@@ -34,16 +33,13 @@ import {
 } from "@/routes/admin/rebalance-log";
 import { AdminUsagePage } from "@/routes/admin/usage";
 import { AllocationDetailPage } from "@/routes/allocation-detail";
-import { AllocationsPage } from "@/routes/allocations";
 import { CatalogPage } from "@/routes/catalog";
 import { DeviceAuthorizePage } from "@/routes/device-authorize";
 import { OAuthAuthorizePage } from "@/routes/oauth-authorize";
 import { AppDetailPage } from "@/routes/app-detail";
-import { ApplicationsPage } from "@/routes/apps";
+import { StartPage } from "@/routes/start";
 import { CatalogDetailPage } from "@/routes/catalog-detail";
 import { DashboardPage } from "@/routes/dashboard";
-import { KeysPage } from "@/routes/keys";
-import { UsagePage } from "@/routes/usage";
 import { LoginPage } from "@/routes/login";
 import { NotFoundPage } from "@/routes/not-found";
 
@@ -72,21 +68,19 @@ export function App() {
             <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/dashboard/allocations/:id" element={<AllocationDetailPage />} />
-              <Route path="/keys" element={<KeysPage />} />
-              <Route path="/allocations" element={<AllocationsPage />} />
-              <Route path="/usage" element={<UsagePage />} />
+              <Route path="/dashboard/models/:id" element={<AllocationDetailPage />} />
               <Route path="/device" element={<DeviceAuthorizePage />} />
               <Route path="/oauth/authorize" element={<OAuthAuthorizePage />} />
               <Route path="/catalog" element={<CatalogPage />} />
               <Route path="/catalog/*" element={<CatalogDetailPage />} />
-              <Route path="/apps" element={<ApplicationsPage />} />
-              <Route path="/apps/:appId" element={<AppDetailPage />} />
+              <Route path="/start" element={<StartPage />} />
+              <Route path="/start/:appId" element={<AppDetailPage />} />
+              {LegacyRedirectRoutes("member")}
 
               {/* Phase 5.1 — admin routes (consolidated) */}
               <Route element={<AdminRoute />}>
                 {/* legacy URLs → new locations (must come before catch-alls) */}
-                {LegacyRedirectRoutes()}
+                {LegacyRedirectRoutes("admin")}
 
                 <Route path="/admin" element={<AdminHomePage />} />
                 <Route path="/admin/model" element={<AdminModelPage />} />
@@ -102,9 +96,7 @@ export function App() {
                 <Route path="/admin/tag/rules" element={<AdminTagRulesPage />} />
                 <Route path="/admin/tag/:name" element={<AdminTagDetailPage />} />
 
-                {/* observability hub */}
-                <Route path="/admin/observability" element={<AdminObservabilityPage />}>
-                  <Route index element={<Navigate to="usage" replace />} />
+                <Route path="/admin/observability">
                   <Route path="usage" element={<AdminUsagePage />} />
                   <Route path="records" element={<AdminRecordsPage />} />
                   <Route path="allocations" element={<AdminAllocationsPage />} />
