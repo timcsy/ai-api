@@ -28,16 +28,16 @@
 **Independent Test**: 上線前後逐人比對相同；畫面沒有組織欄位。
 
 - [x] T009 [US2] 測試只有一個組織時沒有組織欄位與篩選；超過一個時平台管理者可篩選
-- [ ] T010 [US1] [US2] 全套測試、本機逐頁量測、部署 A、與 T001 比對
+- [x] T010 [US1] [US2] 全套測試、本機逐頁量測、部署 A、與 T001 比對
 
 ## Phase 5: User Story 3 — 預算上限（P1）
 
 **Independent Test**: 一個組織用完，另一個不受影響。
 
-- [ ] T011 [US3] 失敗測試 tests/integration/test_org_budget.py：兩種用完後規則、未正式啟用仍有效、暫時帳號、同時呼叫、不影響其他組織、沒有上限時算式不變
-- [ ] T012 [US3] alembic/versions/0036_organization_limits.py 依 data-model.md 的 `organizations.limit_usd`、`organizations.when_used_up`、`organizations.member_quota_usd`；services/org_budget.py；budget_gate.py、budget.py
-- [ ] T013 [US3] api/admin_organizations.py 的上限與 `GET/PATCH /admin/organization`；`group-budget` 依組織回報；接近上限時通知
-- [ ] T014 [US3] 前端：組織預算、每月額度；全套測試、部署 B
+- [x] T011 [US3] 失敗測試 tests/integration/test_org_budget.py：兩種用完後規則、未正式啟用仍有效、暫時帳號、同時呼叫、不影響其他組織、沒有上限時算式不變
+- [x] T012 [US3] alembic/versions/0036_organization_limits.py 依 data-model.md 的 `organizations.limit_usd`、`organizations.when_used_up`、`organizations.member_quota_usd`；services/org_budget.py；budget_gate.py、budget.py
+- [x] T013 [US3] api/admin_organizations.py 的上限與 `GET/PATCH /admin/organization`；`group-budget` 依組織回報；接近上限時通知
+- [x] T014 [US3] 前端：組織預算、每月額度；全套測試、部署 B
 
 ## Phase 6: User Story 4 — 新帳號進入正確的組織（P2）
 

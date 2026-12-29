@@ -46,6 +46,8 @@ interface Overview {
   state: State | null;
   total_usd: number;
   spent_usd: number;
+  /** Set aside for organisations with a limit; not in the total. */
+  organizations_usd?: number;
   reserve_usd: number;
   month_allotment_usd: number;
   month_spent_usd: number;
@@ -143,6 +145,9 @@ function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; 
                   ? `照最近的速度，大約 ${month(o.runs_out_on)}用完；使用人數增加會更早。`
                   : "照最近的速度，可以用到年度結束；使用人數增加時要再看。"}
               </li>
+            )}
+            {!!o.organizations_usd && (
+              <li>另外有 {format(o.organizations_usd)} 分給有自己上限的組織，不在上面的總額與花費裡。</li>
             )}
             {o.exhausted && <li>年度總額已經用完{enforce && "，目前所有模型都暫停"}。</li>}
             <li>

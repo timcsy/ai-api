@@ -17,7 +17,8 @@ import { AdminOrganizationDetailPage, MyOrganizationPage } from "@/routes/admin/
 import { AdminOrganizationsPage } from "@/routes/admin/organizations";
 
 const org = (id: string, name: string, more = {}) => ({
-  id, name, is_default: id === "o1", disabled: false, created_at: "2026-12-29T00:00:00Z", member_count: 2, admins: [], ...more,
+  id, name, is_default: id === "o1", disabled: false, created_at: "2026-12-29T00:00:00Z", member_count: 2, admins: [],
+  limit_usd: null, when_used_up: "everyday", member_quota_usd: null, spent_usd: 0, ...more,
 });
 const A = org("o1", "甲校");
 const B = org("o2", "乙校");
@@ -168,5 +169,47 @@ describe("someone who runs one organisation", () => {
     await user.click(within(row).getAllByRole("button").at(-1)!);
     expect(await screen.findByRole("menuitem", { name: "停用" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /管理員|刪除/ })).toBeNull();
+  });
+});
+
+describe("an organisation's budget", () => {
+  const platform = { total_usd: 1000, organizations_usd: 0, others_spent_usd: 300 };
+  const url = "/admin/organizations/o2";
+
+  it("shows what is left for everybody else before saving, and warns when there is not enough", async () => {
+    const one = { ...B, spent_usd: 100, platform };
+    const { calls, user } = show(url, PLATFORM, [A, B], {
+      [`GET ${url}`]: one, [`PATCH ${url}`]: { ...one, limit_usd: 200, when_used_up: "stop" },
+    });
+    await user.click(await screen.findByRole("button", { name: "設定上限" }));
+    await user.type(screen.getByLabelText(/年度上限/), "32000"); // TWD at 32
+    expect(screen.getByRole("alert")).toHaveTextContent(/超過/);
+    await user.clear(screen.getByLabelText(/年度上限/));
+    await user.type(screen.getByLabelText(/年度上限/), "6400");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/還剩/)).toHaveTextContent("NT$19,200"); // 1000 - 200 - (300 - 100 of its own)
+    await user.click(screen.getByRole("radio", { name: /全部停止/ }));
+    await user.click(screen.getByRole("button", { name: "儲存" }));
+    expect(await screen.findByText(/所有模型都停止/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ limit_usd: 200, when_used_up: "stop" });
+  });
+
+  it("says how far over it went and who pays", async () => {
+    show(url, PLATFORM, [A, B], { [`GET ${url}`]: { ...B, limit_usd: 100, spent_usd: 110, platform } });
+    expect(await screen.findByText(/超出 NT\$320/)).toHaveTextContent("由平台預算支付");
+  });
+
+  it("lets its own admin set only the monthly quota", async () => {
+    const one = { ...B, limit_usd: 100, spent_usd: 50, admins: [PEOPLE[2]] };
+    const { calls, user } = show("/admin/organization", ORG_ADMIN, [], {
+      "GET /admin/organization": one, "PATCH /admin/organization": { ...one, member_quota_usd: 2 },
+    });
+    await user.click(await screen.findByRole("button", { name: "設定每月額度" }));
+    expect(screen.queryByLabelText(/年度上限/)).toBeNull();
+    expect(screen.queryByText(/平台年度預算/)).toBeNull();
+    await user.type(screen.getByLabelText(/每人每月額度/), "64");
+    await user.click(screen.getByRole("button", { name: "儲存" }));
+    expect(await screen.findByText(/每人每月額度：NT\$64/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ member_quota_usd: 2 });
   });
 });

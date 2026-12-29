@@ -106,6 +106,7 @@ class AuditEventType(enum.StrEnum):
     org_updated = "org_updated"
     org_admin_added = "org_admin_added"
     org_admin_removed = "org_admin_removed"
+    org_budget_alert = "org_budget_alert"
 
 
 class ActorType(enum.StrEnum):

@@ -15,11 +15,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useMoney } from "@/contexts/money";
 import { ApiError, api } from "@/lib/api-client";
 import { ORGS_KEY, type Organization, useOrganizations } from "@/lib/organizations";
 
 export function AdminOrganizationsPage() {
   const orgs = useOrganizations();
+  const { format } = useMoney();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
@@ -52,6 +54,7 @@ export function AdminOrganizationsPage() {
             <TableRow>
               <TableHead>名稱</TableHead>
               <TableHead>人數</TableHead>
+              <TableHead>今年已用</TableHead>
               <TableHead>管理者</TableHead>
             </TableRow>
           </TableHeader>
@@ -66,6 +69,10 @@ export function AdminOrganizationsPage() {
                   {o.disabled && <Badge variant="secondary" className="ml-2">已停用</Badge>}
                 </TableCell>
                 <TableCell data-label="人數">{o.member_count}</TableCell>
+                <TableCell data-label="今年已用" className="tabular-nums">
+                  {format(o.spent_usd)}
+                  {o.limit_usd !== null && `／${format(o.limit_usd)}`}
+                </TableCell>
                 <TableCell data-label="管理者" className="text-muted-foreground">
                   {o.admins.length ? o.admins.map((a) => a.display_name || a.email).join("、") : "由平台管理者代管"}
                 </TableCell>

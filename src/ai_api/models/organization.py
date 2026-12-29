@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import DateTime, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ai_api.db import Base
@@ -18,4 +19,12 @@ class Organization(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     # Set → its members can neither sign in nor call models (see Member.org_disabled).
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Of the platform's annual budget. None → no limit of its own: it shares the platform's.
+    limit_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    # "everyday": ordinary members keep everyday models; "stop": nothing works.
+    when_used_up: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="everyday", server_default="everyday"
+    )
+    # Per member and month, set by its own admins. None → the platform's.
+    member_quota_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

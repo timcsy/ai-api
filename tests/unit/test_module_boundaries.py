@@ -28,7 +28,7 @@ OWNER = {
 SERVICE = {
     "identity": "members people credentials device_flow oauth crypto",
     "organization": "organizations groups join_codes join_rules rule_writer access_control",
-    "allowance": "budget budget_gate budget_math group_allowance quota quota_pool",
+    "allowance": "org_budget budget budget_gate budget_math group_allowance quota quota_pool",
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
     "litellm_registry responses_support model_test catalog_estimates",
     "access": "access allocations self_service",

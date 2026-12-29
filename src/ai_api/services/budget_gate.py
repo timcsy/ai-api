@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -33,9 +33,10 @@ from ai_api.models import (
     Member,
     ModelCatalog,
 )
-from ai_api.services import group_allowance, model_roles, pricing, spending
+from ai_api.services import group_allowance, model_roles, org_budget, people, pricing, spending
 from ai_api.services.group_allowance import Allowance
 from ai_api.services.groups import GroupService
+from ai_api.services.org_budget import OrgBudget
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class TopupUnavailableError(ValueError):
 
 @dataclass(frozen=True)
 class Policy:
-    state: str
+    state: str  # the platform's, or "org_used_up"
     exhausted: bool
     quota: Decimal | None  # per member this month; None → not known yet, do not limit
     daily_cap: Decimal | None
@@ -65,6 +66,7 @@ _cache: tuple[float, Policy | None] | None = None
 _unpriced_cache: tuple[float, frozenset[str]] | None = None
 
 _YEAR_USED_UP = "年度 AI 預算已用完，目前所有模型都暫停。請向管理員詢問何時恢復。"
+_ORG_USED_UP = "你所屬組織的年度 AI 額度已用完，所有模型都停止。需要繼續請找組織的管理者。"
 _BROKEN = "目前無法確認這個暫時帳號的額度，請稍後再試；持續發生請找主辦人。"
 
 
@@ -131,6 +133,32 @@ async def _build_policy(db: AsyncSession, cfg: BudgetConfig) -> Policy:
     )
 
 
+async def _everyday(db: AsyncSession) -> tuple[frozenset[str], str | None]:
+    """Everyday models, and the one to suggest."""
+    models = list((await db.execute(select(ModelCatalog))).scalars())
+    default = model_roles.install_default(models)
+    return (
+        frozenset(m.slug for m in models if model_roles.effective_role(m) == "everyday"),
+        default.display_name if default else None,
+    )
+
+
+async def _for_org(db: AsyncSession, p: Policy | None, org: OrgBudget) -> Policy:
+    """The platform's rules with this organisation's money in place of the platform's.
+    Without the platform's (not enforced), only the organisation's own remain."""
+    if p is None:
+        everyday, suggestion = await _everyday(db)
+        p = Policy("ample", False, None, None, None, 2, Decimal(0), everyday, frozenset(), suggestion)
+    return replace(
+        p,
+        state="org_used_up" if org.used_up else "ample",
+        exhausted=False,
+        quota=org.member_quota or p.quota,
+        topup_max=org.member_quota or p.topup_max,
+        topup_pool=org.left,
+    )
+
+
 async def _load_policy(db: AsyncSession) -> Policy | None:
     """None when the budget is not set, not enforced, or outside its period."""
     cfg = await db.get(BudgetConfig, 1)
@@ -177,6 +205,15 @@ async def _topups(db: AsyncSession, member_id: str | None = None) -> tuple[int, 
     return int(count), Decimal(str(total))
 
 
+async def _platform_topups(db: AsyncSession) -> Decimal:
+    """This month's, without organisations that have a limit of their own."""
+    total = (await _topups(db))[1]
+    for b in await org_budget.every(db):
+        for member_id in await people.ids_in(db, [b.org_id]):
+            total -= (await _topups(db, member_id))[1]
+    return total
+
+
 async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> str | None:
     if p.exhausted:
         return _YEAR_USED_UP
@@ -188,6 +225,8 @@ async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> st
         if p.suggestion
         else ""
     )
+    if p.state == "org_used_up" and not everyday:
+        return f"你所屬組織的年度 AI 額度已用完，目前只能使用主力模型。{instead}"
     if p.state == "saving" and not everyday:
         return f"本月預算只夠大家使用主力模型，其他模型暫停到下個月 1 日。{instead}"
     if p.daily_cap is None and (everyday or p.quota is None):
@@ -219,10 +258,26 @@ async def _why_stopped(db: AsyncSession, member_id: str, pots: list[Allowance]) 
     return "這個暫時帳號目前沒有可用的額度。需要繼續請找主辦人。"
 
 
+async def _org_of(db: AsyncSession, member_id: str) -> OrgBudget | None:
+    member = await db.get(Member, member_id)
+    return await org_budget.of_org(db, member.org_id) if member else None
+
+
 async def _allowed(
-    db: AsyncSession, member_id: str, model: str, *, temporary: bool
+    db: AsyncSession, member_id: str, model: str, *, temporary: bool, service: bool
 ) -> str | None:
     p = await _policy(db)
+    org = await _org_of(db, member_id)
+    if org is not None:
+        if org.used_up and (temporary or org.stops):
+            return _ORG_USED_UP
+        if await _is_unpriced(db, model):
+            return _no_price(model)
+        p = await _for_org(db, p, org)
+        if org.used_up:  # whatever a group still has would be this same money
+            return await _decide(db, replace(p, quota=None) if service else p, member_id, model)
+    if service:
+        return None
     if p is not None and p.exhausted:
         return _YEAR_USED_UP
     pots = await group_allowance.of_member(db, member_id, spending.utcnow())
@@ -250,7 +305,8 @@ async def governs(db: AsyncSession, allocation: Allocation) -> bool:
         return True
     try:
         async with db.begin_nested():
-            if await _policy(db) is not None:
+            org = await _org_of(db, allocation.member_id)
+            if (org and org.member_quota) or await _policy(db) is not None:
                 return True
             now = spending.utcnow()
             pots = await group_allowance.of_member(db, allocation.member_id, now)
@@ -262,13 +318,16 @@ async def governs(db: AsyncSession, allocation: Allocation) -> bool:
 
 async def check(db: AsyncSession, allocation: Allocation, model: str) -> str | None:
     """None to let the call through, otherwise the message to show the caller."""
-    if allocation.is_service_allocation or allocation.member_id is None:
+    if allocation.member_id is None:
         return None
-    temporary = await _is_temporary(db, allocation.member_id)
+    service = allocation.is_service_allocation
+    temporary = not service and await _is_temporary(db, allocation.member_id)
     try:
         # A savepoint, so a failed query here cannot poison the caller's transaction.
         async with db.begin_nested():
-            return await _allowed(db, allocation.member_id, model, temporary=temporary)
+            return await _allowed(
+                db, allocation.member_id, model, temporary=temporary, service=service
+            )
     except Exception:
         logger.exception("budget check failed (temporary=%s)", temporary)
         return _BROKEN if temporary else None
@@ -283,6 +342,7 @@ class _Standing:
     personal: tuple[Decimal, Decimal] | None  # (quota with top-ups, used)
     topups: int
     pots: list[Allowance]
+    org: OrgBudget | None = None  # only one with a limit of its own
 
     @property
     def parts(self) -> list[tuple[Decimal, Decimal]]:
@@ -293,13 +353,16 @@ class _Standing:
 async def _standing(db: AsyncSession, member_id: str) -> _Standing:
     pots = await group_allowance.of_member(db, member_id, spending.utcnow())
     cfg = await db.get(BudgetConfig, 1)
-    if cfg is None or not _in_period(cfg):
-        return _Standing(None, None, None, 0, pots)
-    p = await _build_policy(db, cfg)
-    if p.quota is None or await _is_temporary(db, member_id):
-        return _Standing(cfg, p, None, 0, pots)
+    if cfg is not None and not _in_period(cfg):
+        cfg = None
+    p = await _build_policy(db, cfg) if cfg else None
+    org = await _org_of(db, member_id)
+    if org is not None:
+        p = await _for_org(db, p, org)
+    if p is None or p.quota is None or await _is_temporary(db, member_id):
+        return _Standing(cfg, p, None, 0, pots, org)
     count, extra = await _topups(db, member_id)
-    return _Standing(cfg, p, (p.quota + extra, (await _spent(db, member_id))[1]), count, pots)
+    return _Standing(cfg, p, (p.quota + extra, (await _spent(db, member_id))[1]), count, pots, org)
 
 
 def _sources(st: _Standing, resets_on: str) -> list[dict[str, Any]]:
@@ -332,7 +395,7 @@ async def quota(db: AsyncSession, member_id: str) -> dict[str, Any]:
     cfg = await db.get(BudgetConfig, 1)
     temporary = await _is_temporary(db, member_id)
     st = await _standing(db, member_id)
-    enforced = bool(cfg and cfg.enforce)
+    enforced = bool(cfg and cfg.enforce) or bool(st.org and st.org.member_quota)
     resets_on = (month + timedelta(days=32)).replace(day=1).isoformat()
     out: dict[str, Any] = {
         "status": "not_started",
@@ -349,6 +412,11 @@ async def quota(db: AsyncSession, member_id: str) -> dict[str, Any]:
         out["status"] = "counting"
     if temporary and not granted:
         out["status"], out["percent"] = "stopped", 100
+    if st.org and st.org.used_up:  # holds whether or not anything else is enforced
+        stops = st.org.stops or temporary
+        out["status"] = "org_stopped" if stops else "org_saving"
+        out["percent"], out["enforced"] = 100, True
+        return out
     p = st.policy
     if p is None or not enforced:
         return out
@@ -396,10 +464,15 @@ async def add_topup(
     # Locking the settings row makes concurrent requests take turns on the shared pool.
     await db.execute(select(BudgetConfig.id).with_for_update())
     p = await _load_policy(db)
+    org = await _org_of(db, member_id)
+    if org is not None and (p is not None or org.member_quota):
+        p = await _for_org(db, p, org)
     if p is None or p.quota is None or p.topup_max is None:
         raise TopupUnavailableError("目前沒有限制用量，不需要加額。")
     if p.exhausted:
         raise TopupUnavailableError("年度預算已用完，無法加額。")
+    if p.state == "org_used_up":
+        raise TopupUnavailableError("你所屬組織的年度額度已用完，無法加額。")
     if p.state == "saving":
         raise TopupUnavailableError("本月預算只夠大家使用主力模型，下個月 1 日才能再加額。")
     if amount is None:
@@ -411,7 +484,7 @@ async def add_topup(
         raise TopupUnavailableError(f"一次最多加 {_as_percent(p.topup_max, p.quota)}%。")
     if (await _topups(db, member_id))[0] >= p.topup_max_count:
         raise TopupUnavailableError(f"本月的加額次數（{p.topup_max_count} 次）已用完，下個月 1 日恢復。")
-    left = p.topup_pool - (await _topups(db))[1]
+    left = p.topup_pool if org else p.topup_pool - await _platform_topups(db)
     if amount > left:
         raise TopupUnavailableError(
             f"大家本月共用的加額快用完了，目前最多還能加 {_as_percent(left, p.quota)}%。"

@@ -112,6 +112,7 @@ const EVENT_LABELS: Record<string, string> = {
   org_updated: "修改組織",
   org_admin_added: "指定組織管理者",
   org_admin_removed: "取消組織管理者",
+  org_budget_alert: "組織預算提醒",
   responses_support_overridden: "responses 可用性手動覆寫",
 };
 

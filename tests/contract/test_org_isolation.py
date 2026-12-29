@@ -52,7 +52,7 @@ ORG_ADMIN_ROUTES = frozenset(
         "/members/{member_id}/make-permanent /credentials/{credential_id}/restore /groups "
         "/groups/{group_id}/members /groups/suggest /join-rules /join-rules/draft /join-rules/preview "
         "/join-rules/{rule_id}/apply /organization/admins",
-        "PATCH": "/members/{member_id} /groups/{group_id} /join-rules/{rule_id}",
+        "PATCH": "/organization /members/{member_id} /groups/{group_id} /join-rules/{rule_id}",
         "DELETE": "/members/{member_id}/sessions /credentials/{credential_id} /groups/{group_id} "
         "/groups/{group_id}/members/{member_id} /join-rules/{rule_id} /join-rules/{rule_id}/members "
         "/organization/admins/{member_id}",
@@ -64,7 +64,7 @@ ORG_ADMIN_ROUTES = frozenset(
 async def _fill(org: str) -> None:
     """Every kind of row, each with the organisation's name somewhere in it."""
     async with get_sessionmaker()() as s:
-        s.add(Organization(id=org, name=f"{org} org", created_at=NOW))
+        s.add(Organization(id=org, name=f"{org} org", limit_usd=Decimal(1000), created_at=NOW))
         for who in ("boss", "user", "root"):
             s.add(Member(
                 id=f"{org}-{who}", email=f"{who}@{org}.test", provider=MemberProvider.local_password,
@@ -141,6 +141,7 @@ def _body(method: str, path: str, org: str) -> dict[str, Any] | None:
         "/admin/join-rules/preview": {"conditions": {"name_starts": "user"}, "group_ids": groups},
         "/admin/join-rules/draft": {"description": "everyone"},
         "/admin/groups/suggest": {"roster": "user", "consent": True},
+        "/admin/organization": {"member_quota_usd": 5},
         "/admin/organization/admins": {"member_id": f"{org}-user"},
     }.get(path)
 

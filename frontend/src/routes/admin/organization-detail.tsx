@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OrgBudgetCard } from "@/components/org-budget-card";
 import { useAuth } from "@/contexts/auth";
 import { ApiError, api } from "@/lib/api-client";
 import { ORGS_KEY, type Organization } from "@/lib/organizations";
@@ -94,6 +95,8 @@ function OrganizationPage({ url, id, platform }: { url: string; id: string; plat
       {change.error && name === null && !adding && (
         <p className="text-sm text-destructive">沒有成功：{change.error.message}</p>
       )}
+
+      <OrgBudgetCard org={o} platform={platform} change={change} />
 
       <Card>
         <CardHeader>

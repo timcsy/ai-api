@@ -12,6 +12,13 @@ export interface Organization {
   created_at: string;
   member_count: number;
   admins: { id: string; email: string; display_name: string | null }[];
+  limit_usd: number | null;
+  when_used_up: "everyday" | "stop";
+  member_quota_usd: number | null;
+  spent_usd: number;
+  /** The rest only when looking at one. */
+  runs_out_on?: string | null;
+  platform?: { total_usd: number; organizations_usd: number; others_spent_usd: number } | null;
 }
 
 /** True for someone who runs one organisation and is not a platform admin. Only

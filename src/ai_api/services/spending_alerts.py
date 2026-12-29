@@ -11,8 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
+from ai_api.auth import audit
 from ai_api.models import (
+    ActorType,
     Allocation,
+    AuditEventType,
+    AuthAuditLog,
     CallOutcome,
     CallRecord,
     Member,
@@ -20,10 +24,10 @@ from ai_api.models import (
     ModelCatalog,
     SpendingAlert,
 )
-from ai_api.services import spending
-from ai_api.services.budget import MemberUsage, ModelCosts, local_midnight
+from ai_api.services import org_budget, people, spending
+from ai_api.services.budget import MemberUsage, ModelCosts
 from ai_api.services.model_access import ModelAccessService
-from ai_api.services.notifier_email import _public_base_url, send_member_email
+from ai_api.services.notifier_email import _public_base_url, org_budget_text, send_member_email
 
 USUAL_DAYS = 14
 TIMES_USUAL = 3
@@ -60,7 +64,7 @@ async def _reasons(
                 Allocation.member_id == member_id,
                 Allocation.is_service_allocation.is_(False),
                 CallRecord.outcome == CallOutcome.success,
-                CallRecord.started_at >= local_midnight(today),
+                CallRecord.started_at >= spending.local_midnight(today),
                 CallRecord.started_at <= now,
             )
             .order_by(CallRecord.started_at)
@@ -163,3 +167,41 @@ async def alert_members(
         )
         await db.commit()
     return len(members)
+
+
+ORG_STEPS = (80, 100)  # percent of an organisation's limit
+
+
+async def _already_told(db: AsyncSession, b: org_budget.OrgBudget) -> int:
+    """The highest step announced in this period for the limit as it is now."""
+    since, _ = await org_budget.period(db)
+    rows = await db.scalars(
+        select(AuthAuditLog.details).where(
+            AuthAuditLog.event_type == AuditEventType.org_budget_alert,
+            AuthAuditLog.target_id == b.org_id,
+            AuthAuditLog.created_at >= since,
+        )
+    )
+    return max((d["step"] for d in rows if d and Decimal(d["limit_usd"]) == b.limit), default=0)
+
+
+async def alert_organizations(db: AsyncSession) -> None:
+    """Once per step: the platform's admins by the usual notice, its own admins by mail."""
+    for b in await org_budget.every(db):
+        step = max((s for s in ORG_STEPS if b.percent >= s), default=0)
+        if step <= await _already_told(db, b):
+            continue
+        await audit.record(
+            db,
+            event_type=AuditEventType.org_budget_alert,
+            actor_type=ActorType.system,
+            target_type="organization",
+            target_id=b.org_id,
+            org_id=b.org_id,
+            details={"step": step, "limit_usd": str(b.limit), "name": b.name, "stops": b.stops},
+        )
+        await db.commit()  # before mailing, so a crash cannot send it twice
+        subject, body = org_budget_text(b.name, step, b.stops)
+        for admin in await people.org_admins(db):
+            if admin.org_id == b.org_id and admin.usable:
+                await send_member_email(db, to=admin.email, subject=subject, body=body)

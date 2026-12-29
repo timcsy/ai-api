@@ -33,6 +33,10 @@ async def count_by_org(session: AsyncSession) -> dict[str, int]:
     return dict(rows.tuples().all())
 
 
+async def ids_in(session: AsyncSession, org_ids: Iterable[str]) -> set[str]:
+    return set(await session.scalars(select(Member.id).where(Member.org_id.in_(list(org_ids)))))
+
+
 async def org_admins(session: AsyncSession) -> list[Member]:
     rows = await session.scalars(
         select(Member).where(Member.is_org_admin.is_(True)).order_by(Member.email)

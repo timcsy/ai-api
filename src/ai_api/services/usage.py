@@ -487,6 +487,19 @@ async def spent_from_groups(
     return {g: (Decimal(str(m or 0)), Decimal(str(e or 0))) for g, m, e in rows}
 
 
+async def spent_by_org(
+    db: AsyncSession, since: datetime, until: datetime, org_ids: Sequence[str] | None = None
+) -> dict[str, Decimal]:
+    """Everything recorded for each organisation, `until` excluded."""
+    stmt = select(CallRecord.org_id, func.sum(CallRecord.cost_usd)).where(
+        CallRecord.org_id.is_not(None), CallRecord.started_at >= since, CallRecord.started_at < until
+    )
+    if org_ids is not None:
+        stmt = stmt.where(CallRecord.org_id.in_(org_ids))
+    rows = await db.execute(stmt.group_by(CallRecord.org_id))
+    return {o: Decimal(str(c or 0)) for o, c in rows}
+
+
 async def spent_from_group_by_member(db: AsyncSession, group_id: str) -> dict[str, Decimal]:
     rows = await db.execute(
         select(CallRecord.member_id, func.sum(CallRecord.cost_usd))

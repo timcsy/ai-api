@@ -256,7 +256,28 @@ def _render_budget_state_email(event: NotificationEvent) -> tuple[str, str]:
     return f"[AI API] 預算狀態：{name}", body
 
 
+def org_budget_text(name: str, step: int, stops: bool) -> tuple[str, str]:
+    after = (
+        "所有模型都會停止" if stops else "一般成員只能使用主力模型，超過的花費由平台預算支付；暫時帳號會停止"
+    )
+    now = f"已經用完年度上限。現在{after}。" if step >= 100 else f"已用掉年度上限的 {step}%。用完後{after}。"
+    body = (
+        "管理員您好，\n\n"
+        f"「{name}」{now}\n\n"
+        "若確定是正當需求，請由平台管理者調整上限。\n\n"
+        f"詳細數字：\n{_public_base_url()}/admin\n\n"
+        "— AI API Manager\n"
+    )
+    return f"[AI API] 「{name}」{'已用完年度上限' if step >= 100 else f'已用 {step}% 年度上限'}", body
+
+
+def _render_org_budget_email(event: NotificationEvent) -> tuple[str, str]:
+    d = event.details or {}
+    return org_budget_text(str(d.get("name")), int(d.get("step") or 0), bool(d.get("stops")))
+
+
 _EVENT_RENDERERS = {
+    "org_budget_alert": _render_org_budget_email,
     "budget_state_changed": _render_budget_state_email,
     "allocation_quarantined": _render_quarantine_email,
     "responses_upstream_error_burst": _render_upstream_burst_email,

@@ -24,6 +24,10 @@ async def is_disabled(session: AsyncSession, org_id: str) -> bool:
     return org is not None and org.disabled_at is not None
 
 
+async def find(session: AsyncSession, org_id: str) -> Organization | None:
+    return await session.get(Organization, org_id)
+
+
 async def name_if_several(session: AsyncSession, org_id: str) -> str | None:
     """With a single organisation nobody needs to hear that there is such a thing."""
     names = dict((await session.execute(select(Organization.id, Organization.name))).tuples().all())
@@ -52,8 +56,15 @@ class OrganizationService:
         return org
 
     async def update(
-        self, org_id: str, *, name: str | None = None, disabled: bool | None = None, by: str | None
+        self,
+        org_id: str,
+        *,
+        name: str | None = None,
+        disabled: bool | None = None,
+        limits: dict[str, Any] | None = None,
+        by: str | None,
     ) -> Organization:
+        """`limits`: any of limit_usd, when_used_up, member_quota_usd; None there clears."""
         org = await self.get(org_id)
         changed: dict[str, Any] = {}
         if name is not None:
@@ -64,6 +75,14 @@ class OrganizationService:
             org.disabled_at = datetime.now(UTC) if disabled else None
             changed["disabled"] = disabled
             await people.set_org_disabled(self._s, org_id, disabled)
+        for field, value in (limits or {}).items():
+            if getattr(org, field) != value:
+                setattr(org, field, value)
+                changed[field] = None if value is None else str(value)
+        if org.limit_usd is None and org.member_quota_usd is not None:
+            if "member_quota_usd" in changed:
+                raise OrgError("no_limit", "a monthly quota needs a limit first")
+            org.member_quota_usd = None
         await self._s.flush()
         if changed:
             await self._audit(AuditEventType.org_updated, org_id, by, changed)

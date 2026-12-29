@@ -7,7 +7,7 @@
 |---|---|
 | `GET /admin/organizations` | 清單：人數、管理者、上限、已用 |
 | `POST /admin/organizations` | `{name}` |
-| `GET /admin/organizations/{id}` | 詳情 |
+| `GET /admin/organizations/{id}` | 詳情，另附平台總額、分給各組織的合計、其他人已用 |
 | `PATCH /admin/organizations/{id}` | `{name?, disabled?, limit_usd?, when_used_up?}` |
 | `POST /admin/organizations/{id}/admins` | `{member_id}`；必須是該組織成員 |
 | `DELETE /admin/organizations/{id}/admins/{member_id}` | |
@@ -18,7 +18,7 @@
 ## 組織管理者自己的組織（新）
 | 方法與路徑 | 用途 |
 |---|---|
-| `GET /admin/organization` | 名稱、上限、已用、每月額度；不含平台總額 |
+| `GET /admin/organization` | 名稱、上限、已用、預計用完的日子、每月額度；不含平台總額 |
 | `PATCH /admin/organization` | `{member_quota_usd}`（B） |
 | `POST/DELETE /admin/organization/admins…` | 指定或取消同組織的管理者 |
 
@@ -43,5 +43,6 @@
 |---|---|---|
 | `org_disabled` | 403 | 組織已停用 |
 | `org_used_up` | 429 | 組織達到上限（沿用既有額度錯誤的格式） |
+| `no_limit` | 409 | 沒有上限的組織設定每月額度 |
 | `wrong_org` | 409 | 用其他組織的加入碼 |
 | `default_org` | 409 | 停用預設組織 |

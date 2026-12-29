@@ -89,5 +89,6 @@ class CallRecord(Base):
         Index("idx_callrecord_allocation_time", "allocation_id", "started_at"),
         Index("idx_callrecord_outcome_time", "outcome", "started_at"),
         Index("idx_callrecord_member_time", "member_id", "started_at"),
+        Index("idx_callrecord_org_time", "org_id", "started_at"),
         Index("idx_callrecord_allowance", "allowance_id", "member_id"),
     )

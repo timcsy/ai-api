@@ -31,6 +31,10 @@ def local_month_start(now: datetime) -> datetime:
     return local_day_start(now).replace(day=1)
 
 
+def local_midnight(day: date) -> datetime:
+    return datetime(day.year, day.month, day.day, tzinfo=LOCAL_TZ).astimezone(UTC)
+
+
 def local_day(db: AsyncSession) -> ColumnElement[Any]:
     """The calendar day a call belongs to, for grouping."""
     if db.bind is not None and db.bind.dialect.name == "postgresql":

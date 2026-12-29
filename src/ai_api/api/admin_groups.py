@@ -18,6 +18,7 @@ from ai_api.services import (
     budget_gate,
     group_allowance,
     model_roles,
+    org_budget,
     people,
     rule_writer,
     spending,
@@ -103,10 +104,11 @@ async def list_groups(session: AsyncSession = Depends(get_db_session)) -> list[d
 @org_admins_too
 async def group_budget(session: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
     """What is already promised to groups, next to the annual budget it comes from."""
-    if current_org() is not None:  # the platform's budget is not theirs to see
+    if (here := current_org()) is not None:  # the platform's budget is not theirs to see
+        mine = await org_budget.of_org(session, here)
         return {
-            "budget_usd": None,
-            "spent_usd": None,
+            "budget_usd": float(mine.limit) if mine else None,
+            "spent_usd": float(mine.spent) if mine else None,
             "promised_usd": float(await group_allowance.promised(session, spending.utcnow())),
             "twd_per_usd": None,
         }

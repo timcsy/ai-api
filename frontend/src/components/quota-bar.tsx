@@ -9,7 +9,7 @@ import { ApiError, api } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 export interface Quota {
-  status: "not_started" | "counting" | "saving" | "exhausted" | "stopped";
+  status: "not_started" | "counting" | "saving" | "exhausted" | "stopped" | "org_saving" | "org_stopped";
   percent: number | null;
   enforced: boolean;
   resets_on: string;
@@ -43,6 +43,8 @@ function afterwards(q: Quota): string {
   if (q.status === "saving") {
     return `本月預算只夠大家使用主力模型，其他模型暫停到 ${monthDay(q.resets_on)}。`;
   }
+  if (q.status === "org_stopped") return "你所屬組織的年度額度已用完，所有模型都停止。需要繼續請找組織的管理者。";
+  if (q.status === "org_saving") return "你所屬組織的年度額度已用完，目前只能使用主力模型。";
   if (q.status === "stopped") return "所有模型都已停止。需要繼續使用請找主辦人。";
   if (onlyGroups(q)) return "用完後所有模型都會停止。";
   if (!q.enforced) return "目前只提醒，不會停用任何模型。";

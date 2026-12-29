@@ -6,13 +6,15 @@ model request is being served, so it cannot block or slow one down.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from ai_api.auth import audit
 from ai_api.models import (
@@ -26,7 +28,7 @@ from ai_api.models import (
     ModelCatalog,
 )
 from ai_api.services import budget_math as bm
-from ai_api.services import habits, model_roles, pricing, spending
+from ai_api.services import habits, model_roles, org_budget, people, pricing, spending
 
 # Shown in the form until an admin changes them. Weights: winter and summer breaks.
 SUGGESTED: dict[str, Any] = {
@@ -85,20 +87,17 @@ def _as_date(v: date | str) -> date:
     return date.fromisoformat(v) if isinstance(v, str) else v
 
 
-def local_midnight(day: date) -> datetime:
-    return datetime(day.year, day.month, day.day, tzinfo=spending.LOCAL_TZ).astimezone(UTC)
-
-
 async def _school_series(
-    db: AsyncSession, since: date, now: datetime, costs: ModelCosts
+    db: AsyncSession, since: date, now: datetime, costs: ModelCosts, without: Collection[str]
 ) -> bm.Series:
     day = spending.local_day(db).label("day")
     rows = await db.execute(
         select(day, CallRecord.model, func.sum(CallRecord.cost_usd))
         .where(
             CallRecord.outcome == CallOutcome.success,
-            CallRecord.started_at >= local_midnight(since),
+            CallRecord.started_at >= spending.local_midnight(since),
             CallRecord.started_at <= now,
+            _on_the_platform(without),
         )
         .group_by(day, CallRecord.model)
     )
@@ -109,6 +108,13 @@ async def _school_series(
         spent[_as_date(d)] += cost
         everyday[_as_date(d)] += costs.as_everyday(model, cost)
     return bm.Series({d: bm.Day(v, everyday[d]) for d, v in spent.items()})
+
+
+def _on_the_platform(without: Collection[str]) -> ColumnElement[bool]:
+    """Leaves out organisations with a limit of their own. Old calls name no organisation."""
+    if not without:
+        return true()
+    return or_(CallRecord.org_id.is_(None), CallRecord.org_id.not_in(without))
 
 
 # member → day → model → cost. Service allocations are nobody's personal spending.
@@ -123,7 +129,7 @@ async def member_usage(db: AsyncSession, now: datetime) -> MemberUsage:
         .join(Allocation, Allocation.id == CallRecord.allocation_id)
         .where(
             CallRecord.outcome == CallOutcome.success,
-            CallRecord.started_at >= local_midnight(since),
+            CallRecord.started_at >= spending.local_midnight(since),
             CallRecord.started_at <= now,
             Allocation.is_service_allocation.is_(False),
             Allocation.member_id.is_not(None),
@@ -268,13 +274,22 @@ async def get_config(db: AsyncSession) -> BudgetConfig | None:
 async def overview(
     db: AsyncSession, cfg: BudgetConfig, usage: MemberUsage | None = None
 ) -> dict[str, Any]:
-    """Everything the budget page, the preview and the hourly check need."""
+    """Everything the budget page, the preview and the hourly check need.
+
+    Organisations with a limit are a pool of their own (spec 064 R4): the money set
+    aside for them is not part of the total here, and neither is what they spend.
+    """
     now = spending.utcnow()
     today = spending.local_day_start(now).date()
     costs = await model_costs(db, now)
     usage = await member_usage(db, now) if usage is None else usage
+    apart = await org_budget.every(db, cfg)
+    without = {b.org_id for b in apart}
+    if without:
+        theirs = await people.ids_in(db, without)
+        usage = {m: days for m, days in usage.items() if m not in theirs}
     plan = bm.Plan(
-        total_usd=total_usd(cfg),
+        total_usd=max(total_usd(cfg) - org_budget.set_aside(apart), bm.ZERO),
         start=cfg.start_date,
         end=cfg.end_date,
         weights=cfg.month_weights,
@@ -282,20 +297,22 @@ async def overview(
         borrow_percent=cfg.borrow_percent,
     )
     series = await _school_series(
-        db, min(plan.start, today - timedelta(days=USAGE_DAYS)), now, costs
+        db, min(plan.start, today - timedelta(days=USAGE_DAYS)), now, costs, without
     )
     unpriced = await db.scalar(
         select(func.count()).where(
             CallRecord.outcome == CallOutcome.success,
             CallRecord.cost_usd.is_(None),
-            CallRecord.started_at >= local_midnight(plan.start),
+            CallRecord.started_at >= spending.local_midnight(plan.start),
             CallRecord.started_at <= now,
+            _on_the_platform(without),
         )
     )
     out: dict[str, Any] = {
         "phase": "active",
         "state": None,
         "total_usd": _usd(plan.total_usd),
+        "organizations_usd": _usd(org_budget.set_aside(apart)),
         "spent_usd": _usd(series.spent(plan.start, min(today, plan.end))),
         "reserve_usd": 0.0,
         "month_allotment_usd": 0.0,
@@ -420,6 +437,7 @@ async def run_check(db: AsyncSession) -> str:
     """Hourly job: record the day, then alert members who spend unusually much."""
     from ai_api.services import spending_alerts
 
+    await spending_alerts.alert_organizations(db)
     cfg = await get_config(db)
     if cfg is None:
         return "not configured"
