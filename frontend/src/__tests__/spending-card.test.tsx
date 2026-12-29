@@ -54,6 +54,14 @@ describe("<SpendingCard />", () => {
     expect(screen.getByText(/還沒定價/)).toBeInTheDocument();
   });
 
+  it("says when calls are slowed down, and that nobody has to unlock it", async () => {
+    renderCard({ ...BODY, slowed: true, alert: { reasons: ["fast"], suggested_model: null } });
+    expect(await screen.findByText(/每次呼叫會多等幾秒.*自動恢復/)).toBeInTheDocument();
+    expect(screen.getByText(/今天有一段時間用得很快/)).toBeInTheDocument();
+    expect(screen.queryByText(/今天花得比平常多/)).not.toBeInTheDocument();
+    expect(screen.getByText(/撤回可疑的金鑰/)).toBeInTheDocument();
+  });
+
   it("explains an unusual day and what to do next", async () => {
     renderCard({
       ...BODY,

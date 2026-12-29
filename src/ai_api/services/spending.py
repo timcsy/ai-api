@@ -69,7 +69,7 @@ async def _todays_alert(db: AsyncSession, member_id: str, day: date) -> dict[str
 
 
 async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
-    from ai_api.services import budget_gate
+    from ai_api.services import budget_gate, pace
 
     now = utcnow()
     month_start = local_month_start(now)
@@ -105,6 +105,7 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
             for i in sorted(items, key=lambda i: (-i.total_cost_usd, i.group_key))
         ],
         "alert": await _todays_alert(db, member_id, local_day_start(now).date()),
+        "slowed": await pace.is_slowed(db, member_id),
         "quota": await budget_gate.quota(db, member_id),
         "twd_per_usd": await budget_gate.twd_per_usd(db),
     }

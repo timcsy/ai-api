@@ -50,6 +50,7 @@ from ai_api.proxy.realtime import router as realtime_router
 from ai_api.proxy.registry import build_router as build_proxy_registry_router
 from ai_api.proxy.responses import router as responses_router
 from ai_api.proxy.router import router as proxy_router
+from ai_api.services.pace import PaceMiddleware
 
 
 @asynccontextmanager
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(OrgScopeMiddleware)
+    app.add_middleware(PaceMiddleware)
 
     # Phase 3a: CORS for upcoming 3b SPA. Allowlist driven by Settings.cors_origins.
     if settings.cors_origins:

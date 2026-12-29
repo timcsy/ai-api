@@ -141,6 +141,13 @@ networkPolicy:
     - 587
     - 465
 
+# Spec 066: fast use is mentioned at `remindCalls` an hour and slowed at `slowCalls`.
+pace:
+  schedule: "*/5 * * * *"
+  remindCalls: 600
+  slowCalls: 1200
+  slowPerMinute: 20
+  atOnce: 8  # per person and pod
 anomalyDetector:
   enabled: true
   schedule: "*/5 * * * *"

@@ -276,7 +276,27 @@ def _render_org_budget_email(event: NotificationEvent) -> tuple[str, str]:
     return org_budget_text(str(d.get("name")), int(d.get("step") or 0), bool(d.get("stops")))
 
 
+def _render_slowed_email(event: NotificationEvent) -> tuple[str, str]:
+    members = (event.details or {}).get("members") or []
+    site = _public_base_url()
+    who = "".join(
+        f"  - {m['name']}：過去一小時 {int(m['calls']):,} 次\n    {site}/admin/member/{m['member_id']}\n" for m in members
+    )
+    body = (
+        "管理員您好，\n\n"
+        f"下面 {len(members)} 位用得非常快，系統已自動放慢他們的呼叫，並通知本人。沒有停用任何人，用量降下來會自動恢復。\n\n"
+        f"{who}\n"
+        "建議：\n"
+        "  - 通常不需要處理。\n"
+        "  - 可以問問本人是不是程式重複執行。\n"
+        "  - 如果本人說不是他用的，請到上面的頁面撤回他的金鑰。\n\n"
+        "— AI API Manager\n"
+    )
+    return f"[AI API] 有 {len(members)} 位用得太快，已自動放慢", body
+
+
 _EVENT_RENDERERS = {
+    "members_slowed": _render_slowed_email,
     "org_budget_alert": _render_org_budget_email,
     "budget_state_changed": _render_budget_state_email,
     "allocation_quarantined": _render_quarantine_email,

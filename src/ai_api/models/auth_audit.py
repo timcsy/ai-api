@@ -96,6 +96,7 @@ class AuditEventType(enum.StrEnum):
     credential_renamed = "credential_renamed"
     credential_disabled_idle = "credential_disabled_idle"
     credential_idle_reminded = "credential_idle_reminded"
+    members_slowed = "members_slowed"
     credential_restored = "credential_restored"
     # Phase 25: responses support (axis ③) — tested / manual override
     responses_tested = "responses_tested"

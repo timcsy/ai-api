@@ -20,7 +20,7 @@ from ai_api.models import Allocation, Credential, Member, ModelCatalog
 from ai_api.proxy.allowlist import check_allowed, parse_provider
 from ai_api.proxy.auth import explain_unusable
 from ai_api.proxy.guard import enforce_model_binding
-from ai_api.services import budget_gate
+from ai_api.services import budget_gate, pace
 from ai_api.services.access import AccessService
 from ai_api.services.allocations import AllocationService
 from ai_api.services.model_access import ModelAccessService
@@ -125,6 +125,11 @@ async def run_preflight(
         return PreflightRejection(*await explain_unusable(token, keys), 401)
     result = await _check(session, settings, credential, requested_model)
     result.credential_id = credential.id
+    if isinstance(result, PreflightSuccess):
+        entry = result.allocation
+        # Service use is bursty by design and has its own limits.
+        if not entry.is_service_allocation and not await pace.take_turn(session, credential.member_id):
+            return PreflightRejection("too_fast", pace.TOO_FAST, 429, entry, credential.id)
     return result
 
 

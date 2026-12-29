@@ -71,6 +71,12 @@ class Settings(BaseSettings):
         default=10000, alias="ANOMALY_ABSOLUTE_COLD_START"
     )
     anomaly_min_calls: int = Field(default=100, alias="ANOMALY_MIN_CALLS")
+    # Spec 066: successful calls by one person in any 60 minutes; service use is exempt.
+    pace_remind_calls: int = Field(default=600, alias="PACE_REMIND_CALLS")
+    pace_slow_calls: int = Field(default=1200, alias="PACE_SLOW_CALLS")
+    pace_slow_per_minute: int = Field(default=20, ge=1, alias="PACE_SLOW_PER_MINUTE")
+    pace_at_once: int = Field(default=8, ge=1, alias="PACE_AT_ONCE")  # per person and pod
+    pace_pods: int = Field(default=1, ge=1, alias="PACE_PODS")
     perip_lockout_threshold: int = Field(default=100, alias="PERIP_LOCKOUT_THRESHOLD")
 
     # Phase 3a: usage & billing

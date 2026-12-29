@@ -12,6 +12,7 @@ interface Spending {
   twd_per_usd: number | null;
   quota: Quota;
   has_unpriced: boolean;
+  slowed?: boolean;
   alert?: {
     reasons: string[];
     suggested_model: { slug: string; display_name: string } | null;
@@ -37,11 +38,13 @@ function UnusualSpending({ alert, limited }: { alert: NonNullable<Spending["aler
     long_context: "對話太長：每一步都會重讀整段對話。做完一件事就開新對話，可以省下很多。",
     burst: "短時間大量使用：若不是你本人，請到「開始使用」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
   };
+  const fast = alert.reasons.includes("fast");
+  why.fast = "若不是你本人，請到「開始使用」頁撤回可疑的金鑰；也請確認程式沒有重複執行。";
   const lines = alert.reasons.map((r) => why[r]).filter(Boolean);
   return (
     <Alert>
       <AlertDescription className="space-y-1">
-        <p className="font-medium">今天花得比平常多。{!limited && "你仍可照常使用。"}</p>
+        <p className="font-medium">{fast ? "今天有一段時間用得很快。" : "今天花得比平常多。"}{!limited && "你仍可照常使用。"}</p>
         <ul className="list-disc space-y-1 pl-5">
           {lines.map((l) => (
             <li key={l}>{l}</li>
@@ -71,6 +74,13 @@ export function SpendingCard() {
       </CardHeader>
       <CardContent className="space-y-4">
         {s.alert && <UnusualSpending alert={s.alert} limited={s.quota.enforced} />}
+        {s.slowed && (
+          <Alert>
+            <AlertDescription>
+              你這一小時用得非常快，現在每次呼叫會多等幾秒。用量降下來就會自動恢復，不用聯絡管理員。
+            </AlertDescription>
+          </Alert>
+        )}
         <QuotaBar quota={s.quota} monthCost={cost(s.month_usd)} />
         {s.has_unpriced && (
           <p className="text-xs text-amber-700">⚠ 有些用量的模型還沒定價，實際用量比顯示的多</p>

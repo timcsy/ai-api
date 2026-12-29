@@ -106,6 +106,7 @@ const EVENT_LABELS: Record<string, string> = {
   credential_scope_removed: "移除金鑰範圍",
   credential_renamed: "金鑰改名",
   credential_disabled_idle: "金鑰太久沒用，已停用",
+  members_slowed: "用得太快，已自動放慢",
   credential_idle_reminded: "已寄信提醒金鑰太久沒用",
   credential_restored: "恢復金鑰",
   responses_tested: "responses 測試",

@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -167,6 +167,36 @@ async def alert_members(
         )
         await db.commit()
     return len(members)
+
+
+async def alert_fast(db: AsyncSession, member: Member, now: datetime, *, subject: str, body: str) -> bool:
+    """Many calls within an hour (spec 066). Shares the one-a-day limit above."""
+    start = spending.local_day_start(now)
+    already = await db.scalar(
+        select(SpendingAlert.id).where(SpendingAlert.member_id == member.id, SpendingAlert.day == start.date())
+    )
+    if already is not None:
+        return False
+    today = await db.scalar(
+        select(func.sum(CallRecord.cost_usd)).where(
+            CallRecord.member_id == member.id, CallRecord.started_at >= start
+        )
+    )
+    alert = SpendingAlert(
+        id=str(ULID()),
+        member_id=member.id,
+        day=start.date(),
+        today_usd=Decimal(str(today or 0)),
+        reasons=["fast"],
+        emailed=False,
+        created_at=now,
+    )
+    db.add(alert)
+    # Saved before mailing, as above.
+    await db.commit()
+    alert.emailed = await send_member_email(db, to=member.email, subject=subject, body=body)
+    await db.commit()
+    return True
 
 
 ORG_STEPS = (80, 100)  # percent of an organisation's limit

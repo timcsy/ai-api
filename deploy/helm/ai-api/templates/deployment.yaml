@@ -57,6 +57,16 @@ spec:
               value: {{ .Values.requestBodyLimitMB | quote }}
             - name: OAUTH_REDIRECT_ALLOWLIST
               value: {{ .Values.oauthRedirectAllowlist | quote }}
+            - name: PACE_REMIND_CALLS
+              value: {{ .Values.pace.remindCalls | quote }}
+            - name: PACE_SLOW_CALLS
+              value: {{ .Values.pace.slowCalls | quote }}
+            - name: PACE_SLOW_PER_MINUTE
+              value: {{ .Values.pace.slowPerMinute | quote }}
+            - name: PACE_AT_ONCE
+              value: {{ .Values.pace.atOnce | quote }}
+            - name: PACE_PODS
+              value: {{ .Values.replicaCount | quote }}
             - name: DB_POOL_SIZE
               value: {{ .Values.database.poolSize | quote }}
             - name: DB_MAX_OVERFLOW
