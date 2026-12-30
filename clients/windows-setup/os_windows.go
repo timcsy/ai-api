@@ -266,9 +266,9 @@ func run(base, home string) {
 	if d.Installed() || d.Autostart() {
 		register() // versions before 9 did not
 	}
-	// Windows does not let go of a program that runs: the small copy goes on, so
-	// that the big file can be deleted afterwards.
-	if err == nil && hasPackage(self) && copySelf() == nil && open(installedPath(), "") == nil {
+	// Windows does not let go of a program that runs: the installed copy goes on,
+	// so that what was opened can be deleted afterwards.
+	if err == nil && (hasPackage(self) || len(packages(filepath.Dir(self))) > 0) && !strings.EqualFold(self, installedPath()) && copySelf() == nil && open(installedPath(), "") == nil {
 		return
 	}
 	url, err := serve(s)

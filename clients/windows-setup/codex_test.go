@@ -163,12 +163,13 @@ func TestUsesTheFileNextToIt(t *testing.T) {
 	if st := s.State(); st.Codex.Pack == nil || st.Codex.Pack.Version != "26.2.0.0" || st.Codex.Pack.Problem != "" {
 		t.Fatalf("%+v", st.Codex)
 	}
+	d.installing = func() { s.Cleanup(false) }
 	s.GetCodex(false)
 	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || o.fetched != 0 {
 		t.Fatalf("%+v, fetched %d", st, o.fetched)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "any name.Msix")); err != nil {
-		t.Error("the teacher's file is gone")
+		t.Error("deleted although unticked")
 	}
 
 	// The installed one is as new: the file next to it is no longer of use.
@@ -487,13 +488,19 @@ func TestKeepsTheInstallerUnlessItDidItsWorkHere(t *testing.T) {
 		}
 		p := newPlatform(t, "ok")
 		s, d := newTestSetup(t, p.URL)
-		s.started(filepath.Join(dir, "helper.exe"))
-		s.Begin()
-		if finish(t, s); d.version == "" {
-			t.Fatal("not installed")
+		helper := filepath.Join(dir, "helper.exe")
+		if err := os.WriteFile(helper, []byte("MZ"), 0o600); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := os.Stat(file); err != nil {
-			t.Error("deleted")
+		d.version = "26.2.0.0" // as on the computer where the files were prepared
+		s.started(helper)
+		s.Begin()
+		s.Continue(false)
+		finish(t, s)
+		for _, f := range []string{file, helper} {
+			if _, err := os.Stat(f); err != nil {
+				t.Error("deleted")
+			}
 		}
 	})
 }
@@ -514,5 +521,44 @@ func TestSaysHowFarItIs(t *testing.T) {
 	}
 	if c := seen.Codex; c.Total == 0 || c.Done != c.Total { // from taking the package out
 		t.Errorf("%d of %d", c.Done, c.Total)
+	}
+}
+
+// What a class gets: the helper and the package, put into everyone's downloads.
+func TestDeletesTheTwoFilesOfAClassAndNothingElse(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		dir := t.TempDir()
+		write := func(name string, data []byte) {
+			if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write("Codex 小幫手.exe", []byte("MZ"))
+		write("ChatGPT-x64.msix", codexMsix(t, "26.2.0.0"))
+		write(licenseFile, []byte("<License/>"))
+		write("other.msix", []byte("someone else's"))
+		write("homework.docx", []byte("mine"))
+		p := newPlatform(t, "ok")
+		s, d := newTestSetup(t, p.URL)
+		s.official = "http://127.0.0.1:1/"
+		var ticked bool
+		d.installing = func() {
+			c := s.State().Cleanup
+			ticked = c != nil && *c
+			s.Cleanup(on)
+		}
+		s.started(filepath.Join(dir, "Codex 小幫手.exe"))
+		s.Begin()
+		if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || !ticked || strings.Contains(st.Message, "刪除") != on {
+			t.Fatalf("%v %+v", ticked, st)
+		}
+		var left []string
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			left = append(left, e.Name())
+		}
+		if want := map[bool]int{true: 2, false: 5}[on]; len(left) != want {
+			t.Errorf("ticked %v: %q", on, left)
+		}
 	}
 }

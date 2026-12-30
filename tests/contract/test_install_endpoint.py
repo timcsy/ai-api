@@ -252,6 +252,7 @@ async def test_setup_program_is_served_with_its_hash(app_client: AsyncClient, se
     r = await app_client.get(info["url"])
     assert info == {
         "available": True, "url": "/install/codex-setup.exe", "size": 10, "version": 7, "full": None,
+        "codex": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-x64.msix",
         "sha256": hashlib.sha256(r.content).hexdigest(),
     }
     assert "attachment" in r.headers["content-disposition"]

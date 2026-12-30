@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -112,14 +113,16 @@ func writeFrom(path string, parts ...io.Reader) error {
 // started notes what this copy was started for. It is written down because a copy
 // already in the corner may be the one that does it.
 func (s *Setup) started(self string) {
-	source := self
+	source, opened := self, ""
 	if !hasPackage(self) {
 		if source = filepath.Dir(self); len(packages(source)) == 0 {
 			return
 		}
+		opened = self
 	}
 	if os.MkdirAll(s.data, 0o700) == nil {
 		_ = writeFile(filepath.Join(s.data, "source.txt"), []byte(source))
+		_ = writeFile(filepath.Join(s.data, "opened.txt"), []byte(opened))
 		_ = writeFile(filepath.Join(s.data, "begin.txt"), nil)
 	}
 }
@@ -174,25 +177,40 @@ func (s *Setup) goOn() {
 	})
 }
 
-// deletable is the big installer that was opened, if it may go once it has done its
-// work. Not from another drive or a folder for everyone: others may need it.
-func (s *Setup) deletable() string {
+// deletable are the files that were only there to install Codex: the big installer
+// that was opened, or the helper and the package next to it. Not from another
+// drive or a folder for everyone: others may need them.
+func (s *Setup) deletable() []string {
 	b, _ := os.ReadFile(filepath.Join(s.data, "source.txt"))
-	file := string(b)
-	if !hasPackage(file) || !strings.EqualFold(filepath.VolumeName(file), filepath.VolumeName(s.data)) {
-		return ""
+	source := string(b)
+	if source == "" || !strings.EqualFold(filepath.VolumeName(source), filepath.VolumeName(s.data)) {
+		return nil
 	}
 	if public := os.Getenv("PUBLIC"); public != "" {
-		if in, err := filepath.Rel(public, file); err == nil && filepath.IsLocal(in) {
-			return ""
+		if in, err := filepath.Rel(public, source); err == nil && filepath.IsLocal(in) {
+			return nil
 		}
 	}
-	return file
+	if hasPackage(source) {
+		return []string{source}
+	}
+	pack := s.best(source, s.desk.Machine())
+	if pack == nil || pack.Problem != "" {
+		return nil
+	}
+	files := []string{pack.path}
+	opened, _ := os.ReadFile(filepath.Join(s.data, "opened.txt"))
+	for _, path := range []string{filepath.Join(source, licenseFile), string(opened)} {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && filepath.Dir(path) == source {
+			files = append(files, path)
+		}
+	}
+	return files
 }
 
 // offerCleanup puts the tick there, unless the person has already answered.
 func (s *Setup) offerCleanup() {
-	may, yes := s.deletable() != "", true
+	may, yes := len(s.deletable()) > 0, true
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !may {
@@ -217,12 +235,16 @@ func (s *Setup) discard() string {
 	wanted := s.state.Cleanup != nil && *s.state.Cleanup
 	s.state.Cleanup = nil
 	s.mu.Unlock()
-	file := s.deletable()
-	if !wanted || file == "" || s.desk.Install() != nil { // without a shortcut there is no way back here
+	files := s.deletable()
+	if !wanted || len(files) == 0 || s.desk.Install() != nil { // without a shortcut there is no way back here
 		return ""
 	}
 	for range 10 { // the program that was opened may still be ending
-		if os.Remove(file) == nil {
+		files = slices.DeleteFunc(files, func(path string) bool {
+			err := os.Remove(path)
+			return err == nil || errors.Is(err, os.ErrNotExist)
+		})
+		if len(files) == 0 {
 			_ = os.Remove(filepath.Join(s.data, "source.txt"))
 			return "下載的安裝檔已刪除，之後請從桌面的「Codex 小幫手」打開。"
 		}

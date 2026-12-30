@@ -1,6 +1,9 @@
 """The Windows installer with Codex inside (spec 069)."""
 from __future__ import annotations
 
+import hashlib
+import io
+import zipfile
 from pathlib import Path
 
 import httpx
@@ -53,14 +56,27 @@ def renew(official: Official) -> str:
 
 
 def kept(place: Path) -> list[str]:
-    return sorted(p.name.split("-")[1] for p in place.iterdir() if p.suffix == ".exe")
+    return sorted(p.name.split("-")[1] for p in place.iterdir() if p.suffix == ".zip")
 
 
-def test_makes_the_very_file_the_helper_reads(place: Path) -> None:
+def inside(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.testzip() is None
+        return {n: z.read(n) for n in z.namelist()}
+
+
+BOTH = {"Codex 小幫手.exe": b"MZ helper", "ChatGPT-x64.msix": (GOLDEN / "codex.msix").read_bytes()}
+
+
+def test_holds_the_helper_and_openais_own_package(place: Path) -> None:
+    (place / "codex-26.1.0.0-old.exe").write_bytes(b"from before")  # one program with everything in it
     renew(Official())
     made = codex_package.current()
     assert made is not None and made.version == "26.2.0.0"
-    assert (place / made.file).read_bytes() == (GOLDEN / "onefile.exe").read_bytes()
+    data = (place / made.file).read_bytes()
+    assert inside(data) == BOTH
+    assert (made.size, made.sha256) == (len(data), hashlib.sha256(data).hexdigest())
+    assert not list(place.glob("*.exe"))
     assert not list(place.glob("*.part"))
 
 
@@ -97,7 +113,9 @@ def test_a_bad_download_leaves_the_old_one(place: Path, what: str) -> None:
 async def test_only_for_people_who_are_signed_in(
     app_client: AsyncClient, admin_headers: dict[str, str], place: Path
 ) -> None:
-    assert (await app_client.get("/install/windows")).json()["full"] is None
+    info = (await app_client.get("/install/windows")).json()
+    assert info["full"] is None
+    assert info["codex"] == "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-x64.msix"
     renew(Official())
     full = (await app_client.get("/install/windows")).json()["full"]
     assert full["codex"] == "26.2.0.0"
@@ -108,7 +126,7 @@ async def test_only_for_people_who_are_signed_in(
     )
     await app_client.post("/auth/local/login", json={"email": "a@x.com", "password": "VerySafePass123"})
     r = await app_client.get(full["url"])
-    assert r.content == (GOLDEN / "onefile.exe").read_bytes()
+    assert inside(r.content) == BOTH
     assert len(r.content) == full["size"]
     part = await app_client.get(full["url"], headers={"Range": "bytes=2-7"})
-    assert (part.status_code, part.content) == (206, b" helpe")
+    assert (part.status_code, part.content) == (206, r.content[2:8])

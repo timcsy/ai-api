@@ -14,7 +14,21 @@ function defaultOs(): Os {
   return "unix";
 }
 
-type SetupProgram = { available: false } | { available: true; url: string; sha256: string; size: number; full: { url: string; codex: string; size: number; sha256: string } | null };
+type SetupProgram = { available: false } | { available: true; url: string; sha256: string; size: number; codex: string; full: { url: string; codex: string; size: number; sha256: string } | null };
+
+function Choice(props: { title: string; label: string; href: string; main?: boolean; children: React.ReactNode }) {
+  return (
+    <li className="flex flex-col gap-2">
+      <p>{props.title}</p>
+      <Button asChild size="sm" variant={props.main ? "default" : "outline"} className="h-auto min-h-9 whitespace-normal">
+        <a href={props.href} download>
+          {props.label}
+        </a>
+      </Button>
+      <p className="text-xs text-muted-foreground">{props.children}</p>
+    </li>
+  );
+}
 
 /** The double-click way (spec 067). Not signed yet, so say what Windows will show. */
 function WindowsSetup() {
@@ -24,39 +38,36 @@ function WindowsSetup() {
     staleTime: Infinity,
   });
   if (!program.data?.available) return null;
-  const { url, sha256, size, full } = program.data;
+  const { url, sha256, size, codex, full } = program.data;
+  const mb = (bytes: number) => `約 ${Math.ceil(bytes / 1_000_000)} MB`;
   return (
     <div className="space-y-2 rounded-md border p-3 text-sm">
       <p className="font-medium">下載後點兩下（不用 PowerShell）</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <p>自己的電腦</p>
-          <Button asChild size="sm">
-            <a href={url} download>
-              下載 Codex 小幫手（約 {Math.ceil(size / 1_000_000)} MB）
-            </a>
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            電腦還沒有 Codex 時會先幫你安裝，再登入一次就完成。之後可以用它一鍵切換本平台和你自己的帳號、看用量，快用完時會通知你。
-          </p>
-        </div>
+      <ul className="grid gap-3 sm:grid-cols-3">
+        <Choice title="小幫手" label={`下載小幫手（${mb(size)}）`} href={url} main>
+          自己的電腦用這個就好。沒有 Codex 時會先幫你下載安裝，之後可以切換帳號、看用量，快用完時會通知你。
+        </Choice>
+        <Choice title="Codex" label="下載 Codex（約 860 MB）" href={codex}>
+          OpenAI 官方的安裝檔。和小幫手放在同一個資料夾，再打開小幫手，就不必重新下載。
+        </Choice>
         {full && (
-        <div className="space-y-2">
-          <p>很多台電腦（例如課程或研習）</p>
-          <Button asChild size="sm" variant="outline">
-            <a href={full.url} download>
-              下載 Codex 安裝程式（約 {Math.ceil(full.size / 1_000_000)} MB）
-            </a>
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            裡面已經有 Codex（{full.codex}，自動保持最新）。把這一個檔案傳到每台電腦，點兩下、按「是」就會裝好並接著登入，不必各自下載。完成後預設會刪除這個檔案；要留著的話，請在安裝時取消勾選。
-          </p>
-          <p className="text-xs text-muted-foreground">
-            安裝需要系統管理員權限。使用者沒有權限時，可用廣播軟體以系統管理員執行這個檔案，後面加上 <code>--install-codex</code>。
-          </p>
-        </div>
+          <Choice title="打包下載" label={`下載壓縮檔（${mb(full.size)}）`} href={full.url}>
+            上面兩個檔案一次下載（Codex {full.codex}，自動保持最新），適合課程或研習。
+          </Choice>
         )}
-      </div>
+      </ul>
+      <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none">要裝很多台電腦（課程或研習）</summary>
+        <ol className="mt-1 list-decimal space-y-1 pl-5">
+          <li>下載壓縮檔並解壓縮，會得到「Codex 小幫手」和「ChatGPT-x64」兩個檔案。</li>
+          <li>把兩個檔案一起傳到每台電腦的同一個資料夾，例如「下載」。不要改 ChatGPT-x64 的副檔名。</li>
+          <li>兩個檔案都傳完後，再點兩下「Codex 小幫手」。Windows 詢問時按「是」，裝好後選擇帳號。</li>
+        </ol>
+        <p className="mt-1">
+          安裝需要系統管理員權限。裝好後預設會刪除這兩個檔案；要留著的話，請在安裝時取消勾選。
+          能用廣播軟體以系統管理員執行時，執行小幫手並在後面加上 <code>--install-codex</code>，每台電腦就不必有人按「是」。
+        </p>
+      </details>
       <p className="text-xs text-amber-600 dark:text-amber-500">
         這個程式還沒有數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認是從本平台下載的，再按「其他資訊」→「仍要執行」。
         如果防毒軟體擋下，或你不放心，請改用下面的一行指令。
@@ -67,7 +78,7 @@ function WindowsSetup() {
           在 PowerShell 執行 <code>Get-FileHash 檔案路徑</code>，結果應該等於（不分大小寫）：
         </p>
         <code className="mt-1 block break-all">小幫手：{sha256}</code>
-        {full && <code className="mt-1 block break-all">安裝程式：{full.sha256}</code>}
+        {full && <code className="mt-1 block break-all">壓縮檔：{full.sha256}</code>}
       </details>
     </div>
   );

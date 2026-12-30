@@ -97,8 +97,9 @@ def windows_setup_info() -> dict[str, Any]:
         "sha256": hashlib.sha256(data).hexdigest(),
         "size": len(data),
         "version": int((_SETUP_DIR / "version.txt").read_text(encoding="utf-8")),
+        "codex": codex_package.OFFICIAL + codex_package.PACKAGE,
         "full": full
-        and {"url": "/install/codex-full.exe", "codex": full.version, "size": full.size, "sha256": full.sha256},
+        and {"url": "/install/codex-full.zip", "codex": full.version, "size": full.size, "sha256": full.sha256},
     }
 
 
@@ -110,11 +111,11 @@ def windows_setup() -> FileResponse:
     return FileResponse(program, media_type=_EXE, filename=program.name)
 
 
-@router.get("/install/codex-full.exe", response_class=FileResponse, dependencies=[Depends(current_member)])
-def windows_full_installer() -> FileResponse:
-    """With OpenAI's package inside. For our own people only: it is their software,
+@router.get("/install/codex-full.zip", response_class=FileResponse, dependencies=[Depends(current_member)])
+def windows_both() -> FileResponse:
+    """The helper and OpenAI's package. For our own people only: it is their software,
     handed out the way an organisation may, not offered to the public."""
     full = codex_package.current() if setup_program() else None
     if full is None:
         raise HTTPException(404, detail={"error": {"code": "not_found", "message": "not available here"}})
-    return FileResponse(codex_package.folder() / full.file, media_type=_EXE, filename="Codex 安裝程式.exe")
+    return FileResponse(codex_package.folder() / full.file, media_type="application/zip", filename="Codex 教室安裝包.zip")
