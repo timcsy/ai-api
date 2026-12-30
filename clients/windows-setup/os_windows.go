@@ -218,7 +218,7 @@ func showPage(url string) error {
 		}
 		return !shown
 	})
-	if shown || open("msedge.exe", "--no-first-run --window-size=520,820 --app="+url) == nil {
+	if shown || open("msedge.exe", "--no-first-run --window-size=480,740 --app="+url) == nil {
 		return nil
 	}
 	return open(url, "")

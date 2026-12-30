@@ -39,8 +39,9 @@ function open(state: State, answer: (s: Sent) => State = () => ({})) {
     },
   });
   const doc = dom!.window.document;
-  const text = () => [...doc.querySelectorAll("section:not([hidden])")].map((e) => e.textContent).join(" ");
-  const labels = () => [...doc.querySelectorAll("section:not([hidden]) button")].map((b) => b.textContent);
+  const seen = () => [...doc.body.children].filter((e) => !(e as HTMLElement).hidden && e.tagName !== "SCRIPT");
+  const text = () => seen().map((e) => e.textContent).join(" ");
+  const labels = () => seen().flatMap((e) => [...e.querySelectorAll("button")]).map((b) => b.textContent);
   const press = (label: string) => [...doc.querySelectorAll("button")].find((b) => b.textContent === label)!.click();
   const ready = (what: string) => vi.waitFor(() => expect(text()).toContain(what));
   return { doc, text, labels, press, sent, ready };
@@ -49,22 +50,38 @@ function open(state: State, answer: (s: Sent) => State = () => ({})) {
 afterEach(() => dom?.window.close());
 
 describe("Codex helper window", () => {
+  const inUse = (page: ReturnType<typeof open>) => page.doc.querySelector(".accounts [aria-pressed=true]")!.textContent;
+
   it("switches with one press, and says first that Codex will be closed", async () => {
     const page = open({ running: true }, () => ({ step: "done", account: "own", running: false, message: "已切換。" }));
-    await page.ready("本平台（王小明）");
+    await page.ready("使用中・王小明");
+    expect(inUse(page)).toContain("本平台");
     expect(page.text()).toContain("進行中的工作會中斷");
-    page.press("關閉 Codex 並切換到自己的帳號");
-    await page.ready("你自己的帳號");
+    page.press("自己的帳號切換（會關閉 Codex）");
+    await page.ready("✓ 已切換。");
+    expect(inUse(page)).toContain("自己的帳號");
     expect(page.sent).toEqual([{ action: "switch", to: "own", close: true }]);
-    expect(page.labels()).toContain("切換到本平台");
-    expect(page.text()).toContain("你自己帳號的用量，請在 Codex 裡查看");
+    expect(page.labels()).toContain("本平台切換");
+    expect(page.text()).toContain("自己帳號的用量，請在 Codex 裡查看");
+    page.doc.querySelector<HTMLButtonElement>(".accounts [aria-pressed=true]")!.click(); // already there
+    expect(page.sent).toHaveLength(1);
+  });
+
+  it("puts opening Codex first, and keeps what is seldom needed folded", async () => {
+    const page = open({ installed: true });
+    await page.ready("本月已用");
+    expect([...page.doc.querySelectorAll("button.go")].map((b) => b.textContent)).toEqual(["打開 Codex"]);
+    expect(page.doc.querySelector<HTMLDetailsElement>("#more details")!.open).toBe(false);
+    expect(page.doc.querySelectorAll(".note")).toHaveLength(0);
+    page.press("打開 Codex");
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "codex" }]));
   });
 
   it("asks a first-time user only to sign in", async () => {
     const page = open({ account: "none", usage: null }, (s) =>
       s.action === "setup" ? { step: "waiting", code: "ABCD-EFGH", link: "https://x.example/device" } : {},
     );
-    await page.ready("還沒有登入");
+    await page.ready("登入後就能開始");
     expect(page.text()).not.toContain("本平台用量");
     page.press("登入本平台");
     await page.ready("ABCD-EFGH");
@@ -74,8 +91,8 @@ describe("Codex helper window", () => {
 
   it("says why it failed, as text, and repeats the same change", async () => {
     const page = open({ account: "own" }, () => ({ step: "failed", message: "連不上 <b>平台</b>" }));
-    await page.ready("切換到本平台");
-    page.press("切換到本平台");
+    await page.ready("自己的帳號");
+    page.press("本平台切換");
     await page.ready("連不上 <b>平台</b>");
     page.press("再試一次");
     await vi.waitFor(() => expect(page.sent).toHaveLength(2));
@@ -100,6 +117,7 @@ describe("Codex helper window", () => {
     await page.ready("有新版");
     page.press("加上捷徑");
     await page.ready("移除捷徑與自動待命");
+    expect(page.text()).not.toContain("加上捷徑");
     page.doc.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
     await vi.waitFor(() => expect(page.sent.at(-1)).toEqual({ action: "autostart", on: true }));
     expect(page.sent[0]).toEqual({ action: "install" });
@@ -115,7 +133,7 @@ describe("Codex helper window", () => {
   it("installs Codex first where there is none, from the file next to it", async () => {
     const none = { ...base.codex, installed: "", pack: { version: "26.1.0.0", problem: "" } };
     const page = open({ account: "none", usage: null, codex: none }, () => ({ step: "installing" }));
-    await page.ready("這台電腦還沒有 Codex");
+    await page.ready("先安裝 Codex");
     expect(page.text()).toContain("不必下載");
     expect(page.labels()[0]).toBe("安裝 Codex");
     expect(page.doc.querySelectorAll("button.go")).toHaveLength(1);
@@ -134,12 +152,12 @@ describe("Codex helper window", () => {
     page.press("安裝 Codex");
     await page.ready("425 / 850 MB");
     page.press("停止");
-    await page.ready("這台電腦還沒有 Codex");
+    await page.ready("先安裝 Codex");
   });
 
   it("offers an update that closes Codex", async () => {
     const page = open({ running: true, codex: { ...base.codex, latest: "26.2.0.0", behind: true } });
-    await page.ready("最新是 26.2.0.0");
+    await page.ready("Codex 有新版（26.2.0.0）");
     page.press("關閉 Codex 並更新");
     await vi.waitFor(() => expect(page.sent).toEqual([{ action: "get-codex", close: true }]));
   });
@@ -162,7 +180,7 @@ describe("Codex helper window", () => {
   });
 
   it("offers to delete the installer, ticked, only while it is at work", async () => {
-    const box = (page: ReturnType<typeof open>) => page.doc.querySelector<HTMLInputElement>("#account input[type=checkbox]");
+    const box = (page: ReturnType<typeof open>) => page.doc.querySelector<HTMLInputElement>("#now input[type=checkbox]");
     const page = open({ step: "installing", cleanup: true }, (s) => ({ cleanup: s.on }));
     await page.ready("完成後刪除下載的安裝檔");
     expect(box(page)!.checked).toBe(true);
@@ -183,7 +201,7 @@ describe("Codex helper window", () => {
     const page = open({ step: "unpacking", stages, stage: 0, codex: { ...base.codex, done: 427e6, total: 855e6 } });
     await page.ready("49%（427 / 855 MB）");
     expect(page.doc.getElementById("fill")!.style.width).toBe("49%");
-    expect(page.doc.getElementById("app")!.hidden).toBe(true); // nothing else to press meanwhile
+    expect(page.doc.getElementById("account")!.hidden).toBe(true); // nothing else to press meanwhile
 
     dom!.window.close();
     const busy = open({ step: "installing", stages, stage: 2 });
