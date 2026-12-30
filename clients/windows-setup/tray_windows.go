@@ -132,10 +132,10 @@ func (t *tray) handle(hwnd, id, wParam, lParam uintptr) uintptr {
 		t.notes = nil
 		t.mu.Unlock()
 		for _, n := range notes {
-			const hasInfo, warning = 0x10, 1
+			const hasInfo, infoIcon = 0x10, 1
 			d := t.data
 			t.data.flags |= hasInfo
-			t.data.infoFlags = warning
+			t.data.infoFlags = infoIcon
 			put16(t.data.infoTitle[:], n[0])
 			put16(t.data.info[:], n[1])
 			t.shell(1)

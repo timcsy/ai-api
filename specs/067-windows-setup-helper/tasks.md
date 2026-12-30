@@ -28,6 +28,6 @@
 
 - [X] T011 映像檔編譯階段 in deploy/docker/Dockerfile
 - [X] T012 CI：Linux 與 Windows 的 Go 測試、Windows 上執行編譯好的程式 in .github/workflows/ci.yml
-- [ ] T013 部署、核對雜湊；維護者真機試用；更新 knowledge/
+- [X] T013 部署、核對雜湊；維護者真機試用；更新 knowledge/
 
 T002、T003 先於 T004；T008 與 Phase 2 互不相依。
