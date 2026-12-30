@@ -56,6 +56,7 @@ type State struct {
 	Usage      json.RawMessage `json:"usage"` // as the platform sent it
 	UsageAt    int64           `json:"usage_at"`
 	UsageError string          `json:"usage_error"`
+	Own        *Own            `json:"own_use"` // null: not known
 	Installed  bool            `json:"installed"`
 	Autostart  bool            `json:"autostart"`
 	Newer      string          `json:"newer"`
@@ -174,6 +175,11 @@ func (c *counter) Read(b []byte) (int, error) {
 	return n, err
 }
 
+// next is returned by work that ends in a step other than "done".
+type next string
+
+func (n next) Error() string { return string(n) }
+
 // run does one thing at a time, in the background.
 func (s *Setup) run(work func(context.Context) (string, error)) {
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -190,11 +196,12 @@ func (s *Setup) run(work func(context.Context) (string, error)) {
 		defer cancel(nil)
 		message, err := work(ctx)
 		s.stages()
+		var then next
 		switch {
 		case errors.Is(err, errStopped):
 			s.set("ready", "")
-		case errors.Is(err, errRemoved):
-			s.set("removed", message)
+		case errors.As(err, &then):
+			s.set(string(then), message)
 		case err != nil:
 			s.set("failed", err.Error())
 		default:
@@ -232,12 +239,14 @@ func (s *Setup) do(closeIt bool, change func() (string, error)) {
 		return
 	}
 	s.run(func(context.Context) (string, error) {
-		reopen := false
+		// The first account on this computer: what comes next is Codex itself.
+		reopen := s.account() == "none" && s.desk.CodexVersion() != ""
 		if running {
-			var err error
-			if reopen, err = s.close(); err != nil {
+			wasOpen, err := s.close()
+			if err != nil {
 				return "", err
 			}
+			reopen = reopen || wasOpen
 		}
 		message, err := change()
 		if err == nil {

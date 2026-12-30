@@ -27,14 +27,21 @@ func number(b []byte) int {
 }
 
 const (
-	askEvery   = 10 * time.Minute
+	askEvery   = 10 // minutes
 	newerEvery = 6 * time.Hour
 )
 
 // watch keeps the numbers fresh and lets notifications through while no page is open.
 func (s *Setup) watch() {
 	var newer time.Time
-	for ; ; time.Sleep(askEvery) {
+	for i := 0; ; i++ {
+		if i > 0 {
+			time.Sleep(time.Minute)
+		}
+		s.CheckOwn() // on this computer only
+		if i%askEvery != 0 {
+			continue
+		}
 		due := time.Since(newer) >= newerEvery
 		if due {
 			s.CheckNewer()

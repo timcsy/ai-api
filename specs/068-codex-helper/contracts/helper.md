@@ -20,7 +20,7 @@
 
 ## 本機頁
 
-`GET state` → `{step, message, link, code, running, account, own_saved, usage, usage_at, usage_error, installed, autostart, newer}`；`account` 為 `platform`、`own`、`none`。
+`GET state` → `{step, message, link, code, running, account, own_saved, usage, usage_at, usage_error, installed, autostart, newer}`；`account` 為 `platform`、`own`、`none`。`own_use` 為 `{percent, resets, back}` 或 `null`：自己帳號的用量，只在本機從 Codex 的紀錄讀取，不傳到平台。
 
 | POST | 內容 | 用途 |
 |---|---|---|
@@ -28,6 +28,7 @@
 | `switch` | `{to, close}` | 切換帳號 |
 | `login` | | 用預設瀏覽器開登入頁 |
 | `codex` | | 開啟 Codex |
+| `own` | | 還沒有帳號時，打開 Codex 讓人登入自己的 ChatGPT；`step` 為 `own_login` |
 | `refresh` | | 立即更新用量 |
 | `install` | | 捷徑 |
 | `ask-uninstall` / `keep` | | 詢問是否解除安裝／不要 |

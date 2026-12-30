@@ -2,13 +2,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 )
-
-var errRemoved = errors.New("removed") // the work is done and so is the program
 
 // Uninstall takes this program off the computer. Codex and what was said in it
 // stay; its account stays too, unless the person wants this computer signed out.
@@ -26,7 +23,7 @@ func (s *Setup) Uninstall(signOut bool) {
 		}
 		_ = os.RemoveAll(s.data) // downloads and notes of our own
 		s.desk.Leave()
-		return message, errRemoved
+		return message, next("removed")
 	})
 }
 

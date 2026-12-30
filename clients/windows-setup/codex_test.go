@@ -272,7 +272,7 @@ func TestStop(t *testing.T) {
 }
 
 // The same file is what the platform's own test has to come up with.
-func TestOneFileInstallsAndSignsIn(t *testing.T) {
+func TestOneFileInstallsAndLeavesTheAccountToThePerson(t *testing.T) {
 	made := oneFile(t)
 	if program, err := programOnly(made); err != nil || string(program) != "MZ helper" {
 		t.Fatalf("%q %v", program, err)
@@ -282,7 +282,7 @@ func TestOneFileInstallsAndSignsIn(t *testing.T) {
 	s.official = "http://127.0.0.1:1/" // no network needed for Codex
 	s.started(made)
 	s.Begin()
-	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || st.Account != "platform" || d.reopened != 1 {
+	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || st.Account != "none" || d.reopened != 0 {
 		t.Fatalf("%+v %+v", st, d)
 	}
 	if left, _ := filepath.Glob(filepath.Join(s.data, "download", "*.msix*")); len(left) != 0 {
@@ -297,7 +297,7 @@ func TestOneFileInstallsAndSignsIn(t *testing.T) {
 	s.started(again)
 	s.Begin()
 	s.Begin()
-	if finish(t, s); d.elevated != 1 || p.authorized != 1 {
+	if finish(t, s); d.elevated != 1 || p.authorized != 0 {
 		t.Errorf("%+v, signed in %d times", d, p.authorized)
 	}
 }
@@ -319,14 +319,14 @@ func TestAsksBeforeUpdatingAnOldCodex(t *testing.T) {
 			t.Fatalf("%+v %+v", st, d)
 		}
 		s.Continue(true)
-		if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || d.closed != 1 || st.Account != "platform" || d.reopened != 1 {
+		if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || d.closed != 1 || st.Account != "none" || d.reopened != 1 {
 			t.Fatalf("%+v %+v", st, d)
 		}
 	})
 	t.Run("no", func(t *testing.T) {
 		s, d := begin(t, "26.1.0.0")
 		s.Continue(false)
-		if st := finish(t, s); st.Step != "done" || d.version != "26.1.0.0" || st.Account != "platform" {
+		if st := finish(t, s); st.Step != "ready" || d.version != "26.1.0.0" || st.Account != "none" {
 			t.Fatalf("%+v %+v", st, d)
 		}
 	})
@@ -509,7 +509,7 @@ func TestSaysHowFarItIs(t *testing.T) {
 	if st := finish(t, s); st.Step != "done" || len(st.Stages) != 0 {
 		t.Fatalf("%+v", st)
 	}
-	if seen.Step != "installing" || len(seen.Stages) != 4 || seen.Stages[seen.Stage] != "安裝" {
+	if seen.Step != "installing" || len(seen.Stages) != 3 || seen.Stages[seen.Stage] != "安裝" {
 		t.Errorf("%+v", seen)
 	}
 	if c := seen.Codex; c.Total == 0 || c.Done != c.Total { // from taking the package out

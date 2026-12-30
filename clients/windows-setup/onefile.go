@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 )
@@ -137,65 +136,41 @@ func (s *Setup) Begin() {
 	usable := pack != nil && pack.Problem == ""
 	switch {
 	case installed == "" && usable:
-		s.goOn(true)
+		s.goOn()
 	case usable && older(installed, pack.Version):
 		s.offerCleanup()
 		s.ask("ask_update")
-	case installed != "" && s.account() == "none":
-		s.goOn(false)
 	}
 }
 
 // Continue is the answer to that question.
 func (s *Setup) Continue(update bool) {
-	if !update {
-		s.mu.Lock()
-		s.state.Cleanup = nil
-		s.mu.Unlock()
-	}
-	if !update && s.account() != "none" {
-		s.set("ready", "")
+	if update {
+		s.goOn()
 		return
 	}
-	s.goOn(update)
+	s.mu.Lock()
+	s.state.Cleanup = nil
+	s.mu.Unlock()
+	s.set("ready", "")
 }
 
-// goOn installs or updates, then signs in where nobody is: it never replaces an account.
-func (s *Setup) goOn(install bool) {
-	if install {
-		s.offerCleanup()
-	}
-	s.run(func(ctx context.Context) (message string, err error) {
-		reopen := false
-		if install {
-			parts := installing
-			if s.account() == "none" {
-				parts = append(slices.Clone(parts), "登入")
-			}
-			s.stages(parts...)
-			if message, reopen, err = s.getCodex(ctx); err != nil {
-				return "", err
-			}
+// goOn installs or updates. Where there is no account yet, the page then asks
+// which one it shall be.
+func (s *Setup) goOn() {
+	s.offerCleanup()
+	s.run(func(ctx context.Context) (string, error) {
+		s.stages(installing...)
+		message, reopen, err := s.getCodex(ctx)
+		if err != nil {
+			return "", err
 		}
-		if s.account() == "none" {
-			reopen = true
-			s.stage(len(installing))
-			message, err = s.setUp()
-		}
-		if install { // last, so that there is time to say no
-			gone := s.discard()
-			if err != nil {
-				return "", errors.New(err.Error() + gone)
-			}
-			message += gone
-		}
-		if err == nil {
-			s.Plugins(false, time.Minute, s.progress("plugins"))
-		}
-		if err == nil && reopen {
+		message += s.discard() // last, so that there is time to say no
+		s.Plugins(false, time.Minute, s.progress("plugins"))
+		if reopen {
 			_ = s.desk.OpenCodex()
 		}
-		return message, err
+		return message, nil
 	})
 }
 

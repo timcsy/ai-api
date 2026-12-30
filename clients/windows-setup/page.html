@@ -73,13 +73,14 @@
     body { max-width: 62rem; padding: 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; align-items: start; }
     #notes, #now, #more { grid-column: 1 / -1; }
     #now { width: 100%; max-width: 34rem; justify-self: center; }
-    #account:has(+ #use[hidden]) { grid-column: 1 / -1; }
+    #account:has(~ #own[hidden]):has(~ #use[hidden]) { grid-column: 1 / -1; }
     #account[hidden] ~ #more { width: 100%; max-width: 34rem; justify-self: center; }
   }
 </style>
 <div id="notes" aria-live="polite"></div>
 <section id="now" aria-live="polite"><h1>正在準備…</h1></section>
 <section id="account" hidden></section>
+<section id="own" hidden></section>
 <section id="use" hidden></section>
 <section id="more" hidden></section>
 <script>
@@ -189,8 +190,24 @@
       case "failed": return [title("沒有完成"), p(s.message), ...again(s, "再試一次")];
     }
     if (!s.codex.installed && s.account === "none") return first(s);
-    if (s.account === "none") return [title("登入後就能開始"), p("用你的本平台帳號登入一次，這台電腦的 Codex 就設定完成。"), doing(s, "登入本平台", "setup")];
+    if (s.account === "none") return s.step === "own_login" ? ownLogin(s) : choose(s);
     return [];
+  }
+  function choose(s) {
+    const place = (name, about, run) => {
+      const b = el("button", { onclick: () => { b.disabled = true; run(); } }, el("strong", { textContent: name }), el("span", { textContent: about }));
+      return b;
+    };
+    return [title("要用哪個帳號開始？"),
+      el("div", { className: "accounts" },
+        ...(s.codex.installed ? [place("自己的 ChatGPT 帳號", "先用自己的額度，快用完時會提醒你換", () => change("own", {}))] : []),
+        place("本平台", s.running ? "登入後就能使用（會關閉 Codex）" : "登入後就能使用", () => change("setup", { close: true }))),
+      p("之後隨時可以互換。", "small"),
+      ...(s.codex.installed ? [p("公用電腦建議選本平台，時間到會自動登出。未滿 18 歲使用 ChatGPT 需要家長同意。", "small")] : [])];
+  }
+  function ownLogin(s) {
+    return [title("請在 Codex 登入"), p("Codex 已經打開。請選擇用 ChatGPT 登入，在瀏覽器完成後，這裡會自動繼續。"),
+      el("div", { className: "row" }, button("再打開一次 Codex", () => change("own", {})), doing(s, "改用本平台", "setup", {}, ""))];
   }
   function remove(s) {
     const known = s.account === "platform" || s.usage || s.usage_error;
@@ -224,8 +241,13 @@
   function notes(s) {
     const note = (text, act, className = "") => el("div", { className: `note ${className}` }, p(text), ...(act ? [act] : []));
     const { installed, latest, behind } = s.codex;
+    const o = s.own_use;
+    const out = s.account === "own" && o?.percent >= 90;
+    const known = s.usage || s.usage_error;
     return [
       ...(error ? [note(error, null)] : []),
+      ...(out ? [note(o.percent >= 100 ? "自己的帳號額度用完了。" : "自己的帳號額度快用完了。", doing(s, known ? "換到本平台" : "登入本平台", known ? "switch" : "setup", known ? { to: "platform" } : {}, ""))] : []),
+      ...(s.account === "platform" && s.own_saved && o?.back ? [note("自己的帳號額度恢復了。", doing(s, "換回自己的帳號", "switch", { to: "own" }, ""))] : []),
       ...(s.step === "done" && s.message ? [note(`✓ ${s.message}`, null, "good")] : []),
       ...(s.newer ? [note("小幫手有新版。下載後點兩下，就會取代這一版。", button("下載新版", () => send("download")))] : []),
       ...(!installed && s.account !== "none" ? [note("這台電腦沒有 Codex 桌面版。", button("安裝 Codex", () => change("get-codex", { close: true })))] : []),
@@ -235,6 +257,27 @@
   }
 
   const mb = (bytes) => Math.round(bytes / 1e6);
+
+  const bar = (percent) => {
+    const fill = el("div", { className: percent >= 100 ? "full" : percent >= 80 ? "high" : "" });
+    fill.style.width = `${Math.min(100, percent)}%`;
+    return el("div", { className: "bar" }, fill);
+  };
+
+  function tellMe(s) {
+    const box = el("input", { type: "checkbox", checked: s.autostart, onchange: (ev) => send("autostart", { on: ev.currentTarget.checked }) });
+    return [el("hr"), el("label", {}, box, "用量快滿時通知我（開機後在右下角待命）")];
+  }
+
+  function ownNumbers(s) {
+    const o = s.own_use;
+    const wait = s.usage || s.usage_error ? [] : tellMe(s); // else it is with the platform's numbers
+    if (!o) return [head("自己帳號的用量"), p("用 Codex 問過一次之後，這裡會顯示用了多少。", "small"), ...wait];
+    const percent = Math.round(o.percent);
+    return [head("自己帳號的用量"), p(`已用 ${percent}%`, "big"), bar(percent),
+      p(o.resets ? `${day(o.resets * 1000)}重新計算。` : "額度已經重新計算。"),
+      p("這是上次在這台電腦使用時的數字。快用完時會提醒你換到本平台。", "small"), ...wait];
+  }
 
   function numbers(s) {
     const u = s.usage;
@@ -249,9 +292,7 @@
     if (u) {
       items.push(p(u.headline, "big"));
       if (u.percent !== null) {
-        const fill = el("div", { className: u.percent >= 100 ? "full" : u.percent >= 80 ? "high" : "" });
-        fill.style.width = `${Math.min(100, u.percent)}%`;
-        items.push(el("div", { className: "bar" }, fill));
+        items.push(bar(u.percent));
       }
       items.push(p(u.detail));
       if (u.slowed) items.push(p("你這一小時用得非常快，每次呼叫會多等幾秒。用量降下來就會自動恢復。", "warn"));
@@ -261,17 +302,13 @@
       }
       if (u.expires_at) items.push(p(`公用電腦：${time(u.expires_at)} 自動登出。`, "small"));
     }
-    if (s.account === "own") items.push(p("自己帳號的用量，請在 Codex 裡查看。", "small"));
     const at = s.usage_at ? `${time(s.usage_at * 1000)} 的數字` : "";
     items.push(el("div", { className: "row" }, button("重新整理", () => send("refresh"), "link"), button("到平台看詳細", () => { send("platform"); }, "link"), el("span", { className: "small", textContent: at })));
-    if (u?.computer === "public" && !s.autostart) {
-      items.push(p("這是公用電腦，所以不提供開機時自動待命。", "small"));
-    } else {
-      const box = el("input", { type: "checkbox", checked: s.autostart, onchange: (ev) => send("autostart", { on: ev.currentTarget.checked }) });
-      items.push(el("hr"), el("label", {}, box, "用量快滿時通知我（開機後在右下角待命）"));
-    }
+    if (u?.computer === "public" && !s.autostart) items.push(p("這是公用電腦，所以不提供開機時自動待命。", "small"));
+    else items.push(...tellMe(s));
     return items;
   }
+  const day = (t) => new Date(t).toLocaleString("zh-TW", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }) + " ";
   const time = (t) => new Date(t).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
 
   // Seldom needed, so it stays folded.
@@ -307,9 +344,10 @@
       $(id).hidden = !visible;
       if (visible) draw(id, key, parts(s), force);
     };
-    put("notes", !only, [s.step, s.message, s.newer, s.account, s.installed, s.running, s.codex.installed, s.codex.latest, s.codex.behind, error], notes);
+    put("notes", !only, [s.step, s.message, s.newer, s.account, s.installed, s.running, s.codex.installed, s.codex.latest, s.codex.behind, error, s.own_use, s.own_saved, known], notes);
     put("now", doingNow.length > 0, [s.step, s.message, s.code, s.running, s.account, s.codex.installed, s.codex.pack, s.cleanup, s.stages, s.stage, s.step === "ask_remove" && [s.usage?.computer, known]], () => [...stages(s), ...doingNow, ...cleanup(s)]);
     put("account", !only && s.account !== "none", [s.running, s.account, s.usage?.name, known, s.codex.installed], account);
+    put("own", !only && s.account === "own", [s.own_use, known, s.autostart], ownNumbers);
     put("use", !only && known, [s.usage, s.usage_at, s.usage_error, s.account, s.running, s.autostart], numbers);
     put("more", !only, [s.installed, s.account, s.running, s.codex.installed], more);
     tick(s);
@@ -321,7 +359,7 @@
     if (!lines.length) lines.push("請從桌面捷徑，或再點兩下下載的檔案重新打開。");
     $("now").replaceChildren(title(what), ...lines.map((line) => p(line)));
     $("now").hidden = false;
-    for (const id of ["notes", "account", "use", "more"]) $(id).hidden = true;
+    for (const id of ["notes", "account", "own", "use", "more"]) $(id).hidden = true;
   }
 
   (async function poll() {

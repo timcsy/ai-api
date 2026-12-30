@@ -15,7 +15,7 @@ const usage = {
 };
 const base = {
   step: "ready", message: "", running: false, account: "platform", own_saved: true, usage, usage_error: "",
-  usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "", cleanup: null, stages: null, stage: 0,
+  usage_at: Date.now() / 1000, own_use: null, installed: false, autostart: false, newer: "", cleanup: null, stages: null, stage: 0,
   codex: { installed: "26.1.0.0", latest: "26.1.0.0", behind: false, pack: null, done: 0, total: 0 },
 };
 type State = Record<string, unknown>;
@@ -62,7 +62,7 @@ describe("Codex helper window", () => {
     expect(inUse(page)).toContain("自己的帳號");
     expect(page.sent).toEqual([{ action: "switch", to: "own", close: true }]);
     expect(page.labels()).toContain("本平台切換");
-    expect(page.text()).toContain("自己帳號的用量，請在 Codex 裡查看");
+    expect(page.text()).toContain("自己帳號的用量");
     page.doc.querySelector<HTMLButtonElement>(".accounts [aria-pressed=true]")!.click(); // already there
     expect(page.sent).toHaveLength(1);
   });
@@ -81,9 +81,9 @@ describe("Codex helper window", () => {
     const page = open({ account: "none", usage: null }, (s) =>
       s.action === "setup" ? { step: "waiting", code: "ABCD-EFGH", link: "https://x.example/device" } : {},
     );
-    await page.ready("登入後就能開始");
+    await page.ready("要用哪個帳號開始？");
     expect(page.text()).not.toContain("本平台用量");
-    page.press("登入本平台");
+    page.press("本平台登入後就能使用");
     await page.ready("ABCD-EFGH");
     page.press("登入並確認");
     await vi.waitFor(() => expect(page.sent.at(-1)).toEqual({ action: "login" }));
@@ -221,6 +221,39 @@ describe("Codex helper window", () => {
     const page = open({ step: "ask_remove", usage: { ...usage, computer: "public" } });
     await page.ready("要解除安裝");
     expect(page.doc.querySelector<HTMLInputElement>("#now input")!.checked).toBe(true);
+  });
+
+  it("lets a newcomer begin with the own account", async () => {
+    const page = open({ account: "none", usage: null }, () => ({ step: "own_login" }));
+    await page.ready("要用哪個帳號開始？");
+    page.press("自己的 ChatGPT 帳號先用自己的額度，快用完時會提醒你換");
+    await page.ready("請在 Codex 登入");
+    expect(page.sent).toEqual([{ action: "own" }]);
+    expect(page.labels()).toContain("改用本平台");
+  });
+
+  it("can tell someone who has only the own account, too", async () => {
+    const page = open({ account: "own", usage: null }, (s) => ({ autostart: s.on }));
+    await page.ready("用量快滿時通知我");
+    page.doc.querySelector<HTMLInputElement>("#own input")!.click();
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "autostart", on: true }]));
+    await vi.waitFor(() => expect(page.doc.querySelector<HTMLInputElement>("#own input")!.checked).toBe(true));
+  });
+
+  it("offers the platform when the own account runs out, and the way back later", async () => {
+    const page = open({ account: "own", running: true, own_use: { percent: 94, resets: Date.now() / 1000 + 3600, back: false } }, () => ({ step: "done", message: "已切換。", account: "platform" }));
+    await page.ready("額度快用完了");
+    expect(page.text()).toContain("已用 94%");
+    page.press("關閉 Codex 並換到本平台");
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "switch", to: "platform", close: true }]));
+    await page.ready("✓ 已切換。");
+
+    dom!.window.close();
+    const back = open({ own_use: { percent: 0, resets: 0, back: true } }, () => ({ step: "done", message: "已切換。" }));
+    await back.ready("自己的帳號額度恢復了");
+    back.press("換回自己的帳號");
+    await vi.waitFor(() => expect(back.sent).toEqual([{ action: "switch", to: "own", close: true }]));
+    await back.ready("✓ 已切換。");
   });
 
   it("shows how far it is: real numbers where there are any, else that it is alive", async () => {
