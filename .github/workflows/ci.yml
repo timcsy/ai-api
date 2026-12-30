@@ -25,11 +25,14 @@ jobs:
         shell: pwsh
         run: |
           go build -trimpath -ldflags "-s -w -H windowsgui -X main.platform=https://ai.example.com" -o codex-setup.exe .
-          $p = Start-Process ./codex-setup.exe -PassThru
+          $p = Start-Process ./codex-setup.exe -ArgumentList --tray -PassThru
           Start-Sleep 5
           if ($p.HasExited) { throw "exited with $($p.ExitCode)" }
           $c = Get-NetTCPConnection -OwningProcess $p.Id -State Listen
           if ($c.LocalAddress -ne "127.0.0.1") { throw "listens on $($c.LocalAddress)" }
+          $second = Start-Process ./codex-setup.exe -ArgumentList --tray -PassThru
+          if (-not $second.WaitForExit(10000)) { throw "a second copy stays" }
+          if ($p.HasExited) { throw "the first copy went away" }
           Stop-Process $p
 
   test:

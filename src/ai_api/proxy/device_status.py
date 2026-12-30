@@ -1,0 +1,50 @@
+"""GET /v1/device/status — the Codex helper's view of its own member (spec 068)."""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ai_api.api.deps import get_db_session
+from ai_api.proxy.auth import explain_unusable, parse_bearer_token
+from ai_api.services.allocations import AllocationService
+from ai_api.services.device_status import device_status
+from ai_api.services.members import MemberService
+
+router = APIRouter()
+
+DEVICE_KINDS = ("own_device", "public_device")
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+
+
+@router.get("/device/status")
+async def read_device_status(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    try:
+        token = parse_bearer_token(authorization)
+    except HTTPException as exc:
+        d: Any = exc.detail
+        return _error(exc.status_code, d["error"]["code"], d["error"]["message"])
+    service = AllocationService(session)
+    key = await service.lookup_credential_by_token(token)
+    if key is None:
+        code, message = await explain_unusable(token, service)
+        return _error(401, code, message)
+    member_id, kind, expires_at = key.member_id, key.kind, key.expires_at
+    # Looking is not using: undo "last used", or a forgotten computer never looks idle.
+    await session.rollback()
+    if kind not in DEVICE_KINDS:  # a key inside a program may be in other hands
+        return _error(403, "not_a_device", "這把金鑰不是在電腦上登入取得的，不能查詢用量。")
+    member = await MemberService(session).get(member_id)
+    if member is None:
+        return _error(401, "invalid_token", "找不到這個帳號。")
+    return await device_status(
+        session, member_id=member_id, name=member.display_name or member.email, kind=kind, expires_at=expires_at
+    )

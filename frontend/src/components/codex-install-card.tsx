@@ -30,11 +30,11 @@ function WindowsSetup() {
       <p className="font-medium">下載後點兩下（不用 PowerShell）</p>
       <Button asChild size="sm">
         <a href={url} download>
-          下載設定程式（約 {Math.ceil(size / 1_000_000)} MB）
+          下載 Codex 小幫手（約 {Math.ceil(size / 1_000_000)} MB）
         </a>
       </Button>
       <p className="text-xs text-muted-foreground">
-        點兩下後會開啟一個網頁，照著登入一次就完成。原本的 Codex 設定會先備份，也可以在同一頁還原。
+        點兩下打開「Codex 小幫手」，登入一次就完成。之後可以用它一鍵切換本平台和你自己的帳號、看用量，快用完時會通知你。
       </p>
       <p className="text-xs text-amber-600 dark:text-amber-500">
         這個程式還沒有數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認是從本平台下載的，再按「其他資訊」→「仍要執行」。

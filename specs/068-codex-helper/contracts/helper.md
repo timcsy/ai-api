@@ -1,0 +1,31 @@
+# 契約：Codex 小幫手
+
+## 平台 `GET /v1/device/status`（Bearer 裝置金鑰）
+
+```json
+{
+  "name": "顯示名稱", "computer": "own", "expires_at": null,
+  "percent": 35, "headline": "本月已用 35%", "detail": "1 月 1 日重新計算。…", "slowed": false,
+  "models": [{"name": "模型", "percent": 80}],
+  "notices": [{"id": "used-80-2026-12", "title": "…", "text": "…"}],
+  "page": "https://平台/dashboard"
+}
+```
+
+401：金鑰無效。403 `not_a_device`：不是裝置登入的金鑰。查詢不更新最後使用時間。
+
+## 本機頁
+
+`GET state` → `{step, message, link, code, running, account, own_saved, usage, usage_at, usage_error, installed, autostart, newer}`；`account` 為 `platform`、`own`、`none`。
+
+| POST | 內容 | 用途 |
+|---|---|---|
+| `setup` | `{close}` | 登入並寫入乾淨設定 |
+| `switch` | `{to, close}` | 切換帳號 |
+| `login` | | 用預設瀏覽器開登入頁 |
+| `codex` | | 開啟 Codex |
+| `refresh` | | 立即更新用量 |
+| `install` / `uninstall` | | 捷徑 |
+| `autostart` | `{on}` | 開機待命 |
+
+`close` 為 `false` 而 Codex 執行中：回 `close_codex`，不做任何事。

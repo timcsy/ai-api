@@ -28,20 +28,20 @@ describe("<CodexInstallCard />", () => {
     const user = userEvent.setup();
     show(PROGRAM);
     await user.click(screen.getByRole("button", { name: "Windows" }));
-    expect(await screen.findByRole("link", { name: /下載設定程式/ })).toHaveAttribute("href", PROGRAM.url);
+    expect(await screen.findByRole("link", { name: /下載 Codex 小幫手/ })).toHaveAttribute("href", PROGRAM.url);
     expect(screen.getByText(/還沒有數位簽章/)).toBeInTheDocument();
     expect(screen.getByText(PROGRAM.sha256)).toBeInTheDocument();
     // The one-line command stays as the other way.
     expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "macOS / Linux" }));
-    expect(screen.queryByRole("link", { name: /下載設定程式/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /下載 Codex 小幫手/ })).not.toBeInTheDocument();
   });
 
   it("offers no program where there is none", async () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByRole("button", { name: "Windows" }));
-    expect(screen.queryByRole("link", { name: /下載設定程式/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /下載 Codex 小幫手/ })).not.toBeInTheDocument();
     expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
   });
 

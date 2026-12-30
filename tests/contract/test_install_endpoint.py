@@ -246,10 +246,11 @@ async def test_setup_program_built_for_another_address_is_not_offered(
 async def test_setup_program_is_served_with_its_hash(app_client: AsyncClient, setup_program: Path) -> None:
     (setup_program / "codex-setup.exe").write_bytes(b"MZ program")
     (setup_program / "platform.txt").write_text(get_settings().base_url + "\n")
+    (setup_program / "version.txt").write_text("7\n")
     info = (await app_client.get("/install/windows")).json()
     r = await app_client.get(info["url"])
     assert info == {
-        "available": True, "url": "/install/codex-setup.exe", "size": 10,
+        "available": True, "url": "/install/codex-setup.exe", "size": 10, "version": 7,
         "sha256": hashlib.sha256(r.content).hexdigest(),
     }
     assert "attachment" in r.headers["content-disposition"]

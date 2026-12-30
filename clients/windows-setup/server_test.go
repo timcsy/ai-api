@@ -32,14 +32,14 @@ func ask(t *testing.T, method, url string, headers map[string]string) (int, stri
 
 func TestWholeFlowThroughThePage(t *testing.T) {
 	p := newPlatform(t, "ok")
-	s := newTestSetup(t, p.URL)
-	urls := make(chan string, 1)
-	ended := make(chan error, 1)
-	go func() { ended <- serve(s, func(u string) error { urls <- u; return nil }, 300*time.Millisecond) }()
-	url := <-urls
+	s, d := newTestSetup(t, p.URL)
+	url, err := serve(s)
+	if err != nil {
+		t.Fatal(err)
+	}
 	origin := strings.Join(strings.SplitN(url, "/", 4)[:3], "/")
 
-	if code, body := ask(t, "GET", url, nil); code != 200 || !strings.Contains(body, "開始設定") {
+	if code, body := ask(t, "GET", url, nil); code != 200 || !strings.Contains(body, "Codex 小幫手") {
 		t.Fatalf("page: %d", code)
 	}
 	for name, c := range map[string]struct {
@@ -49,8 +49,8 @@ func TestWholeFlowThroughThePage(t *testing.T) {
 	}{
 		"no pass":        {"GET", origin + "/state", nil, 404},
 		"other host":     {"GET", url + "state", map[string]string{"Host": "evil.example"}, 403},
-		"other origin":   {"POST", url + "start", map[string]string{"Origin": "https://evil.example"}, 403},
-		"missing origin": {"POST", url + "start", nil, 403},
+		"other origin":   {"POST", url + "setup", map[string]string{"Origin": "https://evil.example"}, 403},
+		"missing origin": {"POST", url + "setup", nil, 403},
 	} {
 		if code, _ := ask(t, c.method, c.url, c.headers); code != c.want {
 			t.Errorf("%s: %d", name, code)
@@ -59,7 +59,7 @@ func TestWholeFlowThroughThePage(t *testing.T) {
 	if p.authorized != 0 {
 		t.Fatal("a stranger started the setup")
 	}
-	if code, _ := ask(t, "POST", url+"start", map[string]string{"Origin": origin}); code != 200 {
+	if code, _ := ask(t, "POST", url+"setup", map[string]string{"Origin": origin}); code != 200 {
 		t.Fatalf("start: %d", code)
 	}
 	for range 100 {
@@ -75,12 +75,16 @@ func TestWholeFlowThroughThePage(t *testing.T) {
 	if s.State().Step != "done" {
 		t.Fatalf("%+v", s.State())
 	}
-	select { // the page is gone: so is the program
-	case err := <-ended:
-		if err != nil {
-			t.Error(err)
+	for _, c := range []struct {
+		path string
+		ok   func() bool
+	}{
+		{"install", func() bool { return d.installed }},
+		{"codex", func() bool { return d.reopened == 1 }},
+		{"uninstall", func() bool { return !d.installed }},
+	} {
+		if code, _ := ask(t, "POST", url+c.path, map[string]string{"Origin": origin}); code != 200 || !c.ok() {
+			t.Errorf("%s: %d %+v", c.path, code, d)
 		}
-	case <-time.After(5 * time.Second):
-		t.Error("still running with no page open")
 	}
 }

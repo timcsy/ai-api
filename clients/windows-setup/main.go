@@ -1,11 +1,11 @@
-// Sets up Codex for this platform: double-click, sign in once in the browser, done.
-// Spec: specs/067-windows-setup-helper. Standard library only.
+// Codex helper: sets Codex up for this platform, switches between it and the
+// person's own account, and shows how much has been used.
+// Specs: specs/067-windows-setup-helper, specs/068-codex-helper. Standard library only.
 package main
 
 import (
 	"os"
 	"path/filepath"
-	"time"
 )
 
 // Set when building: -ldflags "-X main.platform=https://..."
@@ -25,9 +25,5 @@ func main() {
 		tell("這個檔案不完整，請回平台重新下載。")
 		os.Exit(1)
 	}
-	// Browsers slow a hidden tab down to about one request a minute.
-	if err := serve(NewSetup(platform, home), openBrowser, 3*time.Minute); err != nil {
-		tell("無法開啟設定頁：" + err.Error())
-		os.Exit(1)
-	}
+	run(platform, home)
 }

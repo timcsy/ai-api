@@ -39,7 +39,7 @@ WORKDIR /build
 COPY clients/windows-setup/ ./
 # The platform's address is part of the program; it is only offered where it matches.
 ARG PLATFORM_URL=https://ai.ccsh.tn.edu.tw
-RUN mkdir /out && printf %s "$PLATFORM_URL" > /out/platform.txt && \
+RUN mkdir /out && printf %s "$PLATFORM_URL" > /out/platform.txt && cp version.txt /out/ && \
     CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
       -ldflags "-s -w -H windowsgui -X main.platform=$PLATFORM_URL" -o /out/codex-setup.exe .
 

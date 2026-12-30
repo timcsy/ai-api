@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,6 +24,10 @@ type fakePlatform struct {
 	polls      []string
 	models     int
 	authorized int
+	refuse     int // answer 401 to this many requests with a key
+	asked      int // for the use
+	notices    string
+	latest     int // version of the newest program
 }
 
 func newPlatform(t *testing.T, polls ...string) *fakePlatform {
@@ -45,36 +51,71 @@ func newPlatform(t *testing.T, polls ...string) *fakePlatform {
 		w.WriteHeader(400)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": say})
 	})
-	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+secret {
-			w.WriteHeader(401)
-			return
+	known := func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("Authorization") == "Bearer "+secret && p.refuse == 0 {
+			return true
 		}
-		w.WriteHeader(p.models)
+		p.refuse = max(p.refuse-1, 0)
+		w.WriteHeader(401)
+		return false
+	}
+	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
+		if known(w, r) {
+			w.WriteHeader(p.models)
+		}
+	})
+	mux.HandleFunc("GET /v1/device/status", func(w http.ResponseWriter, r *http.Request) {
+		p.asked++
+		if known(w, r) {
+			_, _ = fmt.Fprintf(w, `{"headline":"本月已用 80%%","notices":%s}`, cmp.Or(p.notices, "[]"))
+		}
+	})
+	mux.HandleFunc("GET /install/windows", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"available":true,"url":"/install/codex-setup.exe","version":%d}`, p.latest)
 	})
 	p.Server = httptest.NewServer(mux)
 	t.Cleanup(p.Close)
 	return p
 }
 
-func newTestSetup(t *testing.T, base string) *Setup {
+// fakeDesktop stands in for Windows.
+type fakeDesktop struct {
+	running, stuck       bool
+	closed, reopened     int
+	notes                []string
+	installed, autostart bool
+}
+
+func (d *fakeDesktop) CodexRunning() bool { return d.running }
+func (d *fakeDesktop) CloseCodex() (bool, error) {
+	if d.stuck {
+		return true, errors.New("still there")
+	}
+	d.running = false
+	d.closed++
+	return true, nil
+}
+func (d *fakeDesktop) OpenCodex() error           { d.reopened++; return nil }
+func (d *fakeDesktop) OpenURL(string) error       { return nil }
+func (d *fakeDesktop) Installed() bool            { return d.installed }
+func (d *fakeDesktop) Install() error             { d.installed = true; return nil }
+func (d *fakeDesktop) Uninstall() error           { d.installed, d.autostart = false, false; return nil }
+func (d *fakeDesktop) Autostart() bool            { return d.autostart }
+func (d *fakeDesktop) SetAutostart(on bool) error { d.autostart = on; return nil }
+func (d *fakeDesktop) Notify(title, _ string)     { d.notes = append(d.notes, title) }
+
+func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	t.Helper()
-	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"))
-	s.codexRunning = func() bool { return false }
+	d := &fakeDesktop{}
+	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"), filepath.Join(t.TempDir(), "data"), d)
 	s.pollEvery = time.Millisecond
-	return s
+	return s, d
 }
 
 func finish(t *testing.T, s *Setup) State {
 	t.Helper()
-	for range 2000 {
-		if st := s.State(); !st.busy() {
-			return st
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	t.Fatalf("still busy: %+v", s.State())
-	return State{}
+	s.work.Wait()
+	return s.State()
 }
 
 func put(t *testing.T, s *Setup, files map[string]string) {
@@ -94,6 +135,9 @@ func files(t *testing.T, s *Setup) map[string]string {
 	out := map[string]string{}
 	entries, _ := os.ReadDir(s.home)
 	for _, e := range entries {
+		if e.IsDir() {
+			continue // the saved accounts
+		}
 		b, err := os.ReadFile(filepath.Join(s.home, e.Name()))
 		if err != nil {
 			t.Fatal(err)
@@ -113,10 +157,10 @@ var mine = map[string]string{"config.toml": "model = \"my-own\"\n", "auth.json":
 
 func TestSetsUpCodexAndKeepsABackup(t *testing.T) {
 	p := newPlatform(t, "authorization_pending", "slow_down", "ok")
-	s := newTestSetup(t, p.URL)
+	s, _ := newTestSetup(t, p.URL)
 	put(t, s, mine)
-	s.Start(false)
-	if st := finish(t, s); st.Step != "done" || !st.CanRestore {
+	s.SetUp(false)
+	if st := finish(t, s); st.Step != "done" || !st.OwnSaved {
 		t.Fatalf("%+v", st)
 	}
 	got := files(t, s)
@@ -169,9 +213,9 @@ func TestAModelNameCannotBreakTheConfig(t *testing.T) {
 func TestNothingChangesWhenSignInDoesNotSucceed(t *testing.T) {
 	for _, answer := range []string{"access_denied", "expired_token", "not_found"} {
 		p := newPlatform(t, answer)
-		s := newTestSetup(t, p.URL)
+		s, _ := newTestSetup(t, p.URL)
 		put(t, s, mine)
-		s.Start(false)
+		s.SetUp(false)
 		if st := finish(t, s); st.Step != "failed" || st.Message == "" {
 			t.Errorf("%s: %+v", answer, st)
 		}
@@ -184,9 +228,9 @@ func TestNothingChangesWhenSignInDoesNotSucceed(t *testing.T) {
 func TestNothingChangesWhenTheKeyDoesNotWorkAndRetryNeedsNoNewSignIn(t *testing.T) {
 	p := newPlatform(t, "ok")
 	p.models = 503
-	s := newTestSetup(t, p.URL)
+	s, _ := newTestSetup(t, p.URL)
 	put(t, s, mine)
-	s.Start(false)
+	s.SetUp(false)
 	if st := finish(t, s); st.Step != "failed" {
 		t.Fatalf("%+v", st)
 	}
@@ -194,7 +238,7 @@ func TestNothingChangesWhenTheKeyDoesNotWorkAndRetryNeedsNoNewSignIn(t *testing.
 		t.Error("files changed")
 	}
 	p.models = 200
-	s.Start(false)
+	s.SetUp(false)
 	if st := finish(t, s); st.Step != "done" || p.authorized != 1 {
 		t.Errorf("%+v, signed in %d times", st, p.authorized)
 	}
@@ -203,11 +247,11 @@ func TestNothingChangesWhenTheKeyDoesNotWorkAndRetryNeedsNoNewSignIn(t *testing.
 func TestAKeyThePlatformRefusesIsNotTriedAgain(t *testing.T) {
 	p := newPlatform(t, "ok")
 	p.models = 401
-	s := newTestSetup(t, p.URL)
-	s.Start(false)
+	s, _ := newTestSetup(t, p.URL)
+	s.SetUp(false)
 	finish(t, s)
 	p.models = 200
-	s.Start(false)
+	s.SetUp(false)
 	if st := finish(t, s); st.Step != "done" || p.authorized != 2 {
 		t.Errorf("%+v, signed in %d times", st, p.authorized)
 	}
@@ -216,9 +260,9 @@ func TestAKeyThePlatformRefusesIsNotTriedAgain(t *testing.T) {
 func TestNothingChangesWhenThePlatformCannotBeReached(t *testing.T) {
 	p := newPlatform(t, "ok")
 	p.Close()
-	s := newTestSetup(t, p.URL)
+	s, _ := newTestSetup(t, p.URL)
 	put(t, s, mine)
-	s.Start(false)
+	s.SetUp(false)
 	if st := finish(t, s); st.Step != "failed" {
 		t.Errorf("%+v", st)
 	}
@@ -230,7 +274,7 @@ func TestNothingChangesWhenThePlatformCannotBeReached(t *testing.T) {
 func TestAHalfFinishedWriteIsUndone(t *testing.T) {
 	for _, before := range []map[string]string{mine, {}} {
 		p := newPlatform(t, "ok")
-		s := newTestSetup(t, p.URL)
+		s, _ := newTestSetup(t, p.URL)
 		put(t, s, before)
 		s.write = func(path string, data []byte) error {
 			if filepath.Base(path) == "auth.json" {
@@ -238,7 +282,7 @@ func TestAHalfFinishedWriteIsUndone(t *testing.T) {
 			}
 			return writeFile(path, data)
 		}
-		s.Start(false)
+		s.SetUp(false)
 		if st := finish(t, s); st.Step != "failed" {
 			t.Errorf("%+v", st)
 		}
@@ -251,68 +295,28 @@ func TestAHalfFinishedWriteIsUndone(t *testing.T) {
 	}
 }
 
-func TestAsksToCloseCodexFirst(t *testing.T) {
+func TestClosesCodexOnlyWhenToldTo(t *testing.T) {
 	p := newPlatform(t, "ok")
-	s := newTestSetup(t, p.URL)
-	s.codexRunning = func() bool { return true }
-	s.Start(false)
-	if st := s.State(); st.Step != "close_codex" || p.authorized != 0 {
+	s, d := newTestSetup(t, p.URL)
+	d.running = true
+	s.SetUp(false)
+	if st := s.State(); st.Step != "close_codex" || p.authorized != 0 || d.closed != 0 {
 		t.Errorf("%+v", st)
 	}
-	s.Start(true)
-	if st := finish(t, s); st.Step != "done" {
-		t.Errorf("%+v", st)
+	s.SetUp(true)
+	if st := finish(t, s); st.Step != "done" || d.closed != 1 || d.reopened != 1 {
+		t.Errorf("%+v %+v", st, d)
 	}
 }
 
-func TestRestoreGoesBackPastOurOwnSettings(t *testing.T) {
+func TestChangesNothingWhileCodexCannotBeClosed(t *testing.T) {
 	p := newPlatform(t, "ok")
-	s := newTestSetup(t, p.URL)
+	s, d := newTestSetup(t, p.URL)
 	put(t, s, mine)
-	for range 3 { // within one second: backups must not overwrite each other
-		s.Start(false)
-		finish(t, s)
-	}
-	s.Restore(false)
-	if st := s.State(); st.Step != "restored" {
-		t.Fatalf("%+v", st)
-	}
-	got := files(t, s)
-	kept := 0
-	for name := range got {
-		if strings.Contains(name, ".prerestore-") {
-			kept++
-		}
-	}
-	if got["config.toml"] != mine["config.toml"] || got["auth.json"] != mine["auth.json"] || kept != 2 {
-		t.Errorf("restored wrong files, kept %d", kept)
-	}
-}
-
-func TestRestoreUsesTheOneLineInstallersBackup(t *testing.T) {
-	s := newTestSetup(t, "https://x.example")
-	put(t, s, map[string]string{
-		"config.toml": configText("https://x.example", ""), "auth.json": "{}",
-		// Signed in before, but with no config of their own.
-		"auth.json.bak-20260101-090000": "original",
-	})
-	s.Restore(false)
-	got := files(t, s)
-	if _, there := got["config.toml"]; there || got["auth.json"] != "original" {
-		t.Errorf("%v", s.State())
-	}
-}
-
-func TestNothingToRestore(t *testing.T) {
-	s := newTestSetup(t, "https://x.example")
-	ours := map[string]string{"config.toml": configText("https://x.example", ""), "config.toml.bak-20260101-090000": configText("https://x.example", "m")}
-	put(t, s, ours)
-	if s.State().CanRestore {
-		t.Error("offers a restore that restores nothing")
-	}
-	s.Restore(false)
-	if !same(files(t, s), ours) {
-		t.Error("files changed")
+	d.running, d.stuck = true, true
+	s.SetUp(true)
+	if st := finish(t, s); st.Step != "failed" || p.authorized != 0 || !same(files(t, s), mine) {
+		t.Errorf("%+v", st)
 	}
 }
 
@@ -322,8 +326,8 @@ func TestNeverFollowsThePlatformElsewhere(t *testing.T) {
 	defer other.Close()
 	p := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
 	defer p.Close()
-	s := newTestSetup(t, p.URL)
-	s.Start(false)
+	s, _ := newTestSetup(t, p.URL)
+	s.SetUp(false)
 	if st := finish(t, s); st.Step != "failed" || reached {
 		t.Errorf("%+v reached=%v", st, reached)
 	}

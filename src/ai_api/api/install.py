@@ -92,6 +92,7 @@ def windows_setup_info() -> dict[str, Any]:
         "url": "/install/codex-setup.exe",
         "sha256": hashlib.sha256(data).hexdigest(),
         "size": len(data),
+        "version": int((_SETUP_DIR / "version.txt").read_text(encoding="utf-8")),
     }
 
 

@@ -6,16 +6,24 @@ import { resolve } from "node:path";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// The page inside the Windows setup program (spec 067). It has no build step of
-// its own, so its behaviour is checked here.
+// The window of the Windows Codex helper (specs 067, 068). It has no build step
+// of its own, so its behaviour is checked here.
 const html = readFileSync(resolve(process.cwd(), "../clients/windows-setup/page.html"), "utf8");
-const base = { message: "", running: false, can_restore: false };
-type Sent = { action: string; force: boolean };
+const usage = {
+  name: "王小明", computer: "own", expires_at: null, percent: 85, headline: "本月已用 85%",
+  detail: "1 月 1 日重新計算。", slowed: false, models: [{ name: "模型 X", percent: 100 }],
+};
+const base = {
+  step: "ready", message: "", running: false, account: "platform", own_saved: true, usage, usage_error: "",
+  usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "",
+};
+type State = Record<string, unknown>;
+type Sent = { action: string } & Record<string, unknown>;
 let dom: { window: Window } | undefined;
 
-function open(states: Record<string, unknown>[], answer: (s: Sent) => Record<string, unknown> = () => ({})) {
+function open(state: State, answer: (s: Sent) => State = () => ({})) {
   const sent: Sent[] = [];
-  let now = { ...base, ...states[0] };
+  let now: State = { ...base, ...state };
   dom = new JSDOM(html, {
     url: "http://127.0.0.1:5000/pass/",
     runScripts: "dangerously",
@@ -23,50 +31,83 @@ function open(states: Record<string, unknown>[], answer: (s: Sent) => Record<str
       w.fetch = (async (path: string, init?: { body: string }) => {
         if (init) {
           sent.push({ action: path, ...JSON.parse(init.body) });
-          now = { ...base, ...answer(sent.at(-1)!) };
+          now = { ...now, ...answer(sent.at(-1)!) };
         }
         return { json: async () => now };
       }) as unknown as typeof w.fetch;
     },
   });
   const doc = dom!.window.document;
-  const text = () => doc.querySelector("main")!.textContent!;
-  const press = (label: string) =>
-    [...doc.querySelectorAll("button")].find((b) => b.textContent === label)!.click();
-  return { doc, text, press, sent };
+  const text = () => [...doc.querySelectorAll("section:not([hidden])")].map((e) => e.textContent).join(" ");
+  const labels = () => [...doc.querySelectorAll("section:not([hidden]) button")].map((b) => b.textContent);
+  const press = (label: string) => [...doc.querySelectorAll("button")].find((b) => b.textContent === label)!.click();
+  const ready = (what: string) => vi.waitFor(() => expect(text()).toContain(what));
+  return { doc, text, labels, press, sent, ready };
 }
 
 afterEach(() => dom?.window.close());
 
-describe("Windows setup page", () => {
-  it("starts, asks to close Codex, and carries on only when told to", async () => {
-    const page = open([{ step: "ready" }], (s) =>
-      s.force ? { step: "waiting", code: "ABCD-EFGH", link: "https://x.example/device?code=ABCD-EFGH" } : { step: "close_codex" },
+describe("Codex helper window", () => {
+  it("switches with one press, and says first that Codex will be closed", async () => {
+    const page = open({ running: true }, () => ({ step: "done", account: "own", running: false, message: "已切換。" }));
+    await page.ready("本平台（王小明）");
+    expect(page.text()).toContain("進行中的工作會中斷");
+    page.press("關閉 Codex 並切換到自己的帳號");
+    await page.ready("你自己的帳號");
+    expect(page.sent).toEqual([{ action: "switch", to: "own", close: true }]);
+    expect(page.labels()).toContain("切換到本平台");
+    expect(page.text()).toContain("你自己帳號的用量，請在 Codex 裡查看");
+  });
+
+  it("asks a first-time user only to sign in", async () => {
+    const page = open({ account: "none", usage: null }, (s) =>
+      s.action === "setup" ? { step: "waiting", code: "ABCD-EFGH", link: "https://x.example/device" } : {},
     );
-    await vi.waitFor(() => expect(page.text()).toContain("設定 Codex"));
-    expect(page.text()).not.toContain("還原成原本的設定");
-    page.press("開始設定");
-    await vi.waitFor(() => expect(page.text()).toContain("請先關閉 Codex"));
-    page.press("不關閉，仍要繼續");
-    await vi.waitFor(() => expect(page.text()).toContain("ABCD-EFGH"));
-    expect(page.sent).toEqual([{ action: "start", force: false }, { action: "start", force: true }]);
-    const link = page.doc.querySelector<HTMLAnchorElement>("a.go")!;
-    expect([link.href, link.target]).toEqual(["https://x.example/device?code=ABCD-EFGH", "_blank"]);
+    await page.ready("還沒有登入");
+    expect(page.text()).not.toContain("本平台用量");
+    page.press("登入本平台");
+    await page.ready("ABCD-EFGH");
+    page.press("登入並確認");
+    await vi.waitFor(() => expect(page.sent.at(-1)).toEqual({ action: "login" }));
   });
 
-  it("says why it failed, as text, and repeats the same action", async () => {
-    const page = open([{ step: "ready", can_restore: true }], () => ({ step: "failed", message: "連不上 <b>平台</b>" }));
-    await vi.waitFor(() => expect(page.text()).toContain("還原成原本的設定"));
-    page.press("還原成原本的設定");
-    await vi.waitFor(() => expect(page.text()).toContain("連不上 <b>平台</b>"));
+  it("says why it failed, as text, and repeats the same change", async () => {
+    const page = open({ account: "own" }, () => ({ step: "failed", message: "連不上 <b>平台</b>" }));
+    await page.ready("切換到本平台");
+    page.press("切換到本平台");
+    await page.ready("連不上 <b>平台</b>");
     page.press("再試一次");
-    await vi.waitFor(() => expect(page.sent.map((s) => s.action)).toEqual(["restore", "restore"]));
+    await vi.waitFor(() => expect(page.sent).toHaveLength(2));
+    expect(page.sent[1]).toEqual({ action: "switch", to: "platform", close: true });
   });
 
-  it.each([["done", "完成，可以開啟 Codex 了"], ["restored", "已還原成原本的設定"], ["checking", "正在設定"]])(
-    "shows %s", async (step, title) => {
-      const page = open([{ step }]);
-      await vi.waitFor(() => expect(page.text()).toContain(title));
-    },
-  );
+  it("shows the use, and what to do when it cannot", async () => {
+    const page = open({});
+    await page.ready("本月已用 85%");
+    expect(page.doc.querySelector<HTMLElement>(".bar > .high")!.style.width).toBe("85%");
+    dom!.window.close();
+    const out = open({ usage: null, usage_error: "signed_out" });
+    await out.ready("登入已經結束");
+    out.press("重新登入");
+    await vi.waitFor(() => expect(out.sent[0]).toEqual({ action: "setup", close: true }));
+  });
+
+  it("adds shortcuts, waits in the corner only if asked, and offers a newer program", async () => {
+    const page = open({ newer: "https://x.example/new.exe" }, (s) =>
+      s.action === "install" ? { installed: true } : s.action === "autostart" ? { autostart: s.on } : {},
+    );
+    await page.ready("有新版");
+    page.press("加上捷徑");
+    await page.ready("移除捷徑與自動待命");
+    page.doc.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+    await vi.waitFor(() => expect(page.sent.at(-1)).toEqual({ action: "autostart", on: true }));
+    expect(page.sent[0]).toEqual({ action: "install" });
+  });
+
+  it("does not offer to wait in the corner of a shared computer", async () => {
+    const page = open({ usage: { ...usage, computer: "public", expires_at: "2026-12-30T10:00:00Z" } });
+    await page.ready("這是公用電腦");
+    expect(page.doc.querySelector("input[type=checkbox]")).toBeNull();
+    expect(page.text()).toContain("自動登出");
+  });
 });

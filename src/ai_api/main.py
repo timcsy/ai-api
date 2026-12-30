@@ -44,6 +44,7 @@ from ai_api.observability.logging import setup_logging
 from ai_api.observability.request_id import RequestIdMiddleware
 from ai_api.org_scope import OrgScopeMiddleware
 from ai_api.proxy.detached import drain_detached
+from ai_api.proxy.device_status import router as device_status_router
 from ai_api.proxy.models import router as models_router
 from ai_api.proxy.realtime import router as realtime_router
 from ai_api.proxy.registry import build_router as build_proxy_registry_router
@@ -116,6 +117,7 @@ def create_app() -> FastAPI:
     app.include_router(usage.router, prefix="/admin", tags=["admin-usage"])
     app.include_router(catalog.router, prefix="/catalog", tags=["catalog"])
     app.include_router(proxy_router, prefix="/v1", tags=["proxy"])  # chat (streaming)
+    app.include_router(device_status_router, prefix="/v1", tags=["proxy"])  # GET /v1/device/status
     app.include_router(models_router, prefix="/v1", tags=["proxy"])  # model discovery (GET /v1/models)
     app.include_router(responses_router, prefix="/v1", tags=["proxy"])  # responses (streaming)
     app.include_router(realtime_router, prefix="/v1", tags=["proxy"])  # realtime (live transcription WS)

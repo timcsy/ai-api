@@ -2,100 +2,185 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>設定 Codex</title>
+<title>Codex 小幫手</title>
 <style>
-  :root { color-scheme: light dark; --line: #8885; --accent: #2563eb; }
-  body { font: 17px/1.7 system-ui, "Microsoft JhengHei", sans-serif; max-width: 34rem; margin: 8vh auto; padding: 0 1.25rem; }
-  h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
-  button, a.go { display: inline-block; font: inherit; font-weight: 600; padding: .6rem 1.4rem; border-radius: .5rem; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; text-decoration: none; }
-  .go { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
-  button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .row { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
-  .code { font: 700 1.5rem/1 ui-monospace, Consolas, monospace; letter-spacing: .1em; }
-  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .85rem; opacity: .8; }
+  :root { color-scheme: light dark; --line: #8884; --card: #8881; --accent: #2563eb; --warn: #b45309; }
+  @media (prefers-color-scheme: dark) { :root { --warn: #fbbf24; } }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.65 system-ui, "Microsoft JhengHei", sans-serif; max-width: 34rem; margin: 0 auto; padding: 1.25rem; }
+  h1 { font-size: 1.3rem; line-height: 1.4; margin: 0; }
+  h2 { font-size: .9rem; margin: 0 0 .5rem; opacity: .75; }
+  p { margin: .5rem 0; }
+  section { border: 1px solid var(--line); background: var(--card); border-radius: .75rem; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+  button { font: inherit; padding: .5rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; font-size: 1.05rem; padding: .7rem 1.2rem; width: 100%; }
+  button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .9rem; }
+  .code { font: 700 1.5rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: .1em; }
+  .small { font-size: .85rem; opacity: .8; }
+  .warn { color: var(--warn); font-size: .9rem; }
+  .big { font-size: 1.6rem; font-weight: 700; margin: 0; }
+  .bar { height: .7rem; border-radius: 1rem; background: var(--line); overflow: hidden; margin: .5rem 0; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .bar > .high { background: #d97706; }
+  .bar > .full { background: #dc2626; }
+  ul { list-style: none; margin: .5rem 0 0; padding: 0; }
+  li { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; }
+  label { display: flex; gap: .6rem; align-items: center; margin-top: .75rem; }
+  summary { cursor: pointer; margin-top: .9rem; font-size: .9rem; }
 </style>
-<main aria-live="polite">
-  <h1 id="title">正在準備…</h1>
-  <div id="text"></div>
-  <div class="row" id="buttons"></div>
-</main>
-<footer id="foot">這一頁只在你的電腦上，關掉分頁程式就會自己結束。</footer>
+<section aria-live="polite">
+  <h2>Codex 正在使用</h2>
+  <div id="account"><h1>正在準備…</h1></div>
+</section>
+<section id="use" hidden><h2>本平台用量</h2><div id="numbers"></div></section>
+<section id="more" hidden><h2>方便開啟與通知</h2><div id="settings"></div></section>
+<p class="small" id="foot">關掉這個視窗後，程式會留在右下角繼續通知你。要完全結束，在右下角的圖示按右鍵，選「結束」。</p>
 <script>
   const $ = (id) => document.getElementById(id);
-  let shown = "";
+  const shown = {};
   let gone = false;
+  let error = "";
+  let last = null; // the change to repeat with "try again"
 
-  async function send(action, force = false) {
+  function el(tag, props = {}, ...children) {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...children);
+    return e;
+  }
+  const p = (text, className = "") => el("p", { className, textContent: text });
+  const button = (label, run, className = "") =>
+    el("button", { textContent: label, className, onclick: (ev) => { ev.currentTarget.disabled = true; run(); } });
+
+  async function send(action, body = {}) {
     try {
-      const r = await fetch(action, { method: "POST", body: JSON.stringify({ force }) });
-      show(await r.json());
+      const r = await fetch(action, { method: "POST", body: JSON.stringify(body) });
+      const s = await r.json();
+      error = s.error ?? "";
+      show(s, true);
     } catch { ended(); }
   }
-  const button = (label, run, main) => {
-    const b = document.createElement("button");
-    b.textContent = label;
-    if (main) b.className = "go";
-    b.onclick = () => { b.disabled = true; run(); };
-    return b;
-  };
-  const signIn = (link) => {
-    const a = document.createElement("a");
-    a.className = "go"; a.textContent = "登入並確認"; a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
-    return a;
-  };
-  const start = (label) => button(label, () => send("start"), true);
-  const restore = (s) => (s.can_restore ? [button("還原成原本的設定", () => send("restore"))] : []);
-  let last = "start";
+  const change = (action, body) => { last = { action, body }; send(action, body); };
 
-  function view(s) {
+  // One press does it all, so the button has to say that Codex will be closed.
+  const doing = (s, label, action, body = {}, className = "go") =>
+    button(s.running ? `關閉 Codex 並${label}` : label, () => change(action, { ...body, close: true }), className);
+
+  function choices(s) {
+    const items = [];
+    if (s.account === "platform") items.push(doing(s, "切換到自己的帳號", "switch", { to: "own" }));
+    else if (s.usage || s.usage_error) items.push(doing(s, "切換到本平台", "switch", { to: "platform" }));
+    else items.push(doing(s, "登入本平台", "setup"));
+    if (s.running) items.push(p("進行中的工作會中斷，編輯器裡的 Codex 也會關閉。完成後會自動重新打開 Codex。", "warn"));
+    const row = el("div", { className: "row" });
+    if (!s.running && s.account !== "none") row.append(button("打開 Codex", () => send("codex")));
+    if (s.usage || s.usage_error) {
+      items.push(row, el("details", {}, el("summary", { textContent: "Codex 不正常時" }),
+        p("重新登入並恢復成乾淨的設定。你在本平台自己加的設定會清掉，原本的會先備份。", "small"),
+        doing(s, "重新設定本平台", "setup", {}, "")));
+    } else items.push(row);
+    return items;
+  }
+
+  function account(s) {
+    const name = { platform: `本平台${s.usage?.name ? `（${s.usage.name}）` : ""}`, own: "你自己的帳號", none: "還沒有登入" }[s.account];
+    const title = (t) => el("h1", { textContent: t });
     switch (s.step) {
-      case "ready": return ["設定 Codex", [
-        "按下「開始設定」後登入一次平台，Codex 就能用了。你原本的 Codex 設定會先備份。",
-        s.running ? "Codex 正在執行，請先完全關閉它，包含右下角工作列的圖示。" : "如果 Codex 開著，請先完全關閉它，包含右下角工作列的圖示。",
-      ], [start("開始設定"), ...restore(s)]];
-      case "close_codex": return ["請先關閉 Codex", [
-        "Codex 或編輯器裡的 Codex 還在執行。請完全關閉，包含右下角工作列的圖示，再按「我已經關閉」。",
-        "如果不方便關閉，也可以繼續，但 Codex 可能會蓋掉這次的設定，之後要再做一次。",
-      ], [button("我已經關閉", () => send(last), true), button("不關閉，仍要繼續", () => send(last, true))]];
-      case "waiting": return ["登入平台", [
-        "按下按鈕，在新分頁登入並按「授權」，再回到這一頁。",
-        "登入頁顯示的代碼應該是：", { code: s.code },
-      ], [signIn(s.link)]];
-      case "checking": return ["正在設定…", ["正在確認連線並寫入設定，請稍等幾秒。"], []];
-      case "done": return ["完成，可以開啟 Codex 了", [
-        "已確認連線成功。現在打開 Codex 就能用，這一頁可以關閉。",
-        "切換帳號後，以前的對話會暫時看不到，但沒有刪除；還原設定後就會再出現。",
-      ], restore(s)];
-      case "restored": return ["已還原成原本的設定", ["重新打開 Codex 就會使用原本的設定。這一頁可以關閉。"], [start("改用本平台")]];
-      default: return ["沒有完成", [s.message], [button("再試一次", () => send(last), true), ...restore(s)]];
+      case "closing": return [title("正在關閉 Codex…"), p("讓 Codex 先存好資料，最多十秒。")];
+      case "checking": return [title("正在處理…"), p("正在確認連線並更改設定。")];
+      case "waiting": return [title("登入本平台"),
+        p("按下按鈕，在瀏覽器登入並按「授權」，再回到這裡。"),
+        p("登入頁顯示的代碼應該是："), p(s.code, "code"),
+        button("登入並確認", () => { send("login"); setTimeout(() => { shown.account = ""; }, 1500); }, "go")];
+      case "close_codex": return [title("Codex 剛剛又打開了"), p("要先關閉 Codex 才能更改。"), ...choices(s)];
+      case "failed": return [title("沒有完成"), p(s.message),
+        ...(last ? [doing(s, "再試一次", last.action, last.body)] : choices(s)),
+        ...(!s.running && s.account !== "none" ? [el("div", { className: "row" }, button("打開 Codex", () => send("codex")))] : [])];
+      case "done": return [title(name), p(s.message), ...choices(s)];
+      default: return [title(name), ...choices(s)];
     }
   }
 
-  function show(s) {
-    const now = JSON.stringify(s);
-    if (now === shown) return;
-    shown = now;
-    const [title, text, buttons] = view(s);
-    $("title").textContent = title;
-    $("text").replaceChildren(...text.map((t) => {
-      const p = document.createElement("p");
-      if (t.code) { p.className = "code"; p.textContent = t.code; } else p.textContent = t;
-      return p;
-    }));
-    $("buttons").replaceChildren(...buttons);
+  function numbers(s) {
+    const u = s.usage;
+    const problem = {
+      signed_out: "這台電腦在本平台的登入已經結束，請重新登入。",
+      sign_in_again: "重新登入一次，就看得到用量。",
+      offline: "現在連不上平台，數字可能不是最新的。",
+    }[s.usage_error];
+    const items = problem ? [p(problem, "warn")] : [];
+    if (problem && s.usage_error !== "offline") items.push(doing(s, "重新登入", "setup", {}, ""));
+    if (u) {
+      items.push(p(u.headline, "big"));
+      if (u.percent !== null) {
+        const fill = el("div", { className: u.percent >= 100 ? "full" : u.percent >= 80 ? "high" : "" });
+        fill.style.width = `${Math.min(100, u.percent)}%`;
+        items.push(el("div", { className: "bar" }, fill));
+      }
+      items.push(p(u.detail));
+      if (u.slowed) items.push(p("你這一小時用得非常快，每次呼叫會多等幾秒。用量降下來就會自動恢復。", "warn"));
+      if (u.models.length) {
+        items.push(el("details", {}, el("summary", { textContent: "用在哪些模型" }),
+          el("ul", {}, ...u.models.map((m) => el("li", {}, el("span", { textContent: m.name }), el("span", { textContent: `${m.percent}%` }))))));
+      }
+      if (u.expires_at) items.push(p(`公用電腦：${time(u.expires_at)} 自動登出。`, "small"));
+    }
+    if (s.account === "own") items.push(p("你自己帳號的用量，請在 Codex 裡查看。", "small"));
+    const at = s.usage_at ? `${time(s.usage_at * 1000)} 更新` : "";
+    items.push(el("div", { className: "row" }, button("更新", () => send("refresh")), button("在平台看詳細", () => { send("platform"); })), p(at, "small"));
+    return items;
+  }
+  const time = (t) => new Date(t).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+  function settings(s) {
+    const items = [];
+    if (error) items.push(p(error, "warn"));
+    if (s.newer) items.push(p("有新版。下載後點兩下，就會取代現在這一版。"), button("下載新版", () => send("download"), "go"));
+    if (!s.installed) {
+      items.push(p("加上桌面和開始功能表的捷徑，之後不必再找下載的檔案。"), button("加上捷徑", () => send("install")));
+    }
+    if (s.usage?.computer === "public" && !s.autostart) {
+      items.push(p("這是公用電腦，所以不提供開機時自動待命。", "small"));
+    } else {
+      const box = el("input", { type: "checkbox", checked: s.autostart, onchange: (ev) => send("autostart", { on: ev.currentTarget.checked }) });
+      items.push(el("label", {}, box, "開機後自動在右下角待命，用量快滿時通知我"));
+    }
+    if (s.installed) items.push(el("div", { className: "row" }, button("移除捷徑與自動待命", () => send("uninstall"))));
+    return items;
+  }
+
+  // Redraw a part only when what it shows has changed, so that nothing jumps
+  // while someone is reading or about to press.
+  function draw(id, s, parts, force) {
+    const key = JSON.stringify(s);
+    if (!force && shown[id] === key) return;
+    shown[id] = key;
+    const open = [...$(id).querySelectorAll("details")].map((d) => d.open);
+    $(id).replaceChildren(...parts);
+    $(id).querySelectorAll("details").forEach((d, i) => { d.open = open[i] ?? false; });
+  }
+  function show(s, force = false) {
+    const known = Boolean(s.usage || s.usage_error);
+    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known], account(s), force);
+    $("use").hidden = !known;
+    if (known) draw("numbers", [s.usage, s.usage_at, s.usage_error, s.account, s.running], numbers(s), force);
+    $("more").hidden = false;
+    draw("settings", [s.installed, s.autostart, s.newer, s.usage?.computer, error], settings(s), force);
   }
   function ended() {
     gone = true;
-    $("title").textContent = "設定程式已經結束";
-    $("text").textContent = "如果還沒完成，請再點兩下剛才下載的檔案。";
-    $("buttons").replaceChildren();
+    $("account").replaceChildren(el("h1", { textContent: "程式已經結束" }), p("請從桌面捷徑，或再點兩下下載的檔案重新打開。"));
+    $("use").hidden = $("more").hidden = $("foot").hidden = true;
   }
-  const realSend = send;
-  send = (action, force) => { last = action; return realSend(action, force); };
 
   (async function poll() {
-    while (!gone) {
-      try { show(await (await fetch("state")).json()); } catch { ended(); }
+    for (let first = true; !gone; first = false) {
+      try {
+        const s = await (await fetch("state")).json();
+        show(s);
+        if (first && Date.now() / 1000 - s.usage_at > 120) send("refresh");
+      } catch { ended(); }
       await new Promise((r) => setTimeout(r, 1500));
     }
   })();
