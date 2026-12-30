@@ -136,6 +136,7 @@ func (s *Setup) Begin() {
 	case installed == "" && usable:
 		s.goOn(true)
 	case usable && older(installed, pack.Version):
+		s.offerCleanup()
 		s.ask("ask_update")
 	case installed != "" && s.account() == "none":
 		s.goOn(false)
@@ -144,6 +145,11 @@ func (s *Setup) Begin() {
 
 // Continue is the answer to that question.
 func (s *Setup) Continue(update bool) {
+	if !update {
+		s.mu.Lock()
+		s.state.Cleanup = nil
+		s.mu.Unlock()
+	}
 	if !update && s.account() != "none" {
 		s.set("ready", "")
 		return
@@ -153,21 +159,27 @@ func (s *Setup) Continue(update bool) {
 
 // goOn installs or updates, then signs in where nobody is: it never replaces an account.
 func (s *Setup) goOn(install bool) {
+	if install {
+		s.offerCleanup()
+	}
 	s.run(func(ctx context.Context) (message string, err error) {
-		reopen, gone := false, ""
+		reopen := false
 		if install {
 			if message, reopen, err = s.getCodex(ctx); err != nil {
 				return "", err
 			}
-			gone = s.discard()
 		}
 		if s.account() == "none" {
 			reopen = true
-			if message, err = s.setUp(); err != nil {
+			message, err = s.setUp()
+		}
+		if install { // last, so that there is time to say no
+			gone := s.discard()
+			if err != nil {
 				return "", errors.New(err.Error() + gone)
 			}
+			message += gone
 		}
-		message += gone
 		if err == nil {
 			s.Plugins(false, time.Minute)
 		}
@@ -178,11 +190,10 @@ func (s *Setup) goOn(install bool) {
 	})
 }
 
-// discard deletes the big installer once it has put Codex on this computer, and
-// says so. Not from another drive or a folder for everyone: others may need it.
-func (s *Setup) discard() string {
-	note := filepath.Join(s.data, "source.txt")
-	b, _ := os.ReadFile(note)
+// deletable is the big installer that was opened, if it may go once it has done its
+// work. Not from another drive or a folder for everyone: others may need it.
+func (s *Setup) deletable() string {
+	b, _ := os.ReadFile(filepath.Join(s.data, "source.txt"))
 	file := string(b)
 	if !hasPackage(file) || !strings.EqualFold(filepath.VolumeName(file), filepath.VolumeName(s.data)) {
 		return ""
@@ -192,13 +203,44 @@ func (s *Setup) discard() string {
 			return ""
 		}
 	}
-	if s.desk.Install() != nil { // or there would be no way back to the helper
+	return file
+}
+
+// offerCleanup puts the tick there, unless the person has already answered.
+func (s *Setup) offerCleanup() {
+	may, yes := s.deletable() != "", true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !may {
+		s.state.Cleanup = nil
+	} else if s.state.Cleanup == nil {
+		s.state.Cleanup = &yes
+	}
+}
+
+// Cleanup is the person's answer; it counts until the very end.
+func (s *Setup) Cleanup(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Cleanup != nil {
+		s.state.Cleanup = &on
+	}
+}
+
+// discard deletes the installer if that is wanted, and says so.
+func (s *Setup) discard() string {
+	s.mu.Lock()
+	wanted := s.state.Cleanup != nil && *s.state.Cleanup
+	s.state.Cleanup = nil
+	s.mu.Unlock()
+	file := s.deletable()
+	if !wanted || file == "" || s.desk.Install() != nil { // without a shortcut there is no way back here
 		return ""
 	}
 	for range 10 { // the program that was opened may still be ending
 		if os.Remove(file) == nil {
-			_ = os.Remove(note)
-			return "下載的安裝檔已自動刪除，之後請從桌面的「Codex 小幫手」打開。"
+			_ = os.Remove(filepath.Join(s.data, "source.txt"))
+			return "下載的安裝檔已刪除，之後請從桌面的「Codex 小幫手」打開。"
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

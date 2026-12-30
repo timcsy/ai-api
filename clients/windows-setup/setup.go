@@ -59,6 +59,7 @@ type State struct {
 	Autostart  bool            `json:"autostart"`
 	Newer      string          `json:"newer"`
 	Codex      Codex           `json:"codex"`
+	Cleanup    *bool           `json:"cleanup"` // delete the installer afterwards? null: not a question here
 }
 
 func (s State) busy() bool {

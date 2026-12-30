@@ -87,6 +87,13 @@
     return items;
   }
 
+  // Only while the installer that was opened is at work; it can be deleted then.
+  function cleanup(s) {
+    if (s.cleanup === null) return [];
+    const box = el("input", { type: "checkbox", checked: s.cleanup, onchange: (ev) => send("cleanup", { on: ev.currentTarget.checked }) });
+    return [el("label", {}, box, "完成後刪除下載的安裝檔")];
+  }
+
   function account(s) {
     const name = { platform: `本平台${s.usage?.name ? `（${s.usage.name}）` : ""}`, own: "你自己的帳號", none: "還沒有登入" }[s.account];
     const title = (t) => el("h1", { textContent: t });
@@ -196,7 +203,7 @@
   }
   function show(s, force = false) {
     const known = Boolean(s.usage || s.usage_error);
-    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known, s.codex.installed, s.codex.done], account(s), force);
+    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known, s.codex.installed, s.codex.done, s.cleanup], [...account(s), ...cleanup(s)], force);
     if (s.step === "ask_update" && document.activeElement === document.body) $("account").querySelector(".go").focus(); // Enter says yes
     // Without Codex there is one thing to do first, so it goes to the top.
     $("app").hidden = busy(s) || s.step === "ask_update" || (!s.codex.installed && s.step === "failed" && last?.action === "get-codex");

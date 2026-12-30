@@ -15,7 +15,7 @@ const usage = {
 };
 const base = {
   step: "ready", message: "", running: false, account: "platform", own_saved: true, usage, usage_error: "",
-  usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "",
+  usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "", cleanup: null,
   codex: { installed: "26.1.0.0", latest: "26.1.0.0", behind: false, pack: null, done: 0, total: 0 },
 };
 type State = Record<string, unknown>;
@@ -159,5 +159,22 @@ describe("Codex helper window", () => {
     await no.ready("要更新 Codex 嗎？");
     no.press("先不要");
     await vi.waitFor(() => expect(no.sent).toEqual([{ action: "continue", on: false }]));
+  });
+
+  it("offers to delete the installer, ticked, only while it is at work", async () => {
+    const box = (page: ReturnType<typeof open>) => page.doc.querySelector<HTMLInputElement>("#account input[type=checkbox]");
+    const page = open({ step: "installing", cleanup: true }, (s) => ({ cleanup: s.on }));
+    await page.ready("完成後刪除下載的安裝檔");
+    expect(box(page)!.checked).toBe(true);
+    const before = box(page)!;
+    before.click();
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "cleanup", on: false }]));
+    await vi.waitFor(() => expect(box(page)).not.toBe(before)); // drawn from the answer
+    expect(box(page)!.checked).toBe(false);
+
+    dom!.window.close();
+    const usual = open({});
+    await usual.ready("本平台");
+    expect(box(usual)).toBeNull();
   });
 });

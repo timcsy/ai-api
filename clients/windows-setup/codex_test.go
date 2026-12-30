@@ -448,6 +448,26 @@ func TestKeepsTheInstallerUnlessItDidItsWorkHere(t *testing.T) {
 	t.Run("not installed", func(t *testing.T) {
 		try(t, oneFile(t), func(_ *Setup, d *fakeDesktop) { d.refuse = errors.New("no") })
 	})
+	t.Run("unticked", func(t *testing.T) {
+		p := newPlatform(t, "authorization_pending", "ok")
+		s, d := newTestSetup(t, p.URL)
+		s.official = "http://127.0.0.1:1/"
+		d.version = "26.1.0.0"
+		file := oneFile(t)
+		s.started(file)
+		s.Begin()
+		if st := s.State(); st.Cleanup == nil || !*st.Cleanup {
+			t.Fatal("not ticked at first")
+		}
+		s.Cleanup(false)
+		s.Continue(true)
+		if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || st.Cleanup != nil {
+			t.Fatalf("%+v", st)
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Error("deleted")
+		}
+	})
 	t.Run("no other way to open the helper", func(t *testing.T) {
 		try(t, oneFile(t), func(_ *Setup, d *fakeDesktop) { d.noShortcut = true })
 	})

@@ -210,6 +210,7 @@ func (s *Setup) GetCodex(closeIt bool) {
 		s.ask("close_codex")
 		return
 	}
+	s.offerCleanup()
 	s.run(func(ctx context.Context) (string, error) {
 		message, reopen, err := s.getCodex(ctx)
 		if err == nil {
