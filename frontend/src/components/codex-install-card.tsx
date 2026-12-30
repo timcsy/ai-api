@@ -58,6 +58,10 @@ function More({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
+function Step({ children }: { children: React.ReactNode }) {
+  return <p className="pt-2 font-medium text-foreground first:pt-0">{children}</p>;
+}
+
 function Command({ text, copied }: { text: string; copied: string }) {
   const { toast } = useToast();
   return (
@@ -151,6 +155,10 @@ export function CodexInstallCard({ baseUrl, children }: { baseUrl: string; child
           </div>
         )}
 
+        <p className="text-sm text-muted-foreground">
+          已經裝過 Codex 也可以直接安裝，原本的設定會先備份。編輯器（VS Code、Cursor、JetBrains）裡的 Codex 會一起切換，網頁版不適用。
+        </p>
+
         <div className="divide-y border-t">
           {program && (
             <More title="要裝很多台電腦">
@@ -165,38 +173,38 @@ export function CodexInstallCard({ baseUrl, children }: { baseUrl: string; child
               </p>
             </More>
           )}
-          {program && <More title="不用小幫手，改用一行指令">{command}</More>}
-          <More title="已經裝過 Codex？">
-            <p>
-              可以直接安裝，原本的設定和登入會先備份。改用本平台後，桌面 App 和編輯器（VS Code、Cursor、JetBrains）的 Codex
-              會一起切換，免再設定。網頁版 Codex 不適用。
-            </p>
-            <p className="pt-1 font-medium text-foreground">換回原本的設定</p>
-            <p>先完全關閉 Codex，再執行：</p>
-            <Command text={run("codex-restore")} copied="已複製還原指令" />
-          </More>
-          <More title="進階">
-            <p className="font-medium text-foreground">指令列版（CLI）</p>
-            {windows ? (
-              <p>
-                先執行 <code>$env:CODEX_WITH_CLI=&apos;1&apos;</code>，再執行上面的一行指令。
-              </p>
-            ) : (
-              <Command text={`${run("codex")} -s -- --cli`} copied="已複製安裝指令" />
-            )}
-            <p>這會先備份，再把 Codex 重設為乾淨的平台設定，並取代目前的登入。</p>
-            {children}
+          <More title={program ? "小幫手不能用？改用指令" : "其他指令"}>
             {program && (
               <>
-                <p className="pt-2 font-medium text-foreground">確認檔案沒有被換過</p>
-                <p>
-                  在 PowerShell 執行 <code>Get-FileHash 檔案路徑</code>，結果應該等於（不分大小寫）：
-                </p>
-                <code className="block break-all text-xs">小幫手：{program.sha256}</code>
-                {program.full && <code className="block break-all text-xs">壓縮檔：{program.full.sha256}</code>}
+                <Step>安裝並連線到本平台</Step>
+                {command}
               </>
             )}
+            <Step>換回原本的設定</Step>
+            <Command text={run("codex-restore")} copied="已複製還原指令" />
+            <p>安裝前的設定和登入都有備份，這會把它們放回來。執行前也要先完全關閉 Codex。</p>
+            <Step>安裝指令列版（CLI）</Step>
+            <Command
+              text={windows ? `$env:CODEX_WITH_CLI='1'; ${run("codex")}` : `${run("codex")} -s -- --cli`}
+              copied="已複製安裝指令"
+            />
+            <p>多數人不需要。這會先備份，再把 Codex 重設為乾淨的平台設定，並取代目前的登入。</p>
           </More>
+          {(children || program) && (
+            <More title="進階">
+              {children}
+              {program && (
+                <>
+                  <Step>確認檔案沒有被換過</Step>
+                  <p>
+                    在 PowerShell 執行 <code>Get-FileHash 檔案路徑</code>，結果應該等於（不分大小寫）：
+                  </p>
+                  <code className="block break-all text-xs">小幫手：{program.sha256}</code>
+                  {program.full && <code className="block break-all text-xs">壓縮檔：{program.full.sha256}</code>}
+                </>
+              )}
+            </More>
+          )}
         </div>
         <a
           href="https://developers.openai.com/codex"

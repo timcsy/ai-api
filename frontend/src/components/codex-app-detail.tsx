@@ -80,7 +80,7 @@ export function CodexAppDetail() {
       <CodexInstallCard baseUrl={baseUrl}>
         {agentModels.length > 0 && (
           <>
-            <p className="pt-2 font-medium text-foreground">自己建立金鑰</p>
+            <p className="font-medium text-foreground">自己建立金鑰</p>
             <p>用上面的方式安裝會自動建立，通常不需要。</p>
             <Button size="sm" variant="outline" onClick={openCreate}>
               為 Codex 建金鑰

@@ -35,11 +35,11 @@ describe("<CodexInstallCard />", () => {
     expect(screen.getByRole("link", { name: "打包下載" })).toHaveAttribute("href", PROGRAM.full.url);
     // The rest waits until it is asked for.
     for (const d of document.querySelectorAll("details")) expect(d.open).toBe(false);
-    expect(screen.getByText(/codex\.ps1 \| iex/).closest("details")).not.toBeNull();
+    expect(screen.getAllByText(/codex\.ps1 \| iex/)[0]!.closest("details")).not.toBeNull();
     expect(screen.getByText(/還沒有數位簽章/)).toBeInTheDocument();
     expect(screen.getByText(`小幫手：${PROGRAM.sha256}`)).toBeInTheDocument();
     // The one-line command stays as the other way.
-    expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
+    expect(screen.getAllByText(/codex\.ps1 \| iex/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "macOS / Linux" }));
     expect(screen.queryByRole("link", { name: "下載 Codex 小幫手" })).not.toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe("<CodexInstallCard />", () => {
     show();
     await user.click(screen.getByRole("button", { name: "Windows" }));
     expect(screen.queryByRole("link", { name: "下載 Codex 小幫手" })).not.toBeInTheDocument();
-    expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
+    expect(screen.getAllByText(/codex\.ps1 \| iex/).length).toBeGreaterThan(0);
   });
 
   it("shows the per-OS one-line command and copies it", async () => {
@@ -89,17 +89,18 @@ describe("<CodexInstallCard />", () => {
     expect(screen.getAllByText(/命令提示字元/).length).toBeGreaterThan(0);
   });
 
-  it("explains what happens for members who already have Codex installed", async () => {
+  it("keeps every command in one place, for when the program cannot be used", async () => {
     const user = userEvent.setup();
-    show();
-    // The note is collapsed behind a summary; expand it.
-    await user.click(screen.getByText(/已經裝過 Codex/));
-    // Phase 052: CLI now resets to a clean platform config (prior settings backed up).
-    expect(screen.getByText(/重設為乾淨的平台設定/)).toBeInTheDocument();
-    // Phase 27: desktop App is now ✓ via shared config (免再設定), not "不建議".
-    expect(screen.getByText(/桌面 App 和編輯器/)).toBeInTheDocument();
-    expect(screen.getAllByText(/免再設定/).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/不建議/)).not.toBeInTheDocument();
+    show(PROGRAM);
+    await user.click(screen.getByRole("button", { name: "Windows" }));
+    const place = (await screen.findByText("小幫手不能用？改用指令")).closest("details")!;
+    expect([...place.querySelectorAll("code")].map((c) => c.textContent)).toEqual([
+      "irm https://ai.example.com/install/codex.ps1 | iex",
+      "irm https://ai.example.com/install/codex-restore.ps1 | iex",
+      "$env:CODEX_WITH_CLI='1'; irm https://ai.example.com/install/codex.ps1 | iex",
+    ]);
+    expect(screen.getAllByText(/\| iex/).every((c) => place.contains(c))).toBe(true);
+    expect(screen.getByText(/已經裝過 Codex 也可以直接安裝/)).toBeVisible();
   });
 
   it("links to the official Codex docs", () => {
