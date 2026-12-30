@@ -30,22 +30,25 @@ describe("<CodexInstallCard />", () => {
     const user = userEvent.setup();
     show(PROGRAM);
     await user.click(screen.getByRole("button", { name: "Windows" }));
-    expect(await screen.findByRole("link", { name: /下載小幫手/ })).toHaveAttribute("href", PROGRAM.url);
-    expect(screen.getByRole("link", { name: /^下載 Codex/ })).toHaveAttribute("href", PROGRAM.codex);
-    expect(screen.getByRole("link", { name: "下載壓縮檔（約 856 MB）" })).toHaveAttribute("href", PROGRAM.full.url);
+    expect(await screen.findByRole("link", { name: "下載 Codex 小幫手" })).toHaveAttribute("href", PROGRAM.url);
+    expect(screen.getByRole("link", { name: "下載 Codex 安裝檔" })).toHaveAttribute("href", PROGRAM.codex);
+    expect(screen.getByRole("link", { name: "打包下載" })).toHaveAttribute("href", PROGRAM.full.url);
+    // The rest waits until it is asked for.
+    for (const d of document.querySelectorAll("details")) expect(d.open).toBe(false);
+    expect(screen.getByText(/codex\.ps1 \| iex/).closest("details")).not.toBeNull();
     expect(screen.getByText(/還沒有數位簽章/)).toBeInTheDocument();
     expect(screen.getByText(`小幫手：${PROGRAM.sha256}`)).toBeInTheDocument();
     // The one-line command stays as the other way.
     expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "macOS / Linux" }));
-    expect(screen.queryByRole("link", { name: /下載小幫手/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "下載 Codex 小幫手" })).not.toBeInTheDocument();
   });
 
   it("offers no program where there is none", async () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByRole("button", { name: "Windows" }));
-    expect(screen.queryByRole("link", { name: /下載小幫手/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "下載 Codex 小幫手" })).not.toBeInTheDocument();
     expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
   });
 
@@ -94,7 +97,7 @@ describe("<CodexInstallCard />", () => {
     // Phase 052: CLI now resets to a clean platform config (prior settings backed up).
     expect(screen.getByText(/重設為乾淨的平台設定/)).toBeInTheDocument();
     // Phase 27: desktop App is now ✓ via shared config (免再設定), not "不建議".
-    expect(screen.getByText(/Codex 桌面 App/)).toBeInTheDocument();
+    expect(screen.getByText(/桌面 App 和編輯器/)).toBeInTheDocument();
     expect(screen.getAllByText(/免再設定/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/不建議/)).not.toBeInTheDocument();
   });

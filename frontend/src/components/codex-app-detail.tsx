@@ -11,9 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -74,30 +72,22 @@ export function CodexAppDetail() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">接上你的金鑰</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {myModels.isSuccess && agentModels.length === 0 ? (
-            <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-              你目前沒有可用於 Codex 的模型（需要 Agent 相容的模型）。
-              請聯絡管理員開放。
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="default">可用</Badge>
-              <span className="text-sm text-muted-foreground">
-                你有 {agentModels.length} 個 Agent 相容的模型可用於 Codex。
-              </span>
-              <Button size="sm" className="ml-auto" onClick={openCreate}>
-                為 Codex 建金鑰
-              </Button>
-            </div>
-          )}
-          <CodexInstallCard baseUrl={baseUrl} />
-        </CardContent>
-      </Card>
+      {myModels.isSuccess && agentModels.length === 0 && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          你目前沒有可用於 Codex 的模型，請聯絡管理員開放。
+        </div>
+      )}
+      <CodexInstallCard baseUrl={baseUrl}>
+        {agentModels.length > 0 && (
+          <>
+            <p className="pt-2 font-medium text-foreground">自己建立金鑰</p>
+            <p>用上面的方式安裝會自動建立，通常不需要。</p>
+            <Button size="sm" variant="outline" onClick={openCreate}>
+              為 Codex 建金鑰
+            </Button>
+          </>
+        )}
+      </CodexInstallCard>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
