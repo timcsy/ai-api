@@ -28,7 +28,7 @@ const (
 	codexPublisher = "CN=50BDFD77-8903-4850-9FFE-6E8522F64D5B"
 	codexFamily    = codexName + "_2p2nqsd0c76g0"
 
-	packFolder = "Codex 上課安裝包"
+	packFolder = "Codex 安裝包"
 	lagging    = 7 * 24 * time.Hour // Codex updates itself; longer means it cannot
 )
 
@@ -429,30 +429,30 @@ func (s *Setup) MakePack() {
 			return "", err
 		}
 		note := "\ufeff" + strings.ReplaceAll(packNote, "\n", "\r\n")
-		if errors.Join(writeFile(filepath.Join(dir, "Codex 小幫手.exe"), program), writeFile(filepath.Join(dir, "老師請看.txt"), []byte(note))) != nil {
+		if errors.Join(writeFile(filepath.Join(dir, "Codex 小幫手.exe"), program), writeFile(filepath.Join(dir, "說明.txt"), []byte(note))) != nil {
 			return "", errors.New("無法寫入「下載」資料夾，請確認磁碟還有空間。")
 		}
 		_ = s.desk.OpenURL(dir)
-		return "上課用安裝包準備好了，在「下載」裡的「" + packFolder + "」。請把整個資料夾派發給學生。", nil
+		return "安裝包準備好了，在「下載」裡的「" + packFolder + "」。請把整個資料夾傳到每台電腦。", nil
 	})
 }
 
-const packNote = `Codex 上課安裝包
+const packNote = `Codex 安裝包
 
-1. 用廣播軟體把「整個資料夾」派發到學生電腦，不要只傳其中一個檔案。
-2. 請學生點兩下「Codex 小幫手」，按「安裝 Codex」，Windows 詢問時按「是」。
+1. 用廣播軟體或隨身碟，把「整個資料夾」傳到每台電腦，不要只傳其中一個檔案。
+2. 點兩下「Codex 小幫手」，按「安裝 Codex」，Windows 詢問時按「是」。
    安裝檔已經在資料夾裡，不會再從網路下載。
-3. 裝好後，學生按「登入本平台」。
+3. 裝好後，按「登入本平台」。
 
 安裝需要系統管理員權限，這是 Windows 對 Codex 的要求。
-學生帳號沒有權限時，如果廣播軟體能以系統管理員執行程式，可以替全班安裝，學生不必按任何東西：
+使用電腦的人沒有權限時，如果廣播軟體能以系統管理員執行程式，可以一次替所有電腦安裝，使用者不必按任何東西：
 
    "Codex 小幫手.exe" --install-codex
 
-之後學生打開小幫手就能登入。
+之後使用者打開小幫手就能登入。
 
 電腦有還原系統時，建議把 Codex 裝進還原點並定期更新，否則每次開機都會回到舊版，再各自下載更新。
-上課前按一次「準備上課用安裝包」，就會換成最新版。
+使用前再按一次「準備安裝包」，就會換成最新版。
 `
 
 func (s *Setup) Stop() {

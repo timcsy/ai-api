@@ -178,7 +178,7 @@ func (d *windowsDesktop) InstallCodex(path, license string) error {
 	const cancelled = syscall.Errno(1223)
 	switch {
 	case errors.Is(err, cancelled):
-		return errors.New("Windows 詢問時沒有按「是」，所以沒有安裝。需要系統管理員權限；如果這是學校電腦，請老師協助。")
+		return errors.New("Windows 詢問時沒有按「是」，所以沒有安裝。需要系統管理員權限；如果這不是你自己的電腦，請管理電腦的人協助。")
 	case err != nil:
 		return fmt.Errorf("無法開始安裝：%w", err)
 	}
@@ -190,7 +190,7 @@ func explain(code uint32) error {
 	case 0, 3010: // 3010: done, a restart is advised
 		return nil
 	case exitNoAdmin:
-		return errors.New("這個帳號沒有系統管理員權限，不能安裝 Codex。如果這是學校電腦，請老師協助。")
+		return errors.New("這個帳號沒有系統管理員權限，不能安裝 Codex。如果這不是你自己的電腦，請管理電腦的人協助。")
 	case exitNoPackage, exitRefused:
 		return errors.New("安裝檔沒有通過檢查，所以沒有安裝。")
 	case 112, 0x80070070:

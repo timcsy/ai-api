@@ -141,7 +141,7 @@ describe("Codex helper window", () => {
     const page = open({ running: true, codex: { ...base.codex, latest: "26.2.0.0", behind: true } });
     await page.ready("最新是 26.2.0.0");
     page.press("關閉 Codex 並更新");
-    page.press("準備上課用安裝包");
+    page.press("準備安裝包");
     await vi.waitFor(() => expect(page.sent).toEqual([{ action: "get-codex", close: true }, { action: "pack" }]));
   });
 });
