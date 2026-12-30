@@ -2,6 +2,7 @@ name: Codex package (experiment)
 on:
   push:
     branches: [069-codex-install]
+    paths: [.github/workflows/codex-package-try.yml]
 permissions:
   contents: read
 jobs:
@@ -13,36 +14,21 @@ jobs:
         run: |
           $u = "https://persistent.oaistatic.com/codex-app-prod"
           $d = "C:\pack"; mkdir $d | Out-Null
-          curl.exe -sS -A codex-helper -o $d\c.msix $u/ChatGPT-x64.msix -w "%{time_total}s`n"
+          curl.exe -sS -A codex-helper -o $d\c.msix $u/ChatGPT-x64.msix
           curl.exe -sS -A codex-helper -o $d\l.xml $u/ChatGPT-License.xml
-          Get-FileHash $d\c.msix | fl Hash
-          Get-AuthenticodeSignature $d\c.msix | fl Status, SignerCertificate
-          $t = Get-Date
-          dism.exe /Online /Add-ProvisionedAppxPackage /PackagePath:$d\c.msix /LicensePath:$d\l.xml /Region:all
-          "dism exit $LASTEXITCODE $((Get-Date) - $t)"
-          "after provisioning, this user:"; Get-AppxPackage OpenAI.Codex | fl PackageFullName, Status
-          $t = Get-Date
-          try { Add-AppxPackage -RegisterByFamilyName -MainPackage OpenAI.Codex_2p2nqsd0c76g0; "registered $((Get-Date) - $t)" } catch { "register failed: $_" }
-          Get-AppxPackage OpenAI.Codex | fl PackageFullName, Status, InstallLocation
-          # An ordinary account that was already signed in when an administrator installed it.
-          $p = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())".Substring(0,20) -AsPlainText -Force
-          New-LocalUser student -Password $p | Out-Null
-          Add-LocalGroupMember Users student -ErrorAction SilentlyContinue
-          icacls $d /grant "Users:(OI)(CI)F" | Out-Null
-          Set-Content $d\s.ps1 @'
-          Start-Transcript C:\pack\student.txt
-          whoami /groups | findstr /i "admin label"
-          "before:"; Get-AppxPackage OpenAI.Codex | fl PackageFullName
-          try { Add-AppxPackage -RegisterByFamilyName -MainPackage OpenAI.Codex_2p2nqsd0c76g0; "registered" } catch { "register failed: $_" }
-          Get-AppxPackage OpenAI.Codex | fl PackageFullName, Status
-          "direct:"; try { Add-AppxPackage C:\pack\c.msix; "ok" } catch { "direct failed: $_" }
-          Stop-Transcript
-          '@
-          $c = New-Object pscredential "$env:COMPUTERNAME\student", $p
-          Start-Process powershell -Credential $c -WorkingDirectory C:\ -LoadUserProfile -Wait -ArgumentList "-ExecutionPolicy Bypass -File $d\s.ps1"
-          Get-Content $d\student.txt
-          Get-Service *Codex* | ft Name, Status, StartType
-          Start-Process "shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"; Start-Sleep 15
-          Get-Process | ? Path -like "*OpenAI.Codex_*" | ft ProcessName, Id, MainWindowTitle, Path -AutoSize
-          Get-ChildItem Env:PROCESSOR*
+          $s = Get-AuthenticodeSignature $d\c.msix
+          "$($s.Status) signer=$($s.SignerCertificate.Subject) issuer=$($s.SignerCertificate.Issuer)"
+          "timestamp: $($s.TimeStamperCertificate.Subject) until $($s.TimeStamperCertificate.NotAfter)"
+          Stop-Service w32time -ErrorAction SilentlyContinue
+          Set-Date (Get-Date).AddDays(60)
+          Copy-Item $d\c.msix $d\later.msix
+          "60 days later: $((Get-AuthenticodeSignature $d\later.msix).Status)"
+          dism.exe /Online /Add-ProvisionedAppxPackage /PackagePath:$d\later.msix /LicensePath:$d\l.xml /Region:all
+          "dism exit $LASTEXITCODE"
+          "again:"; dism.exe /Online /Add-ProvisionedAppxPackage /PackagePath:$d\later.msix /LicensePath:$d\l.xml /Region:all | select -last 3
+          "dism exit $LASTEXITCODE"
+          Set-Date (Get-Date).AddDays(-60)
+          # A single changed byte.
+          $f = [IO.File]::Open("$d\later.msix", "Open", "ReadWrite"); $f.Position = 400000000; $b = $f.ReadByte(); $f.Position = 400000000; $f.WriteByte($b -bxor 1); $f.Close()
+          "changed: $((Get-AuthenticodeSignature $d\later.msix).Status)"
           exit 0
