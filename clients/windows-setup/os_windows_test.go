@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -134,5 +135,21 @@ func TestTrayDataHasTheSizeWindowsExpects(t *testing.T) {
 	}
 	if loadIcon() == 0 {
 		t.Error("no icon")
+	}
+}
+
+func TestWindowsAcceptsTheNotification(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	bar := &tray{}
+	bar.start()
+	defer bar.shell(2)
+	if !bar.shown {
+		t.Skip("no taskbar here")
+	}
+	bar.notes = [][2]string{{"標題", "內容"}}
+	bar.handle(bar.hwnd, msgNotify, 0, 0)
+	if !bar.shown {
+		t.Error("refused")
 	}
 }

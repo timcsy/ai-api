@@ -38,6 +38,7 @@ type tray struct {
 	notes   [][2]string
 	hwnd    uintptr
 	data    notifyIconData
+	shown   bool    // Windows accepted the last request
 	created uintptr // message: Explorer restarted, show the icon again
 }
 
@@ -108,7 +109,8 @@ func (t *tray) start() {
 // shell: 0 add, 1 change, 2 remove.
 func (t *tray) shell(what uintptr) bool {
 	r, _, _ := shell32.NewProc("Shell_NotifyIconW").Call(what, uintptr(unsafe.Pointer(&t.data)))
-	return r != 0
+	t.shown = r != 0
+	return t.shown
 }
 
 func (t *tray) handle(hwnd, id, wParam, lParam uintptr) uintptr {
