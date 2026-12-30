@@ -1,0 +1,48 @@
+name: Codex package (experiment)
+on:
+  push:
+    branches: [069-codex-install]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - shell: powershell
+        run: |
+          $u = "https://persistent.oaistatic.com/codex-app-prod"
+          $d = "C:\pack"; mkdir $d | Out-Null
+          curl.exe -sS -A codex-helper -o $d\c.msix $u/ChatGPT-x64.msix -w "%{time_total}s`n"
+          curl.exe -sS -A codex-helper -o $d\l.xml $u/ChatGPT-License.xml
+          Get-FileHash $d\c.msix | fl Hash
+          Get-AuthenticodeSignature $d\c.msix | fl Status, SignerCertificate
+          $t = Get-Date
+          dism.exe /Online /Add-ProvisionedAppxPackage /PackagePath:$d\c.msix /LicensePath:$d\l.xml /Region:all
+          "dism exit $LASTEXITCODE $((Get-Date) - $t)"
+          "after provisioning, this user:"; Get-AppxPackage OpenAI.Codex | fl PackageFullName, Status
+          $t = Get-Date
+          try { Add-AppxPackage -RegisterByFamilyName -MainPackage OpenAI.Codex_2p2nqsd0c76g0; "registered $((Get-Date) - $t)" } catch { "register failed: $_" }
+          Get-AppxPackage OpenAI.Codex | fl PackageFullName, Status, InstallLocation
+          # An ordinary account that was already signed in when an administrator installed it.
+          $p = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())".Substring(0,20) -AsPlainText -Force
+          New-LocalUser student -Password $p | Out-Null
+          Add-LocalGroupMember Users student -ErrorAction SilentlyContinue
+          icacls $d /grant "Users:(OI)(CI)F" | Out-Null
+          Set-Content $d\s.ps1 @'
+          Start-Transcript C:\pack\student.txt
+          whoami /groups | findstr /i "admin label"
+          "before:"; Get-AppxPackage OpenAI.Codex | fl PackageFullName
+          try { Add-AppxPackage -RegisterByFamilyName -MainPackage OpenAI.Codex_2p2nqsd0c76g0; "registered" } catch { "register failed: $_" }
+          Get-AppxPackage OpenAI.Codex | fl PackageFullName, Status
+          "direct:"; try { Add-AppxPackage C:\pack\c.msix; "ok" } catch { "direct failed: $_" }
+          Stop-Transcript
+          '@
+          $c = New-Object pscredential "$env:COMPUTERNAME\student", $p
+          Start-Process powershell -Credential $c -WorkingDirectory C:\ -LoadUserProfile -Wait -ArgumentList "-ExecutionPolicy Bypass -File $d\s.ps1"
+          Get-Content $d\student.txt
+          Get-Service *Codex* | ft Name, Status, StartType
+          Start-Process "shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"; Start-Sleep 15
+          Get-Process | ? Path -like "*OpenAI.Codex_*" | ft ProcessName, Id, MainWindowTitle, Path -AutoSize
+          Get-ChildItem Env:PROCESSOR*
+          exit 0
