@@ -84,7 +84,7 @@ func tasks(t *testing.T) []int {
 }
 
 func TestShortcutOpensTheProgram(t *testing.T) {
-	path := filepath.Join(t.TempDir(), appName+".lnk")
+	path := filepath.Join(t.TempDir(), "helper.lnk") // the reader below cannot open other names
 	target := os.Args[0]
 	if err := makeShortcut(path, target, trayOnly); err != nil {
 		t.Fatal(err)

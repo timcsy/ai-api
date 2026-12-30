@@ -31,6 +31,9 @@ function Shot($name) {
 }
 $p = Start-Process ./helper.exe -PassThru
 foreach ($n in 1..6) { Start-Sleep 3; Shot "start-$n" }
+Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.IntPtr e);'
+[W.K]::keybd_event(0x5B, 0, 0, 0); [W.K]::keybd_event(0x4E, 0, 0, 0); [W.K]::keybd_event(0x4E, 0, 2, 0); [W.K]::keybd_event(0x5B, 0, 2, 0)
+Start-Sleep 3; Shot "notifications"
 Start-Process ./helper.exe; Start-Sleep 3; Shot "second-start"
 Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Format-Table | Out-String | Write-Host
 Write-Host "exited: $($p.HasExited)"
