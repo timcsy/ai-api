@@ -17,6 +17,9 @@ func TestMain(m *testing.M) {
 		time.Sleep(30 * time.Second)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == installOnly {
+		os.Exit(installForAll(os.Args[2:]))
+	}
 	os.Exit(m.Run())
 }
 
@@ -151,5 +154,78 @@ func TestWindowsAcceptsTheNotification(t *testing.T) {
 	bar.handle(bar.hwnd, msgNotify, 0, 0)
 	if !bar.shown {
 		t.Error("refused")
+	}
+}
+
+// The real package from OpenAI, on a computer without Codex: what a teacher and
+// a student do, then what the switch does to the real app.
+func TestRealPackage(t *testing.T) {
+	if os.Getenv("REAL_PACKAGE") == "" {
+		t.Skip("downloads 850 MB and installs Codex")
+	}
+	d := &windowsDesktop{}
+	if v := d.CodexVersion(); v != "" {
+		t.Fatalf("already has %s", v)
+	}
+	teacher := NewSetup("http://127.0.0.1:1", t.TempDir(), t.TempDir(), d)
+	teacher.MakePack()
+	if st := finish(t, teacher); st.Step != "done" {
+		t.Fatalf("pack: %+v", st)
+	}
+	dir := filepath.Join(d.Downloads(), packFolder)
+	path := packages(dir)[0]
+
+	student := NewSetup("http://127.0.0.1:1", t.TempDir(), t.TempDir(), d)
+	student.official = "http://127.0.0.1:1/" // no network
+	student.startedFrom(dir)
+	flip := func() {
+		f, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		b := make([]byte, 1)
+		_, _ = f.ReadAt(b, 400_000_000)
+		b[0] ^= 1
+		_, _ = f.WriteAt(b, 400_000_000)
+	}
+	flip()
+	if code := installForAll([]string{path}); code != exitRefused {
+		t.Fatalf("changed file: %d", code)
+	}
+	student.GetCodex(false)
+	if st := finish(t, student); st.Step != "failed" || d.CodexVersion() != "" {
+		t.Fatalf("changed file: %+v", st)
+	}
+	flip()
+	begun := time.Now()
+	student.GetCodex(false)
+	st := finish(t, student)
+	t.Logf("installed %s in %s", st.Codex.Installed, time.Since(begun).Round(time.Second))
+	if st.Step != "done" || st.Codex.Installed == "" {
+		t.Fatalf("install: %+v", st)
+	}
+
+	for round := range 2 {
+		if err := d.OpenCodex(); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; !d.CodexRunning(); i++ {
+			if i > 60 {
+				t.Fatal("Codex did not start")
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		time.Sleep(8 * time.Second)
+		begun = time.Now()
+		app, err := d.CloseCodex()
+		t.Logf("round %d: closed in %s", round, time.Since(begun).Round(100*time.Millisecond))
+		if !app || err != nil {
+			t.Fatalf("%v %v", app, err)
+		}
+		time.Sleep(3 * time.Second)
+		if d.CodexRunning() {
+			t.Fatalf("came back: %+v", codexProcesses())
+		}
 	}
 }

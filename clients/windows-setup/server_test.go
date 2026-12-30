@@ -67,7 +67,7 @@ func TestWholeFlowThroughThePage(t *testing.T) {
 		if strings.Contains(body, secret) {
 			t.Fatal("the page can see the key")
 		}
-		if strings.Contains(body, `"done"`) {
+		if strings.Contains(body, `"step":"done"`) {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)

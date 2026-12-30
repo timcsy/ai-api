@@ -27,7 +27,15 @@ type Desktop interface {
 	CodexRunning() bool
 	CloseCodex() (appWasOpen bool, err error)
 	OpenCodex() error
-	OpenURL(url string) error
+	OpenURL(url string) error // or a folder
+	Downloads() string
+
+	Machine() string      // x64 or arm64
+	CodexVersion() string // of the desktop app this person has, or empty
+	RegisterCodex() error // gives this person the one the computer has
+	Signed(path string) error
+	InstallCodex(path, license string) error // for the computer; asks for an administrator
+
 	Installed() bool
 	Install() error
 	Uninstall() error
@@ -51,10 +59,15 @@ type State struct {
 	Installed  bool            `json:"installed"`
 	Autostart  bool            `json:"autostart"`
 	Newer      string          `json:"newer"`
+	Codex      Codex           `json:"codex"`
 }
 
 func (s State) busy() bool {
-	return s.Step == "closing" || s.Step == "waiting" || s.Step == "checking"
+	switch s.Step {
+	case "closing", "waiting", "checking", "downloading", "verifying", "installing":
+		return true
+	}
+	return false
 }
 
 type Setup struct {
@@ -63,9 +76,14 @@ type Setup struct {
 	desk             Desktop
 	write            func(path string, data []byte) error
 	pollEvery        time.Duration // 0: what the platform asks for
+	official         string        // where OpenAI keeps its packages
+	files            *http.Client  // for that place only; it never sees a key
+	now              func() time.Time
 
 	mu           sync.Mutex
-	state        State  // Step, Message, Link, Code, Usage*, Newer; the rest is looked up
+	state        State // Step, Message, Link, Code, Usage*, Newer; the rest is looked up
+	looked       map[string]Pack
+	stop         context.CancelCauseFunc
 	token, model string // a new sign-in not yet written, kept so that a retry needs no other
 
 	asking sync.Mutex     // one question about the use at a time
@@ -85,8 +103,11 @@ func NewSetup(base, home, data string, desk Desktop) *Setup {
 				return errors.New("redirect refused")
 			},
 		},
-		write: writeFile,
-		state: State{Step: "ready"},
+		write:    writeFile,
+		official: officialPlace,
+		files:    &http.Client{},
+		now:      time.Now,
+		state:    State{Step: "ready"},
 	}
 }
 
@@ -99,6 +120,7 @@ func (s *Setup) State() State {
 	st.OwnSaved = len(s.ownFiles()) > 0
 	st.Installed = s.desk.Installed()
 	st.Autostart = s.desk.Autostart()
+	st.Codex = s.codex()
 	return st
 }
 
@@ -108,44 +130,72 @@ func (s *Setup) set(step, message string) {
 	s.mu.Unlock()
 }
 
-// do runs one change at a time, with Codex closed. It closes Codex only when
-// told to: `closeIt` means the person pressed a button that says so.
-func (s *Setup) do(closeIt bool, change func() (string, error)) {
-	running := s.desk.CodexRunning()
+// run does one thing at a time, in the background.
+func (s *Setup) run(work func(context.Context) (string, error)) {
+	ctx, cancel := context.WithCancelCause(context.Background())
 	s.mu.Lock()
 	if s.state.busy() {
 		s.mu.Unlock()
+		cancel(nil)
 		return
 	}
 	s.state.Step, s.state.Message, s.state.Link, s.state.Code = "checking", "", "", ""
-	if running && !closeIt {
-		s.state.Step = "close_codex"
-	}
+	s.stop = cancel
 	s.mu.Unlock()
+	s.work.Go(func() {
+		defer cancel(nil)
+		message, err := work(ctx)
+		switch {
+		case errors.Is(err, errStopped):
+			s.set("ready", "")
+		case err != nil:
+			s.set("failed", err.Error())
+		default:
+			s.set("done", message)
+			s.Refresh()
+		}
+	})
+}
+
+func (s *Setup) askToClose() {
+	s.mu.Lock()
+	busy := s.state.busy()
+	s.mu.Unlock()
+	if !busy {
+		s.set("close_codex", "")
+	}
+}
+
+func (s *Setup) close() (reopen bool, err error) {
+	s.set("closing", "")
+	if reopen, err = s.desk.CloseCodex(); err != nil {
+		return false, errors.New("Codex 關不掉。請自己關閉它，包含右下角的圖示和編輯器裡的 Codex，再試一次。" + unchanged)
+	}
+	s.set("checking", "")
+	return reopen, nil
+}
+
+// do changes the settings, with Codex closed. It closes Codex only when told to:
+// `closeIt` means the person pressed a button that says so.
+func (s *Setup) do(closeIt bool, change func() (string, error)) {
+	running := s.desk.CodexRunning()
 	if running && !closeIt {
+		s.askToClose()
 		return
 	}
-	s.work.Go(func() {
+	s.run(func(context.Context) (string, error) {
 		reopen := false
 		if running {
-			s.set("closing", "")
 			var err error
-			if reopen, err = s.desk.CloseCodex(); err != nil {
-				s.set("failed", "Codex 關不掉。請自己關閉它，包含右下角的圖示和編輯器裡的 Codex，再試一次。"+unchanged)
-				return
+			if reopen, err = s.close(); err != nil {
+				return "", err
 			}
-			s.set("checking", "")
 		}
 		message, err := change()
-		if err != nil {
-			s.set("failed", err.Error())
-			return
-		}
-		if reopen && s.desk.OpenCodex() != nil {
+		if err == nil && reopen && s.desk.OpenCodex() != nil {
 			message += "請自己打開 Codex。"
 		}
-		s.set("done", message)
-		s.Refresh()
+		return message, err
 	})
 }
 

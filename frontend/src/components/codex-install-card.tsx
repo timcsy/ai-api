@@ -34,7 +34,10 @@ function WindowsSetup() {
         </a>
       </Button>
       <p className="text-xs text-muted-foreground">
-        點兩下打開「Codex 小幫手」，登入一次就完成。之後可以用它一鍵切換本平台和你自己的帳號、看用量，快用完時會通知你。
+        點兩下打開「Codex 小幫手」，登入一次就完成；電腦還沒有 Codex 時會先幫你安裝。之後可以用它一鍵切換本平台和你自己的帳號、看用量，快用完時會通知你。
+      </p>
+      <p className="text-xs text-muted-foreground">
+        老師上課用：在小幫手的「方便開啟與通知」裡按「準備上課用安裝包」，把做好的資料夾派發給全班，學生安裝時就不必各自下載。
       </p>
       <p className="text-xs text-amber-600 dark:text-amber-500">
         這個程式還沒有數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認是從本平台下載的，再按「其他資訊」→「仍要執行」。
@@ -137,16 +140,7 @@ export function CodexInstallCard({ baseUrl }: { baseUrl: string }) {
                   <strong>Codex 桌面 App</strong>（最多人用）：上面的一鍵安裝會直接把平台設定與金鑰寫進
                   <code className="break-all"> ~/.codex</code>（你原本的 config／登入會<strong>先備份成 <code>*.bak-時間戳</code>、可還原</strong>），
                   桌面 App 開起來讀同一份設定就能用、<strong>免再設定、免手動填金鑰</strong>。
-                  若官方桌面 App 裝不起來，可改用社群鏡像{" "}
-                  <a
-                    href="https://github.com/Wangnov/codex-app-mirror"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline"
-                  >
-                    codex-app-mirror
-                  </a>
-                  （非官方、<strong>風險自負</strong>）。
+                  還沒有桌面 App 時，Windows 可以用上面的 Codex 小幫手安裝，不需要 Microsoft Store。
                 </li>
                 <li>
                   <strong>編輯器擴充（VS Code / Cursor / JetBrains 的 Codex）</strong>：與桌面版共用同一份

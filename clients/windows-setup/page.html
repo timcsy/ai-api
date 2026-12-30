@@ -36,6 +36,7 @@
   <h2>Codex 正在使用</h2>
   <div id="account"><h1>正在準備…</h1></div>
 </section>
+<section id="app" hidden><h2>Codex 程式</h2><div id="codex"></div></section>
 <section id="use" hidden><h2>本平台用量</h2><div id="numbers"></div></section>
 <section id="more" hidden><h2>方便開啟與通知</h2><div id="settings"></div></section>
 <p class="small" id="foot">關掉這個視窗後，程式會留在右下角繼續通知你。要完全結束，在右下角的圖示按右鍵，選「結束」。</p>
@@ -69,11 +70,12 @@
   const doing = (s, label, action, body = {}, className = "go") =>
     button(s.running ? `關閉 Codex 並${label}` : label, () => change(action, { ...body, close: true }), className);
 
+  const main = (s) => (s.codex.installed ? "go" : ""); // installing comes first
   function choices(s) {
     const items = [];
-    if (s.account === "platform") items.push(doing(s, "切換到自己的帳號", "switch", { to: "own" }));
-    else if (s.usage || s.usage_error) items.push(doing(s, "切換到本平台", "switch", { to: "platform" }));
-    else items.push(doing(s, "登入本平台", "setup"));
+    if (s.account === "platform") items.push(doing(s, "切換到自己的帳號", "switch", { to: "own" }, main(s)));
+    else if (s.usage || s.usage_error) items.push(doing(s, "切換到本平台", "switch", { to: "platform" }, main(s)));
+    else items.push(doing(s, "登入本平台", "setup", {}, main(s)));
     if (s.running) items.push(p("進行中的工作會中斷，編輯器裡的 Codex 也會關閉。完成後會自動重新打開 Codex。", "warn"));
     const row = el("div", { className: "row" });
     if (!s.running && s.account !== "none") row.append(button("打開 Codex", () => send("codex")));
@@ -91,6 +93,15 @@
     switch (s.step) {
       case "closing": return [title("正在關閉 Codex…"), p("讓 Codex 先存好資料，最多十秒。")];
       case "checking": return [title("正在處理…"), p("正在確認連線並更改設定。")];
+      case "downloading": {
+        const { done, total } = s.codex;
+        const fill = el("div");
+        fill.style.width = `${total ? (100 * done) / total : 0}%`;
+        return [title("正在從 OpenAI 下載 Codex…"), el("div", { className: "bar" }, fill), p(`${mb(done)} / ${mb(total)} MB`),
+          el("div", { className: "row" }, button("停止", () => send("stop"))), p("停止後再按一次，會從停下的地方繼續。", "small")];
+      }
+      case "verifying": return [title("正在檢查安裝檔…"), p("確認它是 OpenAI 的原始檔案，沒有被改過。")];
+      case "installing": return [title("正在安裝 Codex…"), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small")];
       case "waiting": return [title("登入本平台"),
         p("按下按鈕，在瀏覽器登入並按「授權」，再回到這裡。"),
         p("登入頁顯示的代碼應該是："), p(s.code, "code"),
@@ -102,6 +113,21 @@
       case "done": return [title(name), p(s.message), ...choices(s)];
       default: return [title(name), ...choices(s)];
     }
+  }
+
+  const mb = (bytes) => Math.round(bytes / 1e6);
+  function codex(s) {
+    const { installed, latest, behind, pack } = s.codex;
+    const found = pack && !pack.problem;
+    if (!installed) {
+      return [el("h1", { textContent: "這台電腦還沒有 Codex" }),
+        ...(pack?.problem ? [p(`旁邊的安裝檔不能用：${pack.problem}`, "warn")] : []),
+        p(found ? "已經找到安裝檔，不必下載。" : "會從 OpenAI 官方位置下載，約 850 MB。"),
+        button("安裝 Codex", () => change("get-codex", { close: true }), "go"),
+        p("Windows 會詢問是否允許，請按「是」。只用編輯器裡的 Codex 就不必安裝。", "small")];
+    }
+    return [p(`版本 ${installed}${behind ? `，最新是 ${latest}` : ""}`),
+      ...(behind ? [p("Codex 平常會自己更新。等不到時，可以在這裡更新。", "small"), doing(s, "更新", "get-codex", {}, "")] : [])];
   }
 
   function numbers(s) {
@@ -148,6 +174,9 @@
       const box = el("input", { type: "checkbox", checked: s.autostart, onchange: (ev) => send("autostart", { on: ev.currentTarget.checked }) });
       items.push(el("label", {}, box, "開機後自動在右下角待命，用量快滿時通知我"));
     }
+    items.push(el("details", {}, el("summary", { textContent: "老師：準備上課用安裝包" }),
+      p("做好一個資料夾，用廣播軟體整個派發給學生。學生點兩下就能安裝 Codex，不必每台各下載一次。", "small"),
+      button("準備上課用安裝包", () => change("pack", {}))));
     if (s.installed) items.push(el("div", { className: "row" }, button("移除捷徑與自動待命", () => send("uninstall"))));
     return items;
   }
@@ -164,16 +193,22 @@
   }
   function show(s, force = false) {
     const known = Boolean(s.usage || s.usage_error);
-    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known], account(s), force);
+    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known, s.codex.installed, s.codex.done], account(s), force);
+    // Without Codex there is one thing to do first, so it goes to the top.
+    $("app").hidden = busy(s) || (!s.codex.installed && s.step === "failed" && last?.action === "get-codex");
+    if (!s.codex.installed && $("app").previousElementSibling) document.body.prepend($("app"));
+    if (s.codex.installed && !$("app").previousElementSibling) $("more").before($("app"));
+    draw("codex", [s.codex.installed, s.codex.latest, s.codex.pack, s.running], codex(s), force);
     $("use").hidden = !known;
     if (known) draw("numbers", [s.usage, s.usage_at, s.usage_error, s.account, s.running], numbers(s), force);
     $("more").hidden = false;
     draw("settings", [s.installed, s.autostart, s.newer, s.usage?.computer, error], settings(s), force);
   }
+  const busy = (s) => ["closing", "waiting", "checking", "downloading", "verifying", "installing"].includes(s.step);
   function ended() {
     gone = true;
     $("account").replaceChildren(el("h1", { textContent: "程式已經結束" }), p("請從桌面捷徑，或再點兩下下載的檔案重新打開。"));
-    $("use").hidden = $("more").hidden = $("foot").hidden = true;
+    $("use").hidden = $("app").hidden = $("more").hidden = $("foot").hidden = true;
   }
 
   (async function poll() {

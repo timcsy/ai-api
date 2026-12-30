@@ -1,0 +1,341 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// msix makes a file that looks like a package; `pad` makes it bigger.
+func msix(t *testing.T, name, publisher, arch, version string, pad int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	w, _ := z.Create("AppxManifest.xml")
+	_, _ = fmt.Fprintf(w, `<?xml version="1.0"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name=%q ProcessorArchitecture=%q Version=%q Publisher=%q /></Package>`, name, arch, version, publisher)
+	w, _ = z.CreateHeader(&zip.FileHeader{Name: "app/pad", Method: zip.Store})
+	_, _ = w.Write(bytes.Repeat([]byte("x"), pad))
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func codexMsix(t *testing.T, version string) []byte {
+	return msix(t, codexName, codexPublisher, "x64", version, 100_000)
+}
+
+// fakeOfficial is OpenAI's download place.
+type fakeOfficial struct {
+	*httptest.Server
+	latest  string
+	file    []byte
+	cut     int // break the connection after this many bytes, once
+	ranges  []string
+	leaks   int
+	fetched int
+}
+
+func newOfficial(t *testing.T, s *Setup, version string) *fakeOfficial {
+	t.Helper()
+	o := &fakeOfficial{latest: version, file: codexMsix(t, version)}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /windows-store-update.json", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"buildVersion":%q}`, o.latest)
+	})
+	mux.HandleFunc("GET /ChatGPT-License.xml", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<License/>")) })
+	mux.HandleFunc("GET /ChatGPT-x64.msix", func(w http.ResponseWriter, r *http.Request) {
+		o.fetched++
+		o.ranges = append(o.ranges, r.Header.Get("Range"))
+		if r.Header.Get("Authorization") != "" {
+			o.leaks++
+		}
+		w.Header().Set("ETag", `"`+o.latest+`"`)
+		if o.cut > 0 {
+			n := o.cut
+			o.cut = 0
+			w.Header().Set("Content-Length", fmt.Sprint(len(o.file)))
+			_, _ = w.Write(o.file[:n])
+			panic(http.ErrAbortHandler)
+		}
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(o.file))
+	})
+	o.Server = httptest.NewServer(mux)
+	t.Cleanup(o.Close)
+	s.official = o.URL + "/"
+	return o
+}
+
+func beside(t *testing.T, s *Setup, name string, data []byte) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.startedFrom(dir)
+	return dir
+}
+
+func TestInstallsCodexFromTheOfficialPlace(t *testing.T) {
+	p := newPlatform(t, "ok")
+	s, d := newTestSetup(t, p.URL)
+	o := newOfficial(t, s, "26.2.0.0")
+	put(t, s, map[string]string{"config.toml": configText(p.URL, "m"), "auth.json": string(keyFile(secret))})
+	s.GetCodex(false)
+	st := finish(t, s)
+	if st.Step != "done" || d.version != "26.2.0.0" || st.Codex.Installed != "26.2.0.0" || st.Codex.Behind {
+		t.Fatalf("%+v", st)
+	}
+	if o.leaks != 0 {
+		t.Error("sent the key to someone else")
+	}
+	if left, _ := filepath.Glob(filepath.Join(s.data, "download", "*.msix*")); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+func TestDownloadGoesOnWhereItStopped(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.2.0.0")
+	o.cut = 60_000
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "failed" || d.version != "" {
+		t.Fatalf("%+v", st)
+	}
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "done" || len(o.ranges) != 2 || !strings.HasPrefix(o.ranges[1], "bytes=") || o.ranges[1] == "bytes=0-" {
+		t.Fatalf("%+v %q", st, o.ranges)
+	}
+
+	// A newer file came out in between: start again, never glue two together.
+	d.version, d.provisioned = "", ""
+	o.cut = 60_000
+	s.GetCodex(false)
+	finish(t, s)
+	o.latest, o.file = "26.3.0.0", codexMsix(t, "26.3.0.0")
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "done" || d.version != "26.3.0.0" {
+		t.Fatalf("%+v %q", st, d.version)
+	}
+}
+
+func TestRefusalKeepsTheDownload(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.2.0.0")
+	d.refuse = errors.New("你沒有同意安裝。")
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "failed" || st.Message != "你沒有同意安裝。" {
+		t.Fatalf("%+v", st)
+	}
+	d.refuse = nil
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "done" || o.fetched != 1 {
+		t.Fatalf("%+v, fetched %d times", st, o.fetched)
+	}
+}
+
+func TestUsesTheFileNextToIt(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.9.0.0")
+	dir := beside(t, s, "any name.Msix", codexMsix(t, "26.2.0.0"))
+	if err := os.WriteFile(filepath.Join(dir, licenseFile), []byte("<License/>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.State(); st.Codex.Pack == nil || st.Codex.Pack.Version != "26.2.0.0" || st.Codex.Pack.Problem != "" {
+		t.Fatalf("%+v", st.Codex)
+	}
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || o.fetched != 0 {
+		t.Fatalf("%+v, fetched %d", st, o.fetched)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "any name.Msix")); err != nil {
+		t.Error("the teacher's file is gone")
+	}
+
+	// The installed one is as new: the file next to it is no longer of use.
+	s.CheckCodex()
+	s.GetCodex(false)
+	if st := finish(t, s); d.version != "26.9.0.0" || o.fetched != 1 {
+		t.Fatalf("%+v %q", st, d.version)
+	}
+}
+
+func TestRefusesFilesThatAreNotCodex(t *testing.T) {
+	good := codexMsix(t, "26.2.0.0")
+	for name, data := range map[string][]byte{
+		"another app":       msix(t, "Evil.App", codexPublisher, "x64", "99.0.0.0", 1),
+		"another publisher": msix(t, codexName, "CN=Evil", "x64", "99.0.0.0", 1),
+		"another processor": msix(t, codexName, codexPublisher, "arm64", "99.0.0.0", 1),
+		"still arriving":    good[:len(good)/2],
+		"no package":        []byte("hello"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := newTestSetup(t, "http://127.0.0.1:1")
+			beside(t, s, "a.msix", data)
+			if p := s.State().Codex.Pack; p == nil || p.Problem == "" {
+				t.Errorf("%+v", p)
+			}
+		})
+	}
+	t.Run("changed after signing", func(t *testing.T) {
+		s, d := newTestSetup(t, "http://127.0.0.1:1")
+		beside(t, s, "a.msix", good)
+		d.unsigned = true
+		s.GetCodex(false)
+		if st := finish(t, s); st.Step != "failed" || d.version != "" {
+			t.Fatalf("%+v", st)
+		}
+	})
+	t.Run("no file at all", func(t *testing.T) {
+		s, _ := newTestSetup(t, "http://127.0.0.1:1")
+		if p := s.State().Codex.Pack; p != nil {
+			t.Errorf("%+v", p)
+		}
+	})
+}
+
+func TestTeacherHasInstalledItForEveryone(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.2.0.0")
+	d.provisioned = "26.2.0.0"
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || o.fetched != 0 || d.elevated != 0 {
+		t.Fatalf("%+v %+v", st, d)
+	}
+}
+
+func TestUpdateClosesCodexOnlyWhenEverythingIsReady(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.2.0.0")
+	d.version, d.running = "26.1.0.0", true
+	s.CheckCodex()
+	if st := s.State(); !st.Codex.Behind {
+		t.Fatalf("%+v", st.Codex)
+	}
+	o.cut = 60_000
+	s.GetCodex(true)
+	if finish(t, s); d.closed != 0 {
+		t.Fatal("closed Codex for a download that failed")
+	}
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "close_codex" || d.version != "26.1.0.0" {
+		t.Fatalf("%+v", st)
+	}
+	s.GetCodex(true)
+	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || d.closed != 1 || d.reopened != 1 {
+		t.Fatalf("%+v %+v", st, d)
+	}
+}
+
+func TestStop(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.2.0.0")
+	begun, wait := make(chan bool), make(chan bool)
+	defer close(wait)
+	rest := o.Config.Handler
+	o.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, ".msix") {
+			rest.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", "1000000")
+		_, _ = w.Write(make([]byte, 5000))
+		w.(http.Flusher).Flush()
+		begun <- true
+		<-wait
+	})
+	s.GetCodex(false)
+	<-begun
+	s.Stop()
+	if st := finish(t, s); st.Step != "ready" || d.version != "" {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestMakesAPackForAClass(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	o := newOfficial(t, s, "26.2.0.0")
+	put(t, s, map[string]string{"config.toml": "x", "auth.json": string(keyFile(secret))})
+	s.MakePack()
+	st := finish(t, s)
+	dir := filepath.Join(d.downloads, packFolder)
+	if st.Step != "done" || d.opened != dir || d.version != "" {
+		t.Fatalf("%+v %+v", st, d)
+	}
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+		b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		if !strings.HasSuffix(e.Name(), ".exe") && (bytes.Contains(b, []byte(secret)) || bytes.Contains(b, []byte(s.home))) {
+			t.Errorf("%s holds something personal", e.Name())
+		}
+	}
+	if len(names) != 4 {
+		t.Errorf("%q", names)
+	}
+	// It works for a student without a network.
+	student, sd := newTestSetup(t, "http://127.0.0.1:1")
+	student.official = "http://127.0.0.1:1/"
+	student.startedFrom(dir)
+	student.GetCodex(false)
+	if st := finish(t, student); st.Step != "done" || sd.version != "26.2.0.0" {
+		t.Fatalf("%+v", st)
+	}
+	// Again: nothing new, nothing fetched. Then a newer one replaces it.
+	s.MakePack()
+	if finish(t, s); o.fetched != 1 {
+		t.Errorf("fetched %d times", o.fetched)
+	}
+	o.latest, o.file = "26.3.0.0", codexMsix(t, "26.3.0.0")
+	s.MakePack()
+	finish(t, s)
+	if all, _ := filepath.Glob(filepath.Join(dir, "*.msix")); len(all) != 1 || s.look(all[0], "x64").Version != "26.3.0.0" {
+		t.Errorf("%q", all)
+	}
+}
+
+func TestSaysOnceWhenUpdatesDoNotArrive(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	newOfficial(t, s, "26.2.0.0")
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	d.version = "26.1.0.0"
+	s.CheckCodex()
+	now = now.Add(6 * 24 * time.Hour)
+	if s.CheckCodex(); len(d.notes) != 0 {
+		t.Fatal("too soon: Codex updates itself")
+	}
+	now = now.Add(25 * time.Hour)
+	s.CheckCodex()
+	s.CheckCodex()
+	if len(d.notes) != 1 {
+		t.Fatalf("%q", d.notes)
+	}
+	// Moving at all means that its own updates work.
+	d.version = "26.1.5.0"
+	s.CheckCodex()
+	now = now.Add(24 * time.Hour)
+	if s.CheckCodex(); len(d.notes) != 1 {
+		t.Fatalf("%q", d.notes)
+	}
+}
+
+func TestVersionsAreNumbers(t *testing.T) {
+	for _, c := range []struct {
+		a, b  string
+		older bool
+	}{{"26.9.0.0", "26.10.0.0", true}, {"26.10.0.0", "26.9.0.0", false}, {"26.1.0.0", "26.1.0.0", false}, {"26.1.0.0", "", false}, {"", "26.1.0.0", true}} {
+		if older(c.a, c.b) != c.older {
+			t.Errorf("%+v", c)
+		}
+	}
+}

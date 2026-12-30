@@ -84,7 +84,39 @@ type fakeDesktop struct {
 	closed, reopened     int
 	notes                []string
 	installed, autostart bool
+
+	version, provisioned string // of Codex, for this person and for the computer
+	refuse               error
+	unsigned             bool
+	elevated             int
+	downloads, opened    string
 }
+
+func (d *fakeDesktop) Machine() string      { return "x64" }
+func (d *fakeDesktop) CodexVersion() string { return d.version }
+func (d *fakeDesktop) RegisterCodex() error {
+	if d.provisioned == "" {
+		return errors.New("not there")
+	}
+	d.version = d.provisioned
+	return nil
+}
+func (d *fakeDesktop) Signed(string) error {
+	if d.unsigned {
+		return errors.New("bad signature")
+	}
+	return nil
+}
+func (d *fakeDesktop) InstallCodex(path, _ string) error {
+	if d.refuse != nil {
+		return d.refuse
+	}
+	d.elevated++
+	p, err := inspect(path, "x64")
+	d.provisioned = p
+	return err
+}
+func (d *fakeDesktop) Downloads() string { return d.downloads }
 
 func (d *fakeDesktop) CodexRunning() bool { return d.running }
 func (d *fakeDesktop) CloseCodex() (bool, error) {
@@ -96,7 +128,7 @@ func (d *fakeDesktop) CloseCodex() (bool, error) {
 	return true, nil
 }
 func (d *fakeDesktop) OpenCodex() error           { d.reopened++; return nil }
-func (d *fakeDesktop) OpenURL(string) error       { return nil }
+func (d *fakeDesktop) OpenURL(u string) error     { d.opened = u; return nil }
 func (d *fakeDesktop) Installed() bool            { return d.installed }
 func (d *fakeDesktop) Install() error             { d.installed = true; return nil }
 func (d *fakeDesktop) Uninstall() error           { d.installed, d.autostart = false, false; return nil }
@@ -106,7 +138,7 @@ func (d *fakeDesktop) Notify(title, _ string)     { d.notes = append(d.notes, ti
 
 func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	t.Helper()
-	d := &fakeDesktop{}
+	d := &fakeDesktop{downloads: t.TempDir()}
 	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"), filepath.Join(t.TempDir(), "data"), d)
 	s.pollEvery = time.Millisecond
 	return s, d

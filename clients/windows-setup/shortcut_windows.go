@@ -35,8 +35,16 @@ func installedPath() string {
 
 func versionPath() string { return filepath.Join(filepath.Dir(installedPath()), "version.txt") }
 
-// shortcut is the .lnk of this program in a folder Windows knows ("" if unknown).
+// shortcut is the .lnk of this program in such a folder ("" if unknown).
 func shortcut(folder guid) string {
+	if dir := knownFolder(folder); dir != "" {
+		return filepath.Join(dir, appName+".lnk")
+	}
+	return ""
+}
+
+// knownFolder is empty if Windows does not know it.
+func knownFolder(folder guid) string {
 	var p *uint16
 	r, _, _ := shell32.NewProc("SHGetKnownFolderPath").Call(uintptr(unsafe.Pointer(&folder)), 0, 0, uintptr(unsafe.Pointer(&p)))
 	if p == nil {
@@ -50,7 +58,7 @@ func shortcut(folder guid) string {
 	for q := p; *q != 0; q = (*uint16)(unsafe.Add(unsafe.Pointer(q), 2)) {
 		s = append(s, *q)
 	}
-	return filepath.Join(syscall.UTF16ToString(s), appName+".lnk")
+	return syscall.UTF16ToString(s)
 }
 
 func exists(path string) bool {
@@ -146,16 +154,23 @@ func failed(r uintptr) error {
 	return nil
 }
 
+// comApartment prepares this thread for COM; call what it returns when done.
+func comApartment() func() {
+	const apartment = 2
+	if r, _, _ := ole32.NewProc("CoInitializeEx").Call(0, apartment); failed(r) != nil {
+		return func() {}
+	}
+	return func() { _, _, _ = ole32.NewProc("CoUninitialize").Call() }
+}
+
 func makeShortcut(path, target, arguments string) error {
 	if path == "" {
 		return errors.New("找不到資料夾")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	const apartment, inProcess = 2, 1
-	if r, _, _ := ole32.NewProc("CoInitializeEx").Call(0, apartment); failed(r) == nil {
-		defer ole32.NewProc("CoUninitialize").Call()
-	}
+	defer comApartment()()
+	const inProcess = 1
 	const queryInterface, release, setArguments, setIcon, setPath, saveFile = 0, 2, 11, 17, 20, 6
 	var link, file *object
 	r, _, _ := ole32.NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&classShellLink)), 0, inProcess,

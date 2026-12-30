@@ -16,6 +16,7 @@ const usage = {
 const base = {
   step: "ready", message: "", running: false, account: "platform", own_saved: true, usage, usage_error: "",
   usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "",
+  codex: { installed: "26.1.0.0", latest: "26.1.0.0", behind: false, pack: null, done: 0, total: 0 },
 };
 type State = Record<string, unknown>;
 type Sent = { action: string } & Record<string, unknown>;
@@ -109,5 +110,38 @@ describe("Codex helper window", () => {
     await page.ready("這是公用電腦");
     expect(page.doc.querySelector("input[type=checkbox]")).toBeNull();
     expect(page.text()).toContain("自動登出");
+  });
+
+  it("installs Codex first where there is none, from the file next to it", async () => {
+    const none = { ...base.codex, installed: "", pack: { version: "26.1.0.0", problem: "" } };
+    const page = open({ account: "none", usage: null, codex: none }, () => ({ step: "installing" }));
+    await page.ready("這台電腦還沒有 Codex");
+    expect(page.text()).toContain("不必下載");
+    expect(page.labels()[0]).toBe("安裝 Codex");
+    expect(page.doc.querySelectorAll("button.go")).toHaveLength(1);
+    page.press("安裝 Codex");
+    await page.ready("正在安裝 Codex");
+    expect(page.sent).toEqual([{ action: "get-codex", close: true }]);
+    expect(page.labels()).not.toContain("安裝 Codex");
+  });
+
+  it("says why a file next to it cannot be used, shows progress and can stop", async () => {
+    const none = { ...base.codex, installed: "", pack: { version: "", problem: "這不是 OpenAI 的 <i>Codex</i>" } };
+    const page = open({ account: "none", usage: null, codex: none }, (s) =>
+      s.action === "stop" ? { step: "ready" } : { step: "downloading", codex: { ...none, done: 425e6, total: 850e6 } },
+    );
+    await page.ready("這不是 OpenAI 的 <i>Codex</i>");
+    page.press("安裝 Codex");
+    await page.ready("425 / 850 MB");
+    page.press("停止");
+    await page.ready("這台電腦還沒有 Codex");
+  });
+
+  it("offers an update that closes Codex, and a pack for a class", async () => {
+    const page = open({ running: true, codex: { ...base.codex, latest: "26.2.0.0", behind: true } });
+    await page.ready("最新是 26.2.0.0");
+    page.press("關閉 Codex 並更新");
+    page.press("準備上課用安裝包");
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "get-codex", close: true }, { action: "pack" }]));
   });
 });

@@ -37,6 +37,7 @@ func (s *Setup) watch() {
 	for ; ; time.Sleep(askEvery) {
 		if time.Since(newer) >= newerEvery {
 			s.CheckNewer()
+			s.CheckCodex()
 			newer = time.Now()
 		}
 		s.Refresh()

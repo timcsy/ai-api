@@ -242,12 +242,18 @@ func tell(message string) {
 }
 
 func run(base, home string) {
+	if len(os.Args) > 1 && os.Args[1] == installOnly {
+		os.Exit(installForAll(os.Args[2:]))
+	}
 	quiet := len(os.Args) > 1 && os.Args[1] == trayOnly
+	d := &windowsDesktop{}
+	s := NewSetup(base, home, filepath.Join(os.Getenv("LOCALAPPDATA"), "CodexHelper"), d)
+	if self, err := os.Executable(); err == nil {
+		s.startedFrom(filepath.Dir(self))
+	}
 	if handedOver(quiet) {
 		return
 	}
-	d := &windowsDesktop{}
-	s := NewSetup(base, home, filepath.Join(os.Getenv("LOCALAPPDATA"), "CodexHelper"), d)
 	url, err := serve(s)
 	if err != nil {
 		tell("無法開啟：" + err.Error())
