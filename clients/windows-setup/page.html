@@ -33,6 +33,7 @@
   .accounts button { text-align: left; padding: .7rem .8rem; border-width: 2px; opacity: 1; min-width: 0; }
   .accounts strong, .accounts span { display: block; overflow-wrap: anywhere; }
   .accounts span { font-size: .83rem; opacity: .75; }
+  .accounts .best { border-color: var(--accent); background: var(--on); }
   .accounts [aria-pressed=true] { border-color: var(--accent); background: var(--on); }
   .accounts [aria-pressed=true] span { color: var(--accent); opacity: 1; font-weight: 600; }
   /* Something to know, with at most one thing to do about it. */
@@ -194,16 +195,15 @@
     return [];
   }
   function choose(s) {
-    const place = (name, about, run) => {
-      const b = el("button", { onclick: () => { b.disabled = true; run(); } }, el("strong", { textContent: name }), el("span", { textContent: about }));
+    const place = (name, about, run, className = "") => {
+      const b = el("button", { className, onclick: () => { b.disabled = true; run(); } }, el("strong", { textContent: name }), el("span", { textContent: about }));
       return b;
     };
     return [title("要用哪個帳號開始？"),
       el("div", { className: "accounts" },
-        ...(s.codex.installed ? [place("自己的 ChatGPT 帳號", "先用自己的額度，快用完時會提醒你換", () => change("own", {}))] : []),
+        ...(s.codex.installed ? [place("自己的 ChatGPT 帳號", "建議先用：快用完時會提醒你換", () => change("own", {}), "best")] : []),
         place("本平台", s.running ? "登入後就能使用（會關閉 Codex）" : "登入後就能使用", () => change("setup", { close: true }))),
-      p("之後隨時可以互換。", "small"),
-      ...(s.codex.installed ? [p("公用電腦建議選本平台，時間到會自動登出。未滿 18 歲使用 ChatGPT 需要家長同意。", "small")] : [])];
+      ...(s.codex.installed ? [p("之後隨時可以互換。在公用電腦用自己的帳號，離開前記得從 Codex 登出。", "small")] : [])];
   }
   function ownLogin(s) {
     return [title("請在 Codex 登入"), p("Codex 已經打開。請選擇用 ChatGPT 登入，在瀏覽器完成後，這裡會自動繼續。"),

@@ -226,7 +226,8 @@ describe("Codex helper window", () => {
   it("lets a newcomer begin with the own account", async () => {
     const page = open({ account: "none", usage: null }, () => ({ step: "own_login" }));
     await page.ready("要用哪個帳號開始？");
-    page.press("自己的 ChatGPT 帳號先用自己的額度，快用完時會提醒你換");
+    expect(page.labels()[0]).toContain("建議先用");
+    page.press("自己的 ChatGPT 帳號建議先用：快用完時會提醒你換");
     await page.ready("請在 Codex 登入");
     expect(page.sent).toEqual([{ action: "own" }]);
     expect(page.labels()).toContain("改用本平台");
