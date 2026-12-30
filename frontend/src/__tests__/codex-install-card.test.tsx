@@ -37,6 +37,7 @@ describe("<CodexInstallCard />", () => {
     for (const d of document.querySelectorAll("details")) expect(d.open).toBe(false);
     expect(screen.getAllByText(/codex\.ps1 \| iex/)[0]!.closest("details")).not.toBeNull();
     expect(screen.getByText(/還沒有數位簽章/)).toBeInTheDocument();
+    for (const words of ["「其他資訊」", "「仍要執行」"]) expect(screen.getByText(words)).toBeVisible();
     expect(screen.getByText(`小幫手：${PROGRAM.sha256}`)).toBeInTheDocument();
     // The one-line command stays as the other way.
     expect(screen.getAllByText(/codex\.ps1 \| iex/).length).toBeGreaterThan(0);

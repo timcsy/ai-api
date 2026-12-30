@@ -144,9 +144,20 @@ export function CodexInstallCard({ baseUrl, children }: { baseUrl: string; child
                 </Download>
               )}
             </ul>
-            <p className="text-sm text-muted-foreground">
-              小幫手還沒有數位簽章，Windows 可能會跳出警告。確認是從本平台下載的，再按「其他資訊」→「仍要執行」。
-            </p>
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="font-medium">打開小幫手時，如果出現「Windows 已保護您的電腦」</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+                <li>
+                  按文字下方的<strong>「其他資訊」</strong>
+                </li>
+                <li>
+                  再按右下角出現的<strong>「仍要執行」</strong>
+                </li>
+              </ol>
+              <p className="mt-2 text-xs">
+                小幫手還沒有數位簽章，所以 Windows 會提醒。請只對從本平台下載的小幫手這樣做。瀏覽器說這個檔案不常下載時，選「保留」。
+              </p>
+            </div>
           </>
         ) : (
           <div className="space-y-2 text-sm text-muted-foreground">
@@ -165,7 +176,7 @@ export function CodexInstallCard({ baseUrl, children }: { baseUrl: string; child
               <ol className="list-decimal space-y-1 pl-5">
                 <li>下載「打包下載」並解壓縮，會得到「Codex 小幫手」和「ChatGPT-x64」兩個檔案。</li>
                 <li>把兩個檔案一起傳到每台電腦的同一個資料夾，例如「下載」。</li>
-                <li>都傳完後，點兩下「Codex 小幫手」，Windows 詢問時按「是」，再選擇帳號。</li>
+                <li>都傳完後，點兩下「Codex 小幫手」，出現警告時照上面的步驟繼續。Windows 詢問時按「是」，再選擇帳號。</li>
               </ol>
               <p>安裝需要系統管理員權限。裝好後預設會刪除這兩個檔案，安裝時可以取消勾選。</p>
               <p>
