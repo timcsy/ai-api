@@ -4,7 +4,7 @@ name: Codex package
 on:
   push:
     branches: [main]
-    paths: &paths [clients/windows-setup/**, src/ai_api/services/codex_plugins.py, .github/workflows/codex-package.yml]
+    paths: &paths [clients/windows-setup/**, src/ai_api/install/codex-app.ps1.tmpl, src/ai_api/services/codex_plugins.py, .github/workflows/codex-package.yml]
   pull_request:
     paths: *paths
   schedule:
@@ -33,3 +33,15 @@ jobs:
       - run: go test -count=1 -v -run "TestReal" -timeout 15m .
         env:
           REAL_PACKAGE: "1"
+
+  command:  # the way without the helper
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - shell: powershell
+        run: |
+          Get-Content -Raw -Encoding UTF8 src/ai_api/install/codex-app.ps1.tmpl | Invoke-Expression
+          $found = Get-AppxPackage OpenAI.Codex
+          if (-not $found) { throw "Codex is not installed" }
+          $found.Version

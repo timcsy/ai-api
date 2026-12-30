@@ -44,6 +44,12 @@ async def install_codex_ps1() -> str:
     return _render("codex.ps1.tmpl")
 
 
+@router.get("/install/codex-app.ps1", response_class=PlainTextResponse)
+async def install_codex_app_ps1() -> str:
+    """Windows: Codex itself, for when the helper cannot be used."""
+    return _render("codex-app.ps1.tmpl")
+
+
 @router.get("/install/codex-restore.sh", response_class=PlainTextResponse)
 async def restore_codex_sh() -> str:
     """macOS / Linux restore: `curl -fsSL <base>/install/codex-restore.sh | sh`.

@@ -176,7 +176,12 @@ export function CodexInstallCard({ baseUrl, children }: { baseUrl: string; child
           <More title={program ? "小幫手不能用？改用指令" : "其他指令"}>
             {program && (
               <>
-                <Step>安裝並連線到本平台</Step>
+                <Step>1. 電腦還沒有 Codex：先安裝</Step>
+                <Command text={run("codex-app")} copied="已複製安裝指令" />
+                <p>
+                  在「開始」搜尋「PowerShell」，按右鍵選「以系統管理員身分執行」再貼上。「下載」資料夾裡已經有 Codex 安裝檔時會直接使用。
+                </p>
+                <Step>2. 連線到本平台</Step>
                 {command}
               </>
             )}

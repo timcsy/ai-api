@@ -258,3 +258,9 @@ async def test_setup_program_is_served_with_its_hash(app_client: AsyncClient, se
     assert "attachment" in r.headers["content-disposition"]
     assert "codex-setup.exe" in r.headers["content-disposition"]
 
+
+
+async def test_codex_itself_can_be_installed_with_a_command(app_client: AsyncClient) -> None:
+    r = await app_client.get("/install/codex-app.ps1")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    assert "Add-ProvisionedAppxPackage" in r.text and "__BASE_URL__" not in r.text

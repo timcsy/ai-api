@@ -1,0 +1,42 @@
+# 安裝 Codex 桌面版，給小幫手不能用的時候（specs/069-codex-install）。
+#   irm __BASE_URL__/install/codex-app.ps1 | iex
+# 「下載」資料夾裡有 ChatGPT-x64.msix 就用它，沒有才向 OpenAI 下載。Windows 安裝前會檢查 OpenAI 的簽章。
+function Install-CodexApp {
+  $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+  if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Host "需要系統管理員權限：在「開始」搜尋「PowerShell」，按右鍵選「以系統管理員身分執行」，再貼上同一行。" -ForegroundColor Yellow
+    return
+  }
+  $from = "https://persistent.oaistatic.com/codex-app-prod"
+  $name = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "ChatGPT-arm64.msix" } else { "ChatGPT-x64.msix" }
+  $work = Join-Path $env:TEMP "codex-app"
+  New-Item -ItemType Directory -Force $work | Out-Null
+  $package = Join-Path $HOME "Downloads\$name"
+  $license = Join-Path $work "ChatGPT-License.xml"
+  curl.exe -fsSL -o $license "$from/ChatGPT-License.xml"
+  if ($LASTEXITCODE -eq 0 -and -not (Test-Path $package)) {
+    $package = Join-Path $work $name
+    Write-Host "正在向 OpenAI 下載 Codex（約 860 MB）…"
+    curl.exe -fL --progress-bar -o $package "$from/$name"
+  }
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "下載沒有完成，請檢查網路後再試一次。" -ForegroundColor Red
+    Remove-Item -Recurse -Force $work
+    return
+  }
+  Write-Host "正在安裝，大約需要一分鐘，請不要關閉視窗…"
+  dism.exe /Online /Add-ProvisionedAppxPackage "/PackagePath:$package" "/LicensePath:$license" /Region:all /NoRestart | Out-Null
+  $code = $LASTEXITCODE
+  Remove-Item -Recurse -Force $work
+  if ($code -ne 0) {
+    Write-Host "沒有安裝成功（代碼 $code）。安裝檔可能不完整，請刪除「下載」裡的 $name 後再試一次。" -ForegroundColor Red
+    return
+  }
+  try {
+    Add-AppxPackage -RegisterByFamilyName -MainPackage OpenAI.Codex_2p2nqsd0c76g0 -ErrorAction Stop
+    Write-Host "Codex 已安裝。" -ForegroundColor Green
+  } catch {
+    Write-Host "Codex 已安裝，請登出再登入 Windows 後使用。" -ForegroundColor Yellow
+  }
+}
+Install-CodexApp

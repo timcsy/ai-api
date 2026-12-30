@@ -95,6 +95,7 @@ describe("<CodexInstallCard />", () => {
     await user.click(screen.getByRole("button", { name: "Windows" }));
     const place = (await screen.findByText("小幫手不能用？改用指令")).closest("details")!;
     expect([...place.querySelectorAll("code")].map((c) => c.textContent)).toEqual([
+      "irm https://ai.example.com/install/codex-app.ps1 | iex",
       "irm https://ai.example.com/install/codex.ps1 | iex",
       "irm https://ai.example.com/install/codex-restore.ps1 | iex",
       "$env:CODEX_WITH_CLI='1'; irm https://ai.example.com/install/codex.ps1 | iex",

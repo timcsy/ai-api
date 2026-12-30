@@ -56,6 +56,8 @@
 
 壓縮檔裡的兩個檔案各自保有簽章，之後替小幫手簽章不受影響。
 
+`GET /install/codex-app.ps1`：小幫手不能用時，以系統管理員開啟的 PowerShell 安裝 Codex；「下載」資料夾裡有官方安裝檔就用它。
+
 ## 外掛清單
 
 Codex 的外掛商店讀 `~/.codex/.tmp/plugins`（openai/plugins 的複本）。沒有 Git 又抓不到 GitHub 時，Codex 會改用停在 2026-05 的備援包，裡面沒有給金鑰登入用的清單，商店幾乎是空的。
