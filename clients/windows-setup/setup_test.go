@@ -139,7 +139,7 @@ func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	t.Helper()
 	d := &fakeDesktop{}
 	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"), filepath.Join(t.TempDir(), "data"), d)
-	s.pollEvery = time.Millisecond
+	s.pollEvery, s.tries = time.Millisecond, 1
 	return s, d
 }
 

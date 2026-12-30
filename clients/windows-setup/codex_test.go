@@ -118,6 +118,14 @@ func TestDownloadGoesOnWhereItStopped(t *testing.T) {
 		t.Fatalf("%+v %q", st, o.ranges)
 	}
 
+	// Mostly nobody has to press again.
+	d.version, d.provisioned, s.tries, o.cut, o.ranges = "", "", 2, 60_000, nil
+	s.GetCodex(false)
+	if st := finish(t, s); st.Step != "done" || len(o.ranges) != 2 {
+		t.Fatalf("%+v %q", st, o.ranges)
+	}
+	s.tries = 1
+
 	// A newer file came out in between: start again, never glue two together.
 	d.version, d.provisioned = "", ""
 	o.cut = 60_000

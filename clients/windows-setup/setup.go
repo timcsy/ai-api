@@ -78,6 +78,7 @@ type Setup struct {
 	official         string        // where OpenAI keeps its packages
 	files            *http.Client  // for that place only; it never sees a key
 	now              func() time.Time
+	tries            int // of a download that is cut off
 
 	mu           sync.Mutex
 	state        State // Step, Message, Link, Code, Usage*, Newer; the rest is looked up
@@ -106,6 +107,7 @@ func NewSetup(base, home, data string, desk Desktop) *Setup {
 		official: officialPlace,
 		files:    &http.Client{},
 		now:      time.Now,
+		tries:    5,
 		state:    State{Step: "ready"},
 	}
 }

@@ -16,7 +16,6 @@ from fastapi.responses import FileResponse, PlainTextResponse
 import ai_api
 from ai_api.api.deps import current_member
 from ai_api.config import get_settings
-from ai_api.models import Member
 from ai_api.services import codex_package
 
 router = APIRouter()
@@ -111,8 +110,8 @@ def windows_setup() -> FileResponse:
     return FileResponse(program, media_type=_EXE, filename=program.name)
 
 
-@router.get("/install/codex-full.exe", response_class=FileResponse)
-def windows_full_installer(_: Member = Depends(current_member)) -> FileResponse:
+@router.get("/install/codex-full.exe", response_class=FileResponse, dependencies=[Depends(current_member)])
+def windows_full_installer() -> FileResponse:
     """With OpenAI's package inside. For our own people only: it is their software,
     handed out the way an organisation may, not offered to the public."""
     full = codex_package.current() if setup_program() else None

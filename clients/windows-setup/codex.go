@@ -46,7 +46,10 @@ type Pack struct {
 	path    string
 }
 
-var errStopped = errors.New("stopped")
+var (
+	errStopped = errors.New("stopped")
+	errCutOff  = errors.New("下載中斷，請檢查網路後再試一次。會從中斷的地方繼續。")
+)
 
 func older(a, b string) bool {
 	numbers := func(v string) []int {
@@ -336,7 +339,13 @@ func (s *Setup) current(ctx context.Context, dir, machine string) (string, error
 	if p := s.look(path, machine); p.Problem == "" && !older(p.Version, latest) {
 		return path, nil
 	}
-	return path, s.download(ctx, s.official+filepath.Base(path), path)
+	for try := 1; ; try++ { // school and home networks drop long downloads
+		err := s.download(ctx, s.official+filepath.Base(path), path)
+		if !errors.Is(err, errCutOff) || try == s.tries {
+			return path, err
+		}
+		time.Sleep(time.Duration(try) * time.Second)
+	}
 }
 
 // download goes on where an earlier try stopped, if the file is still the same.
@@ -352,7 +361,7 @@ func (s *Setup) download(ctx context.Context, url, path string) error {
 		case full(err):
 			return errors.New("磁碟空間不足。請空出至少 3 GB 再試一次。")
 		}
-		return errors.New("下載中斷，請檢查網路後再試一次。會從中斷的地方繼續。")
+		return errCutOff
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
