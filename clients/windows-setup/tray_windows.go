@@ -33,7 +33,7 @@ const (
 // tray is the icon in the corner. All of it runs on one thread, as Windows wants.
 type tray struct {
 	open    func()
-	arrived func() // started again by the person
+	arrived func(remove bool) // started again by the person, maybe to uninstall
 
 	mu      sync.Mutex
 	notes   [][2]string
@@ -125,7 +125,7 @@ func (t *tray) handle(hwnd, id, wParam, lParam uintptr) uintptr {
 		}
 		return 0
 	case msgShow:
-		go t.arrived()
+		go t.arrived(wParam != 0)
 		return 0
 	case msgNotify:
 		t.mu.Lock()
@@ -215,13 +215,17 @@ func running() uintptr {
 
 // handedOver: is another copy already in the corner? Then it shows itself and
 // this one ends, unless this one is a newer download: that one takes its place.
-func handedOver(quiet bool) bool {
+func handedOver(quiet, remove bool) bool {
 	installed, err := os.ReadFile(versionPath())
 	newer := err == nil && number(installed) < number(version)
 	hwnd := running()
 	if hwnd != 0 && !newer {
 		if !quiet {
-			_, _, _ = user32.NewProc("PostMessageW").Call(hwnd, msgShow, 0, 0)
+			why := uintptr(0)
+			if remove {
+				why = 1
+			}
+			_, _, _ = user32.NewProc("PostMessageW").Call(hwnd, msgShow, why, 0)
 		}
 		return true
 	}

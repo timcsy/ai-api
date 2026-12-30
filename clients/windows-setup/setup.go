@@ -38,6 +38,7 @@ type Desktop interface {
 	Installed() bool
 	Install() error
 	Uninstall() error
+	Leave() // ends the program, once the page has shown the last words
 	Autostart() bool
 	SetAutostart(on bool) error
 	Notify(title, text string)
@@ -192,6 +193,8 @@ func (s *Setup) run(work func(context.Context) (string, error)) {
 		switch {
 		case errors.Is(err, errStopped):
 			s.set("ready", "")
+		case errors.Is(err, errRemoved):
+			s.set("removed", message)
 		case err != nil:
 			s.set("failed", err.Error())
 		default:

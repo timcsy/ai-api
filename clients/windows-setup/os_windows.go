@@ -236,6 +236,12 @@ func (d *windowsDesktop) Notify(title, text string) {
 	}
 }
 
+func (d *windowsDesktop) Leave() {
+	time.AfterFunc(5*time.Second, func() {
+		_, _, _ = user32.NewProc("PostMessageW").Call(d.bar.hwnd, msgLeave, 0, 0)
+	})
+}
+
 func tell(message string) {
 	const iconWarning = 0x30
 	_, _, _ = user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(utf16(message))), uintptr(unsafe.Pointer(utf16(appName))), iconWarning)
@@ -246,14 +252,19 @@ func run(base, home string) {
 		os.Exit(installForAll(os.Args[2:]))
 	}
 	quiet := len(os.Args) > 1 && os.Args[1] == trayOnly
+	remove := len(os.Args) > 1 && os.Args[1] == uninstallOnly
 	d := &windowsDesktop{}
 	s := NewSetup(base, home, filepath.Join(os.Getenv("LOCALAPPDATA"), "CodexHelper"), d)
 	self, err := os.Executable()
 	if err == nil {
 		s.started(self)
 	}
-	if handedOver(quiet) {
+	if handedOver(quiet, remove) {
 		return
+	}
+	sweep()
+	if d.Installed() || d.Autostart() {
+		register() // versions before 9 did not
 	}
 	// Windows does not let go of a program that runs: the small copy goes on, so
 	// that the big file can be deleted afterwards.
@@ -270,13 +281,17 @@ func run(base, home string) {
 			tell("找不到可以用的瀏覽器。")
 		}
 	}}
-	d.bar.arrived = func() {
-		s.Begin()
+	d.bar.arrived = func(remove bool) {
+		if remove {
+			s.ask("ask_remove")
+		} else {
+			s.Begin()
+		}
 		d.bar.open()
 	}
 	d.bar.loop(func() {
 		if !quiet {
-			d.bar.arrived()
+			d.bar.arrived(remove)
 		}
 		go s.watch()
 	})

@@ -14,6 +14,10 @@
 
 401：金鑰無效。403 `not_a_device`：不是裝置登入的金鑰。查詢不更新最後使用時間。
 
+## 平台 `DELETE /v1/device`（Bearer 裝置金鑰）
+
+這台電腦登出：只停用這把金鑰，回 204。401：金鑰無效。403 `not_a_device`。
+
 ## 本機頁
 
 `GET state` → `{step, message, link, code, running, account, own_saved, usage, usage_at, usage_error, installed, autostart, newer}`；`account` 為 `platform`、`own`、`none`。
@@ -25,7 +29,10 @@
 | `login` | | 用預設瀏覽器開登入頁 |
 | `codex` | | 開啟 Codex |
 | `refresh` | | 立即更新用量 |
-| `install` / `uninstall` | | 捷徑 |
+| `install` | | 捷徑 |
+| `ask-uninstall` / `keep` | | 詢問是否解除安裝／不要 |
+| `uninstall` | `{on}` | 解除安裝；`on` 為同時登出本平台。完成後 `step` 為 `removed`，程式五秒後結束 |
+| `apps` | | 打開 Windows 的應用程式清單 |
 | `autostart` | `{on}` | 開機待命 |
 
 `close` 為 `false` 而 Codex 執行中：回 `close_codex`，不做任何事。

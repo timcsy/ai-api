@@ -1,16 +1,21 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"syscall"
 	"unsafe"
 )
 
-const trayOnly = "--tray"
+const (
+	trayOnly      = "--tray"
+	uninstallOnly = "--uninstall" // from the list of apps in Windows
+)
 
 type guid struct {
 	a    uint32
@@ -28,7 +33,7 @@ var (
 	iidPersistFile = guid{0x0000010B, 0, 0, [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
 )
 
-// Everything goes into the person's own account: no administrator, no registry.
+// Everything goes into the person's own account: no administrator.
 func installedPath() string {
 	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "CodexHelper", "codex-helper.exe")
 }
@@ -102,11 +107,51 @@ func (d *windowsDesktop) Install() error {
 			return errors.New("無法建立捷徑：" + err.Error())
 		}
 	}
+	register()
 	return nil
 }
 
-// Uninstall takes the shortcuts away. The program file itself may be the one
-// running now; it is removed if Windows allows it and does nothing if it stays.
+// Windows lists the programs that have an entry here under Settings, Apps.
+const listed = `Software\Microsoft\Windows\CurrentVersion\Uninstall\CodexHelper`
+
+var advapi32 = syscall.NewLazyDLL("advapi32.dll")
+
+// register is a convenience: without it the helper still removes itself.
+func register() {
+	const text, word = 1, 4
+	set := func(name string, kind uintptr, data unsafe.Pointer, size int) {
+		_, _, _ = advapi32.NewProc("RegSetKeyValueW").Call(uintptr(syscall.HKEY_CURRENT_USER),
+			uintptr(unsafe.Pointer(utf16(listed))), uintptr(unsafe.Pointer(utf16(name))), kind, uintptr(data), uintptr(size))
+	}
+	for name, value := range map[string]string{
+		"DisplayName":     appName,
+		"DisplayVersion":  strconv.Itoa(number(version)),
+		"DisplayIcon":     filepath.Join(filepath.Dir(installedPath()), "icon.ico"),
+		"InstallLocation": filepath.Dir(installedPath()),
+		"UninstallString": `"` + installedPath() + `" ` + uninstallOnly,
+	} {
+		if u, err := syscall.UTF16FromString(value); err == nil {
+			set(name, text, unsafe.Pointer(&u[0]), 2*len(u))
+		}
+	}
+	yes := uint32(1)
+	set("NoModify", word, unsafe.Pointer(&yes), 4)
+	set("NoRepair", word, unsafe.Pointer(&yes), 4)
+}
+
+// removed is what a program leaves behind that took itself away; the next one
+// that starts deletes it.
+const removed = "codex-helper-removed-"
+
+func sweep() {
+	old, _ := filepath.Glob(filepath.Join(os.TempDir(), removed+"*.exe"))
+	for _, path := range old {
+		_ = os.Remove(path)
+	}
+}
+
+// Uninstall takes away the shortcuts, the entry in the list and the program.
+// Windows does not delete a program that runs, but it lets it be moved.
 func (d *windowsDesktop) Uninstall() error {
 	for _, folder := range []guid{folderStart, folderDesktop, folderStartup} {
 		if path := shortcut(folder); exists(path) {
@@ -115,7 +160,14 @@ func (d *windowsDesktop) Uninstall() error {
 			}
 		}
 	}
-	_ = os.RemoveAll(filepath.Dir(installedPath()))
+	dir := filepath.Dir(installedPath())
+	if os.RemoveAll(dir) != nil {
+		_ = os.Rename(installedPath(), filepath.Join(os.TempDir(), removed+rand.Text()+".exe"))
+		if os.RemoveAll(dir) != nil {
+			return errors.New("捷徑已經移除，但程式刪不掉。請再試一次，或自己刪除：" + dir)
+		}
+	}
+	_, _, _ = advapi32.NewProc("RegDeleteTreeW").Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(utf16(listed))))
 	return nil
 }
 
@@ -135,6 +187,7 @@ func (d *windowsDesktop) SetAutostart(on bool) error {
 	if err := makeShortcut(path, installedPath(), trayOnly); err != nil {
 		return errors.New("無法設定：" + err.Error())
 	}
+	register()
 	return nil
 }
 

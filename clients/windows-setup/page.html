@@ -87,6 +87,8 @@
   const shown = {};
   let gone = false;
   let error = "";
+  let latest = null; // the state shown now
+  let signOut = null; // when uninstalling: null until the person decides
   let last = null; // the change to repeat with "try again"
 
   function el(tag, props = {}, ...children) {
@@ -182,12 +184,28 @@
         doing(s, "更新（建議）", "continue", { on: true }),
         ...(s.running ? [p("進行中的工作會中斷，完成後會自動重新打開 Codex。", "small")] : []),
         el("div", { className: "row" }, button("先不要", () => change("continue", { on: false })))];
+      case "ask_remove": return remove(s);
       case "close_codex": return [title("Codex 剛剛又打開了"), p("要先關閉 Codex 才能更改，進行中的工作會中斷。"), ...again(s, "繼續")];
       case "failed": return [title("沒有完成"), p(s.message), ...again(s, "再試一次")];
     }
     if (!s.codex.installed && s.account === "none") return first(s);
     if (s.account === "none") return [title("登入後就能開始"), p("用你的本平台帳號登入一次，這台電腦的 Codex 就設定完成。"), doing(s, "登入本平台", "setup")];
     return [];
+  }
+  function remove(s) {
+    const known = s.account === "platform" || s.usage || s.usage_error;
+    const out = Boolean(known && (signOut ?? s.usage?.computer === "public"));
+    const box = el("input", { type: "checkbox", checked: out, onchange: (ev) => { signOut = ev.currentTarget.checked; show(latest, true); } });
+    const closes = out && s.account === "platform" && s.running;
+    return [title("要解除安裝 Codex 小幫手嗎？"),
+      p("會移除小幫手、捷徑、開機待命和它下載的檔案。Codex 和對話都會留著。"),
+      ...(known ? [el("label", {}, box, "同時讓這台電腦登出本平台"),
+        p(!out ? "不登出的話，Codex 會維持現在的帳號，可以繼續用。"
+          : s.account === "platform" ? "Codex 會換回自己的帳號；原本沒有的話，下次打開時要重新登入。" : "Codex 會繼續使用自己的帳號，只移除本平台的登入。", "small")] : []),
+      button(closes ? "關閉 Codex 並解除安裝" : "解除安裝", () => change("uninstall", { on: out }), "go"),
+      ...(closes ? [p("進行中的工作會中斷，完成後會自動重新打開 Codex。", "small")] : []),
+      el("div", { className: "row" }, button("取消", () => send("keep"))),
+      el("div", { className: "row" }, el("span", { className: "small", textContent: "也要移除 Codex 本身？" }), button("打開 Windows 的應用程式清單", () => send("apps"), "link"))];
   }
   function again(s, label) {
     const what = last ?? (!s.codex.installed ? { action: "get-codex" } : s.account === "none" ? { action: "setup" } : null);
@@ -262,7 +280,7 @@
       ...(s.account !== "none" ? [
         p("Codex 不正常時，可以重新登入並恢復成乾淨的設定。你在本平台自己加的設定會清掉，原本的會先備份。", "small"),
         doing(s, "重新設定本平台", "setup", {}, "")] : []),
-      ...(s.installed ? [el("div", { className: "row" }, button("移除捷徑與自動待命", () => send("uninstall")))] : []),
+      ...(s.installed || s.autostart ? [el("div", { className: "row" }, button("解除安裝小幫手…", () => { signOut = null; send("ask-uninstall"); }))] : []),
       p("關掉視窗後，小幫手會留在右下角。要完全結束，在圖示上按右鍵，選「結束」。", "small"),
       ...(s.codex.installed ? [p(`Codex 版本 ${s.codex.installed}`, "small")] : []))];
   }
@@ -278,8 +296,10 @@
     $(id).querySelectorAll("details").forEach((d, i) => { d.open = open[i] ?? false; });
   }
   // While something is under way, or has to be answered, there is nothing else to press.
-  const alone = (s) => ["closing", "waiting", "checking", "downloading", "unpacking", "plugins", "verifying", "installing", "ask_update"].includes(s.step);
+  const alone = (s) => ["closing", "waiting", "checking", "downloading", "unpacking", "plugins", "verifying", "installing", "ask_update", "ask_remove"].includes(s.step);
   function show(s, force = false) {
+    latest = s;
+    if (s.step === "removed") return ended("已經解除安裝", s.message || "Codex 維持原本的帳號，可以繼續使用。", "這個視窗可以關掉了。下載資料夾裡如果還有安裝檔，可以自己刪除。");
     const known = Boolean(s.usage || s.usage_error);
     const only = alone(s);
     const doingNow = now(s);
@@ -288,16 +308,18 @@
       if (visible) draw(id, key, parts(s), force);
     };
     put("notes", !only, [s.step, s.message, s.newer, s.account, s.installed, s.running, s.codex.installed, s.codex.latest, s.codex.behind, error], notes);
-    put("now", doingNow.length > 0, [s.step, s.message, s.code, s.running, s.account, s.codex.installed, s.codex.pack, s.cleanup, s.stages, s.stage], () => [...stages(s), ...doingNow, ...cleanup(s)]);
+    put("now", doingNow.length > 0, [s.step, s.message, s.code, s.running, s.account, s.codex.installed, s.codex.pack, s.cleanup, s.stages, s.stage, s.step === "ask_remove" && [s.usage?.computer, known]], () => [...stages(s), ...doingNow, ...cleanup(s)]);
     put("account", !only && s.account !== "none", [s.running, s.account, s.usage?.name, known, s.codex.installed], account);
     put("use", !only && known, [s.usage, s.usage_at, s.usage_error, s.account, s.running, s.autostart], numbers);
     put("more", !only, [s.installed, s.account, s.running, s.codex.installed], more);
     tick(s);
     if (s.step === "ask_update" && document.activeElement === document.body) $("now").querySelector(".go").focus(); // Enter says yes
   }
-  function ended() {
+  function ended(what = "程式已經結束", ...lines) {
+    if (gone) return;
     gone = true;
-    $("now").replaceChildren(title("程式已經結束"), p("請從桌面捷徑，或再點兩下下載的檔案重新打開。"));
+    if (!lines.length) lines.push("請從桌面捷徑，或再點兩下下載的檔案重新打開。");
+    $("now").replaceChildren(title(what), ...lines.map((line) => p(line)));
     $("now").hidden = false;
     for (const id of ["notes", "account", "use", "more"]) $(id).hidden = true;
   }

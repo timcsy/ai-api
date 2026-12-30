@@ -1,5 +1,5 @@
 """What the Codex helper asks with its computer's key: GET /v1/device/status, the
-view of its own member (spec 068), and GET /v1/device/plugins (spec 069)."""
+view of its own member (spec 068), GET /v1/device/plugins and DELETE /v1/device (spec 069)."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -80,3 +80,21 @@ async def read_device_status(
     return await device_status(
         session, member_id=member_id, name=member.display_name or member.email, kind=kind, expires_at=expires_at
     )
+
+
+@router.delete("/device", status_code=204, response_model=None, response_class=Response)
+async def sign_out_device(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    """The computer signs out: the key it is asked with stops working, no other."""
+    found = await _look_up(authorization, session)
+    if isinstance(found, JSONResponse):
+        return found
+    if found[1] not in DEVICE_KINDS:
+        return _error(403, "not_a_device", "這把金鑰不是在電腦上登入取得的，請到平台停用。")
+    service = AllocationService(session)
+    key = await service.lookup_credential_by_token(parse_bearer_token(authorization))
+    if key is not None:
+        await service.revoke_credential(key.id)
+    return Response(status_code=204)

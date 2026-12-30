@@ -49,16 +49,19 @@ func serve(s *Setup) (string, error) {
 			}
 			return nil
 		},
-		"platform":  func(input) error { return s.desk.OpenURL(s.base + "/dashboard") },
-		"codex":     func(input) error { return s.desk.OpenCodex() },
-		"get-codex": func(in input) error { s.GetCodex(in.Close); return nil },
-		"continue":  func(in input) error { s.Continue(in.On); return nil },
-		"cleanup":   func(in input) error { s.Cleanup(in.On); return nil },
-		"stop":      func(input) error { s.Stop(); return nil },
-		"refresh":   func(input) error { s.Refresh(); return nil },
-		"install":   func(input) error { return s.desk.Install() },
-		"uninstall": func(input) error { return s.desk.Uninstall() },
-		"autostart": func(in input) error { return s.desk.SetAutostart(in.On) },
+		"platform":      func(input) error { return s.desk.OpenURL(s.base + "/dashboard") },
+		"codex":         func(input) error { return s.desk.OpenCodex() },
+		"get-codex":     func(in input) error { s.GetCodex(in.Close); return nil },
+		"continue":      func(in input) error { s.Continue(in.On); return nil },
+		"cleanup":       func(in input) error { s.Cleanup(in.On); return nil },
+		"stop":          func(input) error { s.Stop(); return nil },
+		"refresh":       func(input) error { s.Refresh(); return nil },
+		"install":       func(input) error { return s.desk.Install() },
+		"uninstall":     func(in input) error { s.Uninstall(in.On); return nil },
+		"ask-uninstall": func(input) error { s.ask("ask_remove"); return nil },
+		"keep":          func(input) error { s.Keep(); return nil },
+		"apps":          func(input) error { return s.desk.OpenURL("ms-settings:appsfeatures") },
+		"autostart":     func(in input) error { return s.desk.SetAutostart(in.On) },
 	} {
 		mux.HandleFunc("POST "+root+name, func(w http.ResponseWriter, r *http.Request) {
 			var in input

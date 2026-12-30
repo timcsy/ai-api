@@ -109,3 +109,20 @@ def test_says_when_a_shared_computer_is_about_to_sign_out() -> None:
         return len(device_status.notices(_spending(), NOW + timedelta(minutes=minutes), NOW))
 
     assert [ids(31), ids(29), ids(-1)] == [0, 1, 0]
+
+
+async def test_a_computer_can_end_its_own_key(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+    key = await _sign_in(app_client, admin_headers)
+    assert (await app_client.delete("/v1/device", headers=key)).status_code == 204
+    assert (await _key()).revoked_at is not None
+    assert (await app_client.get(URL, headers=key)).status_code == 401
+    assert (await app_client.delete("/v1/device", headers=key)).status_code == 401
+
+
+async def test_a_key_inside_a_program_cannot_be_ended_this_way(
+    app_client: AsyncClient, admin_headers: dict[str, str]
+) -> None:
+    key = await _sign_in(app_client, admin_headers)
+    await _edit(kind="app")
+    assert (await app_client.delete("/v1/device", headers=key)).status_code == 403
+    assert (await _key()).revoked_at is None

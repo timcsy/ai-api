@@ -81,7 +81,7 @@ func TestWholeFlowThroughThePage(t *testing.T) {
 	}{
 		{"install", func() bool { return d.installed }},
 		{"codex", func() bool { return d.reopened == 1 }},
-		{"uninstall", func() bool { return !d.installed }},
+		{"uninstall", func() bool { s.work.Wait(); return !d.installed && d.left }},
 	} {
 		if code, _ := ask(t, "POST", url+c.path, map[string]string{"Origin": origin}); code != 200 || !c.ok() {
 			t.Errorf("%s: %d %+v", c.path, code, d)

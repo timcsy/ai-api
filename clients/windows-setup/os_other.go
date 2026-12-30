@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 // Only Windows is supported; this lets the page be tried anywhere.
@@ -22,6 +23,7 @@ func (t *terminal) OpenURL(url string) error       { fmt.Println(url); return ni
 func (t *terminal) Installed() bool                { return t.installed }
 func (t *terminal) Install() error                 { t.installed = true; return nil }
 func (t *terminal) Uninstall() error               { *t = terminal{}; return nil }
+func (t *terminal) Leave()                         { time.AfterFunc(5*time.Second, func() { os.Exit(0) }) }
 func (t *terminal) Autostart() bool                { return t.autostart }
 func (t *terminal) SetAutostart(on bool) error     { t.autostart = on; return nil }
 func (t *terminal) Machine() string                { return "x64" }

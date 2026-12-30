@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -30,6 +31,7 @@ type fakePlatform struct {
 	asked      int // for the use
 	notices    string
 	latest     int // version of the newest program
+	ended      int // keys
 }
 
 func newPlatform(t *testing.T, polls ...string) *fakePlatform {
@@ -72,6 +74,12 @@ func newPlatform(t *testing.T, polls ...string) *fakePlatform {
 			_, _ = fmt.Fprintf(w, `{"headline":"本月已用 80%%","notices":%s}`, cmp.Or(p.notices, "[]"))
 		}
 	})
+	mux.HandleFunc("DELETE /v1/device", func(w http.ResponseWriter, r *http.Request) {
+		if known(w, r) {
+			p.ended++
+			w.WriteHeader(204)
+		}
+	})
 	mux.HandleFunc("GET /v1/device/plugins", func(w http.ResponseWriter, r *http.Request) {
 		if known(w, r) {
 			p.sendPlugins(w, r)
@@ -87,6 +95,8 @@ func newPlatform(t *testing.T, polls ...string) *fakePlatform {
 
 // fakeDesktop stands in for Windows.
 type fakeDesktop struct {
+	mu                   sync.Mutex // for installed and autostart: the page asks while they change
+	left                 bool       // the program ended
 	running, stuck       bool
 	closed, reopened     int
 	notes                []string
@@ -139,18 +149,31 @@ func (d *fakeDesktop) CloseCodex() (bool, error) {
 }
 func (d *fakeDesktop) OpenCodex() error       { d.reopened++; return nil }
 func (d *fakeDesktop) OpenURL(u string) error { d.opened = u; return nil }
-func (d *fakeDesktop) Installed() bool        { return d.installed }
+func (d *fakeDesktop) Installed() bool        { d.mu.Lock(); defer d.mu.Unlock(); return d.installed }
 func (d *fakeDesktop) Install() error {
 	if d.noShortcut {
 		return errors.New("no")
 	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.installed = true
 	return nil
 }
-func (d *fakeDesktop) Uninstall() error           { d.installed, d.autostart = false, false; return nil }
-func (d *fakeDesktop) Autostart() bool            { return d.autostart }
-func (d *fakeDesktop) SetAutostart(on bool) error { d.autostart = on; return nil }
-func (d *fakeDesktop) Notify(title, _ string)     { d.notes = append(d.notes, title) }
+func (d *fakeDesktop) Uninstall() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.installed, d.autostart = false, false
+	return nil
+}
+func (d *fakeDesktop) Leave()          { d.left = true }
+func (d *fakeDesktop) Autostart() bool { d.mu.Lock(); defer d.mu.Unlock(); return d.autostart }
+func (d *fakeDesktop) SetAutostart(on bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.autostart = on
+	return nil
+}
+func (d *fakeDesktop) Notify(title, _ string) { d.notes = append(d.notes, title) }
 
 func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	t.Helper()

@@ -116,7 +116,7 @@ describe("Codex helper window", () => {
     );
     await page.ready("有新版");
     page.press("加上捷徑");
-    await page.ready("移除捷徑與自動待命");
+    await page.ready("解除安裝小幫手…");
     expect(page.text()).not.toContain("加上捷徑");
     page.doc.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
     await vi.waitFor(() => expect(page.sent.at(-1)).toEqual({ action: "autostart", on: true }));
@@ -194,6 +194,33 @@ describe("Codex helper window", () => {
     const usual = open({});
     await usual.ready("本平台");
     expect(box(usual)).toBeNull();
+  });
+
+  it("uninstalls after asking, and leaves Codex alone unless told", async () => {
+    const page = open({ installed: true, running: true }, (s) =>
+      s.action === "ask-uninstall" ? { step: "ask_remove" } : s.action === "keep" ? { step: "ready" } : { step: "removed", message: "這台電腦已登出本平台。" },
+    );
+    await page.ready("本月已用");
+    page.press("解除安裝小幫手…");
+    await page.ready("要解除安裝 Codex 小幫手嗎？");
+    page.press("取消");
+    await page.ready("本月已用");
+    page.press("解除安裝小幫手…");
+    await page.ready("可以繼續用");
+    expect(page.labels()).toContain("解除安裝"); // nothing is closed
+    page.doc.querySelector<HTMLInputElement>("#now input")!.click();
+    expect(page.doc.querySelector<HTMLInputElement>("#now input")!.checked).toBe(true);
+    page.press("關閉 Codex 並解除安裝");
+    await page.ready("已經解除安裝");
+    expect(page.sent.at(-1)).toEqual({ action: "uninstall", on: true });
+    expect(page.text()).toContain("已登出本平台");
+    expect(page.labels()).toEqual([]);
+  });
+
+  it("signs a shared computer out unless told otherwise", async () => {
+    const page = open({ step: "ask_remove", usage: { ...usage, computer: "public" } });
+    await page.ready("要解除安裝");
+    expect(page.doc.querySelector<HTMLInputElement>("#now input")!.checked).toBe(true);
   });
 
   it("shows how far it is: real numbers where there are any, else that it is alive", async () => {

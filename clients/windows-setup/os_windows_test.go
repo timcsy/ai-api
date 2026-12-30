@@ -131,6 +131,37 @@ func TestInstallsForThisPersonAndGoesAwayAgain(t *testing.T) {
 	if v, _ := os.ReadFile(versionPath()); number(v) != number(version) {
 		t.Error("an old program was not replaced")
 	}
+	inList := func() bool {
+		return exec.Command("reg", "query", `HKCU\`+listed, "/v", "UninstallString").Run() == nil
+	}
+	if !inList() {
+		t.Error("not in the list of apps")
+	}
+	// The program is running when it takes itself away.
+	program, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installedPath(), program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	busy := exec.Command(installedPath(), "-n", "60", "127.0.0.1")
+	if err := busy.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = busy.Process.Kill()
+		_ = busy.Wait()
+		sweep()
+		if left, _ := filepath.Glob(filepath.Join(os.TempDir(), removed+"*")); len(left) > 0 {
+			t.Error(left)
+		}
+	}()
+	defer func() {
+		if inList() || exists(filepath.Dir(installedPath())) {
+			t.Error("something is left")
+		}
+	}()
 	if err := d.Uninstall(); err != nil || d.Installed() || d.Autostart() || exists(installedPath()) {
 		t.Fatal(err)
 	}
