@@ -12,4 +12,5 @@
 - [X] T010 真實套件的每週驗證 in .github/workflows/codex-package.yml
 - [X] T012 單一安裝程式：點開自動安裝並登入；平台保存最新一份 in clients/windows-setup/onefile.go, src/ai_api/services/codex_package.py, deploy/helm/ai-api/templates/codex-package.yaml
 - [X] T013 外掛清單：平台保存複本、小幫手補上，含真實 Codex 的每週驗證 in src/ai_api/services/codex_plugins.py, clients/windows-setup/plugins.go
+- [X] T014 裝好後自動刪除安裝程式 in clients/windows-setup/onefile.go, os_windows.go
 - [ ] T011 部署；維護者在教室試用

@@ -248,10 +248,16 @@ func run(base, home string) {
 	quiet := len(os.Args) > 1 && os.Args[1] == trayOnly
 	d := &windowsDesktop{}
 	s := NewSetup(base, home, filepath.Join(os.Getenv("LOCALAPPDATA"), "CodexHelper"), d)
-	if self, err := os.Executable(); err == nil {
+	self, err := os.Executable()
+	if err == nil {
 		s.started(self)
 	}
 	if handedOver(quiet) {
+		return
+	}
+	// Windows does not let go of a program that runs: the small copy goes on, so
+	// that the big file can be deleted afterwards.
+	if err == nil && hasPackage(self) && copySelf() == nil && open(installedPath(), "") == nil {
 		return
 	}
 	url, err := serve(s)

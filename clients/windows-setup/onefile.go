@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -153,16 +154,20 @@ func (s *Setup) Continue(update bool) {
 // goOn installs or updates, then signs in where nobody is: it never replaces an account.
 func (s *Setup) goOn(install bool) {
 	s.run(func(ctx context.Context) (message string, err error) {
-		reopen := false
+		reopen, gone := false, ""
 		if install {
 			if message, reopen, err = s.getCodex(ctx); err != nil {
 				return "", err
 			}
+			gone = s.discard()
 		}
 		if s.account() == "none" {
 			reopen = true
-			message, err = s.setUp()
+			if message, err = s.setUp(); err != nil {
+				return "", errors.New(err.Error() + gone)
+			}
 		}
+		message += gone
 		if err == nil {
 			s.Plugins(false, time.Minute)
 		}
@@ -171,4 +176,31 @@ func (s *Setup) goOn(install bool) {
 		}
 		return message, err
 	})
+}
+
+// discard deletes the big installer once it has put Codex on this computer, and
+// says so. Not from another drive or a folder for everyone: others may need it.
+func (s *Setup) discard() string {
+	note := filepath.Join(s.data, "source.txt")
+	b, _ := os.ReadFile(note)
+	file := string(b)
+	if !hasPackage(file) || !strings.EqualFold(filepath.VolumeName(file), filepath.VolumeName(s.data)) {
+		return ""
+	}
+	if public := os.Getenv("PUBLIC"); public != "" {
+		if in, err := filepath.Rel(public, file); err == nil && filepath.IsLocal(in) {
+			return ""
+		}
+	}
+	if s.desk.Install() != nil { // or there would be no way back to the helper
+		return ""
+	}
+	for range 10 { // the program that was opened may still be ending
+		if os.Remove(file) == nil {
+			_ = os.Remove(note)
+			return "下載的安裝檔已自動刪除，之後請從桌面的「Codex 小幫手」打開。"
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return ""
 }

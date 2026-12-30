@@ -94,7 +94,7 @@ type fakeDesktop struct {
 
 	version, provisioned string // of Codex, for this person and for the computer
 	refuse               error
-	unsigned             bool
+	unsigned, noShortcut bool
 	elevated             int
 	opened               string
 }
@@ -133,10 +133,16 @@ func (d *fakeDesktop) CloseCodex() (bool, error) {
 	d.closed++
 	return true, nil
 }
-func (d *fakeDesktop) OpenCodex() error           { d.reopened++; return nil }
-func (d *fakeDesktop) OpenURL(u string) error     { d.opened = u; return nil }
-func (d *fakeDesktop) Installed() bool            { return d.installed }
-func (d *fakeDesktop) Install() error             { d.installed = true; return nil }
+func (d *fakeDesktop) OpenCodex() error       { d.reopened++; return nil }
+func (d *fakeDesktop) OpenURL(u string) error { d.opened = u; return nil }
+func (d *fakeDesktop) Installed() bool        { return d.installed }
+func (d *fakeDesktop) Install() error {
+	if d.noShortcut {
+		return errors.New("no")
+	}
+	d.installed = true
+	return nil
+}
 func (d *fakeDesktop) Uninstall() error           { d.installed, d.autostart = false, false; return nil }
 func (d *fakeDesktop) Autostart() bool            { return d.autostart }
 func (d *fakeDesktop) SetAutostart(on bool) error { d.autostart = on; return nil }

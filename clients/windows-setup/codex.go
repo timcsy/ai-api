@@ -212,6 +212,9 @@ func (s *Setup) GetCodex(closeIt bool) {
 	}
 	s.run(func(ctx context.Context) (string, error) {
 		message, reopen, err := s.getCodex(ctx)
+		if err == nil {
+			message += s.discard()
+		}
 		if reopen {
 			_ = s.desk.OpenCodex()
 		}

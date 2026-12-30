@@ -1,0 +1,36 @@
+name: Installer removes itself (experiment)
+on:
+  push:
+    branches: [072-remove-installer]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - shell: pwsh
+        run: |
+          mkdir C:/p | Out-Null
+          $u = "https://persistent.oaistatic.com/codex-app-prod"
+          curl.exe -sS -A codex-helper -o C:/p/c.msix $u/ChatGPT-x64.msix
+          curl.exe -sS -A codex-helper -o C:/p/l.xml $u/ChatGPT-License.xml
+          Push-Location clients/windows-setup; $env:CGO_ENABLED = 0
+          go build -trimpath -ldflags "-s -w -H windowsgui -X main.platform=http://127.0.0.1:9" -o C:/p/h.exe .; Pop-Location
+          $big = "$HOME/Downloads/Codex 安裝程式.exe"; mkdir "$HOME/Downloads" -Force | Out-Null
+          python -I -c "import sys,shutil; o=open(sys.argv[1],'wb'); n=[]; [(f:=open(p,'rb'), a:=o.tell(), shutil.copyfileobj(f,o,1<<20), n.append(o.tell()-a)) for p in ('C:/p/h.exe','C:/p/c.msix','C:/p/l.xml')]; o.write(n[1].to_bytes(8,'little')+n[2].to_bytes(8,'little')+b'AI-API CODEX 1.0')" $big
+          "size $((Get-Item $big).Length)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Start-Process $big
+          foreach ($i in 1..30) { Start-Sleep 5
+            $c = (Get-AppxPackage OpenAI.Codex).Version; $there = Test-Path $big
+            "$($i*5)s: file=$there codex=$c running=$((Get-Process | ? Path -match 'Codex 安裝程式|codex-helper' | % Path) -join ', ')"
+            if (!$there -and $c) { break } }
+          Start-Sleep 6
+          $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("C:/p/end.png")
+          Get-ChildItem "$HOME/Desktop","$env:LOCALAPPDATA/Programs/CodexHelper","$env:LOCALAPPDATA/CodexHelper" -Recurse | % { "$($_.FullName) $($_.Length)" }
+          if (Test-Path $big) { exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with: { name: end, path: C:/p/end.png }

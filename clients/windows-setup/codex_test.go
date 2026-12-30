@@ -273,7 +273,7 @@ func TestStop(t *testing.T) {
 
 // The same file is what the platform's own test has to come up with.
 func TestOneFileInstallsAndSignsIn(t *testing.T) {
-	made := filepath.Join("testdata", "onefile.exe")
+	made := oneFile(t)
 	if program, err := programOnly(made); err != nil || string(program) != "MZ helper" {
 		t.Fatalf("%q %v", program, err)
 	}
@@ -288,8 +288,13 @@ func TestOneFileInstallsAndSignsIn(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(s.data, "download", "*.msix*")); len(left) != 0 {
 		t.Errorf("left %v", left)
 	}
+	// The big file has done its work; the helper stays, with a shortcut.
+	if _, err := os.Stat(made); !os.IsNotExist(err) || !d.installed || !strings.Contains(s.State().Message, "刪除") {
+		t.Errorf("%v %+v %q", err, d, s.State().Message)
+	}
 	// Opened once more: nothing happens by itself, now or when the window is shown.
-	s.started(made)
+	again := oneFile(t)
+	s.started(again)
 	s.Begin()
 	s.Begin()
 	if finish(t, s); d.elevated != 1 || p.authorized != 1 {
@@ -298,8 +303,8 @@ func TestOneFileInstallsAndSignsIn(t *testing.T) {
 }
 
 func TestAsksBeforeUpdatingAnOldCodex(t *testing.T) {
-	made := filepath.Join("testdata", "onefile.exe") // 26.2.0.0
 	begin := func(t *testing.T, version string) (*Setup, *fakeDesktop) {
+		made := oneFile(t) // 26.2.0.0
 		p := newPlatform(t, "ok")
 		s, d := newTestSetup(t, p.URL)
 		s.official = "http://127.0.0.1:1/"
@@ -407,4 +412,68 @@ func TestVersionsAreNumbers(t *testing.T) {
 			t.Errorf("%+v", c)
 		}
 	}
+}
+
+func oneFile(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "onefile.exe"))
+	path := filepath.Join(t.TempDir(), "Codex 安裝程式.exe")
+	if err = errors.Join(err, os.WriteFile(path, b, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestKeepsTheInstallerUnlessItDidItsWorkHere(t *testing.T) {
+	try := func(t *testing.T, file string, prepare func(*Setup, *fakeDesktop)) {
+		p := newPlatform(t, "ok")
+		s, d := newTestSetup(t, p.URL)
+		s.official = "http://127.0.0.1:1/"
+		prepare(s, d)
+		s.started(file)
+		s.Begin()
+		finish(t, s)
+		s.Continue(false)
+		finish(t, s)
+		if _, err := os.Stat(file); err != nil {
+			t.Error("deleted")
+		}
+	}
+	t.Run("Codex was there already", func(t *testing.T) {
+		try(t, oneFile(t), func(_ *Setup, d *fakeDesktop) { d.version = "26.2.0.0" })
+	})
+	t.Run("not updated", func(t *testing.T) {
+		try(t, oneFile(t), func(_ *Setup, d *fakeDesktop) { d.version = "26.1.0.0" })
+	})
+	t.Run("not installed", func(t *testing.T) {
+		try(t, oneFile(t), func(_ *Setup, d *fakeDesktop) { d.refuse = errors.New("no") })
+	})
+	t.Run("no other way to open the helper", func(t *testing.T) {
+		try(t, oneFile(t), func(_ *Setup, d *fakeDesktop) { d.noShortcut = true })
+	})
+	t.Run("shared by everyone on this computer", func(t *testing.T) {
+		file := oneFile(t)
+		t.Setenv("PUBLIC", filepath.Dir(file))
+		try(t, file, func(*Setup, *fakeDesktop) {})
+	})
+	t.Run("a package beside the helper", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, licenseFile), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, "codex.msix")
+		if err := os.WriteFile(file, codexMsix(t, "26.2.0.0"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := newPlatform(t, "ok")
+		s, d := newTestSetup(t, p.URL)
+		s.started(filepath.Join(dir, "helper.exe"))
+		s.Begin()
+		if finish(t, s); d.version == "" {
+			t.Fatal("not installed")
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Error("deleted")
+		}
+	})
 }

@@ -49,7 +49,7 @@ function WindowsSetup() {
             </a>
           </Button>
           <p className="text-xs text-muted-foreground">
-            裡面已經有 Codex（{full.codex}，自動保持最新）。把這一個檔案傳到每台電腦，點兩下、按「是」就會裝好並接著登入，不必各自下載。
+            裡面已經有 Codex（{full.codex}，自動保持最新）。把這一個檔案傳到每台電腦，點兩下、按「是」就會裝好並接著登入，不必各自下載。裝好後這個檔案會自動刪除，要留著派送的那一份請先另存在隨身碟或網路磁碟。
           </p>
           <p className="text-xs text-muted-foreground">
             安裝需要系統管理員權限。使用者沒有權限時，可用廣播軟體以系統管理員執行這個檔案，後面加上 <code>--install-codex</code>。
