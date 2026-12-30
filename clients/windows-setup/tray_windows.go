@@ -32,7 +32,8 @@ const (
 
 // tray is the icon in the corner. All of it runs on one thread, as Windows wants.
 type tray struct {
-	open func()
+	open    func()
+	arrived func() // started again by the person
 
 	mu      sync.Mutex
 	notes   [][2]string
@@ -124,7 +125,7 @@ func (t *tray) handle(hwnd, id, wParam, lParam uintptr) uintptr {
 		}
 		return 0
 	case msgShow:
-		go t.open()
+		go t.arrived()
 		return 0
 	case msgNotify:
 		t.mu.Lock()

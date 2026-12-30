@@ -44,14 +44,6 @@ func (d *windowsDesktop) Machine() string {
 	return "x64"
 }
 
-func (d *windowsDesktop) Downloads() string {
-	if path := knownFolder(guid{0x374DE290, 0x123F, 0x4565, [8]byte{0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B}}); path != "" {
-		return path
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Downloads")
-}
-
 // CodexVersion reads it from the package's full name: name_version_machine__publisher.
 func (d *windowsDesktop) CodexVersion() string {
 	var count, length uint32
@@ -276,8 +268,11 @@ func installForAll(args []string) int {
 	if len(args) > 0 {
 		path = args[0]
 	} else if self, err := os.Executable(); err == nil {
-		s := &Setup{}
-		if p := s.best(filepath.Dir(self), machine); p != nil {
+		source := filepath.Dir(self)
+		if hasPackage(self) {
+			source = self
+		}
+		if p := (&Setup{}).best(source, machine); p != nil {
 			path = p.path
 		}
 	}
@@ -290,6 +285,16 @@ func installForAll(args []string) int {
 	}
 	if !administrator() {
 		return exitNoAdmin
+	}
+	if hasPackage(path) {
+		dir, err := os.MkdirTemp("", "codex")
+		if err != nil {
+			return exitNoPackage
+		}
+		defer os.RemoveAll(dir)
+		if path, license, err = unpack(path, dir); err != nil {
+			return exitNoPackage
+		}
 	}
 	f, err := openUnchanging(path)
 	if err != nil {

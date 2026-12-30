@@ -24,7 +24,6 @@ func (t *terminal) Install() error                 { t.installed = true; return 
 func (t *terminal) Uninstall() error               { *t = terminal{}; return nil }
 func (t *terminal) Autostart() bool                { return t.autostart }
 func (t *terminal) SetAutostart(on bool) error     { t.autostart = on; return nil }
-func (t *terminal) Downloads() string              { return os.TempDir() }
 func (t *terminal) Machine() string                { return "x64" }
 func (t *terminal) CodexVersion() string           { return "" }
 func (t *terminal) RegisterCodex() error           { return errors.ErrUnsupported }

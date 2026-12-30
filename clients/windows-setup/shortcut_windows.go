@@ -79,7 +79,7 @@ func copySelf() error {
 	if there, err := os.ReadFile(versionPath()); exists(to) && err == nil && number(there) >= number(version) {
 		return nil // an old download must not replace a newer program
 	}
-	program, err := os.ReadFile(self)
+	program, err := programOnly(self)
 	if err != nil {
 		return err
 	}

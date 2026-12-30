@@ -47,6 +47,9 @@ spec:
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
             - { name: cache, mountPath: /home/nonroot/.cache }
+            {{- if .Values.codexPackage.enabled }}
+            - { name: codex, mountPath: /codex, readOnly: true }
+            {{- end }}
           envFrom:
             - secretRef:
                 name: {{ include "ai-api.fullname" . }}-secrets
@@ -97,3 +100,8 @@ spec:
       volumes:
         - { name: tmp, emptyDir: {} }
         - { name: cache, emptyDir: {} }
+        {{- if .Values.codexPackage.enabled }}
+        - name: codex
+          persistentVolumeClaim:
+            claimName: {{ include "ai-api.fullname" . }}-codex
+        {{- end }}

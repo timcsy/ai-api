@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,6 +164,26 @@ func TestWindowsAcceptsTheNotification(t *testing.T) {
 
 // The real package from OpenAI, on a computer without Codex: what a teacher and
 // a student do, then what the switch does to the real app.
+func join(t *testing.T, to, msix, license string) {
+	t.Helper()
+	var parts []io.Reader
+	var tail []byte
+	for _, name := range []string{os.Args[0], msix, license} {
+		f, err := os.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		info, _ := f.Stat()
+		parts = append(parts, f)
+		tail = binary.LittleEndian.AppendUint64(tail, uint64(info.Size()))
+	}
+	parts = append(parts, bytes.NewReader(append(tail[8:], onefileMark...)))
+	if err := writeFrom(to, parts...); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRealPackage(t *testing.T) {
 	if os.Getenv("REAL_PACKAGE") == "" {
 		t.Skip("downloads 850 MB and installs Codex")
@@ -167,17 +192,23 @@ func TestRealPackage(t *testing.T) {
 	if v := d.CodexVersion(); v != "" {
 		t.Fatalf("already has %s", v)
 	}
-	teacher := NewSetup("http://127.0.0.1:1", t.TempDir(), t.TempDir(), d)
-	teacher.MakePack()
-	if st := finish(t, teacher); st.Step != "done" {
-		t.Fatalf("pack: %+v", st)
+	// What the platform does, see codex_package.py.
+	dir := t.TempDir()
+	server := NewSetup("http://127.0.0.1:1", t.TempDir(), t.TempDir(), d)
+	msix, err := server.current(context.Background(), dir, "x64")
+	if err != nil {
+		t.Fatal(err)
 	}
-	dir := filepath.Join(d.Downloads(), packFolder)
-	path := packages(dir)[0]
+	license, err := server.license(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Codex 安裝程式.exe")
+	join(t, path, msix, license)
 
 	student := NewSetup("http://127.0.0.1:1", t.TempDir(), t.TempDir(), d)
 	student.official = "http://127.0.0.1:1/" // no network
-	student.startedFrom(dir)
+	student.started(path)
 	flip := func() {
 		f, err := os.OpenFile(path, os.O_RDWR, 0)
 		if err != nil {
@@ -198,6 +229,11 @@ func TestRealPackage(t *testing.T) {
 		t.Fatalf("changed file: %+v", st)
 	}
 	flip()
+	// Windows starts a program of this size, and it knows what is inside.
+	var failed *exec.ExitError
+	if err := exec.Command(path, installOnly, "nowhere.msix").Run(); !errors.As(err, &failed) || failed.ExitCode() != exitNoPackage {
+		t.Fatalf("the one file does not run: %v", err)
+	}
 	begun := time.Now()
 	student.GetCodex(false)
 	st := finish(t, student)

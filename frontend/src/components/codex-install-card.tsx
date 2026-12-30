@@ -14,7 +14,7 @@ function defaultOs(): Os {
   return "unix";
 }
 
-type SetupProgram = { available: false } | { available: true; url: string; sha256: string; size: number };
+type SetupProgram = { available: false } | { available: true; url: string; sha256: string; size: number; full: { url: string; codex: string; size: number; sha256: string } | null };
 
 /** The double-click way (spec 067). Not signed yet, so say what Windows will show. */
 function WindowsSetup() {
@@ -24,21 +24,39 @@ function WindowsSetup() {
     staleTime: Infinity,
   });
   if (!program.data?.available) return null;
-  const { url, sha256, size } = program.data;
+  const { url, sha256, size, full } = program.data;
   return (
     <div className="space-y-2 rounded-md border p-3 text-sm">
       <p className="font-medium">下載後點兩下（不用 PowerShell）</p>
-      <Button asChild size="sm">
-        <a href={url} download>
-          下載 Codex 小幫手（約 {Math.ceil(size / 1_000_000)} MB）
-        </a>
-      </Button>
-      <p className="text-xs text-muted-foreground">
-        點兩下打開「Codex 小幫手」，登入一次就完成；電腦還沒有 Codex 時會先幫你安裝。之後可以用它一鍵切換本平台和你自己的帳號、看用量，快用完時會通知你。
-      </p>
-      <p className="text-xs text-muted-foreground">
-        要幫很多台電腦安裝（例如課程或研習）：在小幫手的「方便開啟與通知」裡按「準備安裝包」，把做好的資料夾傳到每台電腦，就不必各自下載。
-      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2">
+          <p>自己的電腦</p>
+          <Button asChild size="sm">
+            <a href={url} download>
+              下載 Codex 小幫手（約 {Math.ceil(size / 1_000_000)} MB）
+            </a>
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            電腦還沒有 Codex 時會先幫你安裝，再登入一次就完成。之後可以用它一鍵切換本平台和你自己的帳號、看用量，快用完時會通知你。
+          </p>
+        </div>
+        {full && (
+        <div className="space-y-2">
+          <p>很多台電腦（例如課程或研習）</p>
+          <Button asChild size="sm" variant="outline">
+            <a href={full.url} download>
+              下載 Codex 安裝程式（約 {Math.ceil(full.size / 1_000_000)} MB）
+            </a>
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            裡面已經有 Codex（{full.codex}，自動保持最新）。把這一個檔案傳到每台電腦，點兩下、按「是」就會裝好並接著登入，不必各自下載。
+          </p>
+          <p className="text-xs text-muted-foreground">
+            安裝需要系統管理員權限。使用者沒有權限時，可用廣播軟體以系統管理員執行這個檔案，後面加上 <code>--install-codex</code>。
+          </p>
+        </div>
+        )}
+      </div>
       <p className="text-xs text-amber-600 dark:text-amber-500">
         這個程式還沒有數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認是從本平台下載的，再按「其他資訊」→「仍要執行」。
         如果防毒軟體擋下，或你不放心，請改用下面的一行指令。
@@ -48,7 +66,8 @@ function WindowsSetup() {
         <p className="mt-1">
           在 PowerShell 執行 <code>Get-FileHash 檔案路徑</code>，結果應該等於（不分大小寫）：
         </p>
-        <code className="mt-1 block break-all">{sha256}</code>
+        <code className="mt-1 block break-all">小幫手：{sha256}</code>
+        {full && <code className="mt-1 block break-all">安裝程式：{full.sha256}</code>}
       </details>
     </div>
   );

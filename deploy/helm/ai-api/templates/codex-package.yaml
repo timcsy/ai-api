@@ -1,0 +1,62 @@
+{{- if .Values.codexPackage.enabled }}
+{{- /* A copy of OpenAI's package: may be lost at any time, the job fetches it again. */}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ai-api.fullname" . }}-codex
+  labels:
+    {{- include "ai-api.labels" . | nindent 4 }}
+spec:
+  accessModes: {{ toYaml .Values.codexPackage.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.codexPackage.size }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "ai-api.fullname" . }}-codex-package
+  labels:
+    {{- include "ai-api.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.codexPackage.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3000
+      template:
+        metadata:
+          labels:
+            {{- include "ai-api.selectorLabels" . | nindent 12 }}
+            job: codex-package
+        spec:
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            fsGroup: 1000
+          containers:
+            - name: codex-package
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              envFrom:
+                - secretRef:
+                    name: {{ include "ai-api.fullname" . }}-secrets
+              command: ["python3", "-m", "ai_api.cli.renew_codex_package"]
+              resources:
+                limits: { cpu: 500m, memory: 512Mi }
+                requests: { cpu: 10m, memory: 128Mi }
+              volumeMounts:
+                - { name: codex, mountPath: /codex }
+          volumes:
+            - name: codex
+              persistentVolumeClaim:
+                claimName: {{ include "ai-api.fullname" . }}-codex
+{{- end }}

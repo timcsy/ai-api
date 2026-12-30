@@ -28,8 +28,7 @@ const (
 	codexPublisher = "CN=50BDFD77-8903-4850-9FFE-6E8522F64D5B"
 	codexFamily    = codexName + "_2p2nqsd0c76g0"
 
-	packFolder = "Codex 安裝包"
-	lagging    = 7 * 24 * time.Hour // Codex updates itself; longer means it cannot
+	lagging = 7 * 24 * time.Hour // Codex updates itself; longer means it cannot
 )
 
 type Codex struct {
@@ -63,11 +62,24 @@ func older(a, b string) bool {
 
 // inspect says which version a package is, if it is Codex for this computer.
 func inspect(path, machine string) (string, error) {
-	z, err := zip.OpenReader(path)
+	unfinished := errors.New("安裝檔不完整，可能還在傳送。")
+	file, err := os.Open(path)
 	if err != nil {
-		return "", errors.New("安裝檔不完整，可能還在傳送。")
+		return "", unfinished
 	}
-	defer z.Close()
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", unfinished
+	}
+	start, size := int64(0), info.Size()
+	if o, ok := readOnefile(file, size); ok {
+		start, size = o.program, o.msix
+	}
+	z, err := zip.NewReader(io.NewSectionReader(file, start, size), size)
+	if err != nil {
+		return "", unfinished
+	}
 	f, err := z.Open("AppxManifest.xml")
 	if err != nil {
 		return "", errors.New("這不是 Codex 的安裝檔。")
@@ -116,14 +128,6 @@ func (s *Setup) look(path, machine string) Pack {
 	return p
 }
 
-// startedFrom remembers the folder if there is a package in it. It is written
-// down because a copy already in the corner may be the one that shows the page.
-func (s *Setup) startedFrom(dir string) {
-	if len(packages(dir)) > 0 && os.MkdirAll(s.data, 0o700) == nil {
-		_ = writeFile(filepath.Join(s.data, "folder.txt"), []byte(dir))
-	}
-}
-
 func packages(dir string) []string {
 	entries, _ := os.ReadDir(dir)
 	var found []string
@@ -135,10 +139,14 @@ func packages(dir string) []string {
 	return found
 }
 
-// best is the newest usable package in a folder, or why there is none.
-func (s *Setup) best(dir, machine string) *Pack {
+// best is the newest usable package in a folder or in a program, or why there is none.
+func (s *Setup) best(source, machine string) *Pack {
 	var best *Pack
-	for _, path := range packages(dir) {
+	files := packages(source)
+	if hasPackage(source) {
+		files = []string{source}
+	}
+	for _, path := range files {
 		p := s.look(path, machine)
 		if best == nil || p.Problem == "" && (best.Problem != "" || older(best.Version, p.Version)) {
 			best = &p
@@ -153,8 +161,8 @@ func (s *Setup) codex() Codex {
 	s.mu.Unlock()
 	c.Installed = s.desk.CodexVersion()
 	c.Behind = c.Installed != "" && older(c.Installed, c.Latest)
-	if dir, err := os.ReadFile(filepath.Join(s.data, "folder.txt")); err == nil {
-		c.Pack = s.best(string(dir), s.desk.Machine())
+	if source, err := os.ReadFile(filepath.Join(s.data, "source.txt")); err == nil {
+		c.Pack = s.best(string(source), s.desk.Machine())
 	}
 	return c
 }
@@ -195,54 +203,77 @@ func (s *Setup) CheckCodex() {
 
 // GetCodex installs or updates the desktop app.
 func (s *Setup) GetCodex(closeIt bool) {
-	update := s.desk.CodexVersion() != "" && s.desk.CodexRunning()
-	if update && !closeIt {
-		s.askToClose()
+	if !closeIt && s.desk.CodexVersion() != "" && s.desk.CodexRunning() {
+		s.ask("close_codex")
 		return
 	}
 	s.run(func(ctx context.Context) (string, error) {
-		before := s.desk.CodexVersion()
-		if before == "" && s.desk.RegisterCodex() == nil && s.desk.CodexVersion() != "" {
-			return "Codex 已經裝好。", nil // someone installed it for the whole computer
-		}
-		path, license, temporary, err := s.findPackage(ctx, before)
-		if err != nil {
-			return "", err
-		}
-		if err := s.checked(path, s.desk.Machine()); err != nil {
-			if temporary {
-				_ = os.Remove(path)
-			}
-			return "", err
-		}
-		reopen := false
-		if update { // not before: the download takes minutes
-			if reopen, err = s.close(); err != nil {
-				return "", err
-			}
-		}
-		s.set("installing", "")
-		err = s.desk.InstallCodex(path, license)
-		if err == nil {
-			err = s.desk.RegisterCodex()
-		}
+		message, reopen, err := s.getCodex(ctx)
 		if reopen {
 			_ = s.desk.OpenCodex()
 		}
-		if err != nil {
-			return "", err
-		}
-		if now := s.desk.CodexVersion(); now == "" || now == before {
-			return "", errors.New("Windows 說已經裝好，但還看不到 Codex。請重新登入 Windows 再打開小幫手。")
-		}
+		return message, err
+	})
+}
+
+// getCodex says whether it closed the app, which is then to be opened again.
+func (s *Setup) getCodex(ctx context.Context) (message string, reopen bool, err error) {
+	before := s.desk.CodexVersion()
+	message = "Codex 已經裝好。"
+	if before != "" {
+		message = "Codex 已更新。"
+	}
+	if s.adopt(before) {
+		return message, false, nil
+	}
+	path, license, temporary, err := s.findPackage(ctx, before)
+	if err != nil {
+		return "", false, err
+	}
+	if err := s.checked(path, s.desk.Machine()); err != nil {
 		if temporary {
 			_ = os.Remove(path)
 		}
-		if before != "" {
-			return "Codex 已更新。", nil
+		return "", false, err
+	}
+	if before != "" && s.desk.CodexRunning() { // not before: the download takes minutes
+		if reopen, err = s.close(); err != nil {
+			return "", false, err
 		}
-		return "Codex 已經裝好。", nil
-	})
+	}
+	if !s.adopt(before) {
+		s.set("installing", "")
+		if err = s.desk.InstallCodex(path, license); err == nil {
+			err = s.desk.RegisterCodex()
+		}
+		if err != nil {
+			return "", reopen, err
+		}
+		if now := s.desk.CodexVersion(); now == "" || now == before {
+			return "", reopen, errors.New("Windows 說已經裝好，但還看不到新的 Codex。請重新登入 Windows 再打開小幫手。")
+		}
+	}
+	if temporary {
+		_ = os.Remove(path)
+	}
+	return message, reopen, nil
+}
+
+// adopt takes the Codex that someone installed for the whole computer, if it is
+// good enough. That needs no administrator, but the app must not be running.
+func (s *Setup) adopt(before string) bool {
+	if before != "" && s.desk.CodexRunning() {
+		return false
+	}
+	if s.desk.RegisterCodex() != nil {
+		return false
+	}
+	now, c := s.desk.CodexVersion(), s.codex()
+	want := c.Latest
+	if c.Pack != nil && c.Pack.Problem == "" {
+		want = c.Pack.Version
+	}
+	return now != "" && older(before, now) && (before == "" || !older(now, want))
 }
 
 // findPackage finds a package that is newer than the installed one: next to this
@@ -250,6 +281,12 @@ func (s *Setup) GetCodex(closeIt bool) {
 func (s *Setup) findPackage(ctx context.Context, installed string) (path, license string, temporary bool, err error) {
 	dir := filepath.Join(s.data, "download")
 	if p := s.codex().Pack; p != nil && p.Problem == "" && (installed == "" || older(installed, p.Version)) {
+		if hasPackage(p.path) {
+			if path, license, err = unpack(p.path, dir); err != nil {
+				return "", "", false, errors.New("無法取出安裝檔，請確認磁碟還有 3 GB 以上的空間。")
+			}
+			return path, license, true, nil
+		}
 		license = filepath.Join(filepath.Dir(p.path), licenseFile)
 		if _, err := os.Stat(license); err != nil {
 			license, err = s.license(dir)
@@ -403,57 +440,6 @@ func (s *Setup) fetch(name string) ([]byte, error) {
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 }
-
-// MakePack prepares a folder to hand out to a class: this program, the package
-// and a note. Classroom computers are x64 even where the teacher's is not.
-func (s *Setup) MakePack() {
-	s.run(func(ctx context.Context) (string, error) {
-		dir := filepath.Join(s.desk.Downloads(), packFolder)
-		path, err := s.current(ctx, dir, "x64")
-		if err != nil {
-			return "", err
-		}
-		if err := s.checked(path, "x64"); err != nil {
-			_ = os.Remove(path)
-			return "", err
-		}
-		if _, err := s.license(dir); err != nil {
-			return "", err
-		}
-		self, err := os.Executable()
-		if err != nil {
-			return "", err
-		}
-		program, err := os.ReadFile(self)
-		if err != nil {
-			return "", err
-		}
-		note := "\ufeff" + strings.ReplaceAll(packNote, "\n", "\r\n")
-		if errors.Join(writeFile(filepath.Join(dir, "Codex 小幫手.exe"), program), writeFile(filepath.Join(dir, "說明.txt"), []byte(note))) != nil {
-			return "", errors.New("無法寫入「下載」資料夾，請確認磁碟還有空間。")
-		}
-		_ = s.desk.OpenURL(dir)
-		return "安裝包準備好了，在「下載」裡的「" + packFolder + "」。請把整個資料夾傳到每台電腦。", nil
-	})
-}
-
-const packNote = `Codex 安裝包
-
-1. 用廣播軟體或隨身碟，把「整個資料夾」傳到每台電腦，不要只傳其中一個檔案。
-2. 點兩下「Codex 小幫手」，按「安裝 Codex」，Windows 詢問時按「是」。
-   安裝檔已經在資料夾裡，不會再從網路下載。
-3. 裝好後，按「登入本平台」。
-
-安裝需要系統管理員權限，這是 Windows 對 Codex 的要求。
-使用電腦的人沒有權限時，如果廣播軟體能以系統管理員執行程式，可以一次替所有電腦安裝，使用者不必按任何東西：
-
-   "Codex 小幫手.exe" --install-codex
-
-之後使用者打開小幫手就能登入。
-
-電腦有還原系統時，建議把 Codex 裝進還原點並定期更新，否則每次開機都會回到舊版，再各自下載更新。
-使用前再按一次「準備安裝包」，就會換成最新版。
-`
 
 func (s *Setup) Stop() {
 	s.mu.Lock()

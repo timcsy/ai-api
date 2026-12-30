@@ -52,7 +52,7 @@ func serve(s *Setup) (string, error) {
 		"platform":  func(input) error { return s.desk.OpenURL(s.base + "/dashboard") },
 		"codex":     func(input) error { return s.desk.OpenCodex() },
 		"get-codex": func(in input) error { s.GetCodex(in.Close); return nil },
-		"pack":      func(input) error { s.MakePack(); return nil },
+		"continue":  func(in input) error { s.Continue(in.On); return nil },
 		"stop":      func(input) error { s.Stop(); return nil },
 		"refresh":   func(input) error { s.Refresh(); return nil },
 		"install":   func(input) error { return s.desk.Install() },

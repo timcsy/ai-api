@@ -1,0 +1,21 @@
+name: Codex update (experiment)
+on:
+  pull_request:
+    paths: [.github/workflows/try-update.yml]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir C:/p | Out-Null
+          gh release download codex-app-26.1215.22330 -R Wangnov/codex-app-mirror -p "*_x64__*.Msix" -O C:/p/old.msix
+          curl.exe -sS -A codex-helper -o C:/p/new.msix https://persistent.oaistatic.com/codex-app-prod/ChatGPT-x64.msix
+          cd clients/windows-setup
+          $env:OLD_PACKAGE = "C:/p/old.msix"; $env:NEW_PACKAGE = "C:/p/new.msix"
+          go test -count=1 -v -run TestRealUpdate -timeout 10m .

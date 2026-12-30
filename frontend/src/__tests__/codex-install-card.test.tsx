@@ -19,7 +19,8 @@ function show(program: unknown = { available: false }) {
   );
 }
 
-const PROGRAM = { available: true, url: "/install/codex-setup.exe", sha256: "ab".repeat(32), size: 7_000_000 };
+const PROGRAM = { available: true, url: "/install/codex-setup.exe", sha256: "ab".repeat(32), size: 7_000_000,
+  full: { url: "/install/codex-full.exe", codex: "26.2.0.0", size: 855_300_000, sha256: "cd".repeat(32) } };
 
 describe("<CodexInstallCard />", () => {
   beforeEach(() => vi.restoreAllMocks());
@@ -29,8 +30,9 @@ describe("<CodexInstallCard />", () => {
     show(PROGRAM);
     await user.click(screen.getByRole("button", { name: "Windows" }));
     expect(await screen.findByRole("link", { name: /下載 Codex 小幫手/ })).toHaveAttribute("href", PROGRAM.url);
+    expect(screen.getByRole("link", { name: "下載 Codex 安裝程式（約 856 MB）" })).toHaveAttribute("href", PROGRAM.full.url);
     expect(screen.getByText(/還沒有數位簽章/)).toBeInTheDocument();
-    expect(screen.getByText(PROGRAM.sha256)).toBeInTheDocument();
+    expect(screen.getByText(`小幫手：${PROGRAM.sha256}`)).toBeInTheDocument();
     // The one-line command stays as the other way.
     expect(screen.getByText(/codex\.ps1 \| iex/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "macOS / Linux" }));

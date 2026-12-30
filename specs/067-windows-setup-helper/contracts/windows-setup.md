@@ -2,7 +2,7 @@
 
 ## 平台端點（公開，不需登入）
 
-- `GET /install/windows` → `{"available": true, "url": "/install/codex-setup.exe", "sha256": "<64 hex>", "size": 123, "version": 2}`；沒有這個程式，或程式是為別的網址建置時：`{"available": false}`。
+- `GET /install/windows` → `{"available": true, "url": "/install/codex-setup.exe", "sha256": "<64 hex>", "size": 123, "version": 4, "full": null}`；沒有這個程式，或程式是為別的網址建置時：`{"available": false}`。
 - `GET /install/codex-setup.exe` → 檔案下載；沒有時 404。
 
 ## 本機頁（只在 127.0.0.1，網址含隨機通行碼）

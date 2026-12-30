@@ -175,6 +175,13 @@ keyUpkeep:
   schedule: "0 1 * * *"
   # Mail people about sign-ins unused for 90 days. Nothing is switched off by itself.
   remindIdleKeys: false
+# Spec 069: keep the newest Windows installer with Codex inside, about 0.9 GB, twice
+# that while renewing. With pods on several nodes accessModes must be ReadWriteMany.
+codexPackage:
+  enabled: true
+  schedule: "41 * * * *"
+  size: 3Gi
+  accessModes: [ReadWriteOnce]
 notificationCleanup:
   enabled: true
   schedule: "30 3 * * *"  # daily 03:30 UTC

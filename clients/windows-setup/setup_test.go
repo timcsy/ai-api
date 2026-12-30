@@ -89,7 +89,7 @@ type fakeDesktop struct {
 	refuse               error
 	unsigned             bool
 	elevated             int
-	downloads, opened    string
+	opened               string
 }
 
 func (d *fakeDesktop) Machine() string      { return "x64" }
@@ -116,7 +116,6 @@ func (d *fakeDesktop) InstallCodex(path, _ string) error {
 	d.provisioned = p
 	return err
 }
-func (d *fakeDesktop) Downloads() string { return d.downloads }
 
 func (d *fakeDesktop) CodexRunning() bool { return d.running }
 func (d *fakeDesktop) CloseCodex() (bool, error) {
@@ -138,7 +137,7 @@ func (d *fakeDesktop) Notify(title, _ string)     { d.notes = append(d.notes, ti
 
 func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	t.Helper()
-	d := &fakeDesktop{downloads: t.TempDir()}
+	d := &fakeDesktop{}
 	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"), filepath.Join(t.TempDir(), "data"), d)
 	s.pollEvery = time.Millisecond
 	return s, d

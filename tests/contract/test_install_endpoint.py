@@ -226,6 +226,7 @@ async def test_no_unbraced_var_before_non_ascii(app_client: AsyncClient, path: s
 @pytest.fixture
 def setup_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(install, "_SETUP_DIR", tmp_path)
+    monkeypatch.setenv("CODEX_PACKAGE_DIR", str(tmp_path / "codex"))
     return tmp_path
 
 
@@ -250,8 +251,9 @@ async def test_setup_program_is_served_with_its_hash(app_client: AsyncClient, se
     info = (await app_client.get("/install/windows")).json()
     r = await app_client.get(info["url"])
     assert info == {
-        "available": True, "url": "/install/codex-setup.exe", "size": 10, "version": 7,
+        "available": True, "url": "/install/codex-setup.exe", "size": 10, "version": 7, "full": None,
         "sha256": hashlib.sha256(r.content).hexdigest(),
     }
     assert "attachment" in r.headers["content-disposition"]
     assert "codex-setup.exe" in r.headers["content-disposition"]
+

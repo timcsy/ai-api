@@ -106,6 +106,12 @@
         p("按下按鈕，在瀏覽器登入並按「授權」，再回到這裡。"),
         p("登入頁顯示的代碼應該是："), p(s.code, "code"),
         button("登入並確認", () => { send("login"); setTimeout(() => { shown.account = ""; }, 1500); }, "go")];
+      case "ask_update": return [title("要更新 Codex 嗎？"),
+        p(`這台電腦的是 ${s.codex.installed}，這個檔案裡有較新的 ${s.codex.pack?.version ?? "版本"}。`),
+        p("不會用到網路下載安裝檔，設定和對話都會保留。Windows 詢問時請按「是」。"),
+        doing(s, "更新（建議）", "continue", { on: true }),
+        ...(s.running ? [p("進行中的工作會中斷，完成後會自動重新打開 Codex。", "warn")] : []),
+        el("div", { className: "row" }, button("先不要", () => change("continue", { on: false })))];
       case "close_codex": return [title("Codex 剛剛又打開了"), p("要先關閉 Codex 才能更改。"), ...choices(s)];
       case "failed": return [title("沒有完成"), p(s.message),
         ...(last ? [doing(s, "再試一次", last.action, last.body)] : choices(s)),
@@ -174,9 +180,6 @@
       const box = el("input", { type: "checkbox", checked: s.autostart, onchange: (ev) => send("autostart", { on: ev.currentTarget.checked }) });
       items.push(el("label", {}, box, "開機後自動在右下角待命，用量快滿時通知我"));
     }
-    items.push(el("details", {}, el("summary", { textContent: "要幫很多台電腦安裝（例如課程或研習）" }),
-      p("做好一個資料夾，用廣播軟體或隨身碟傳到每台電腦。點兩下裡面的小幫手就能安裝 Codex，不必每台各下載一次。", "small"),
-      button("準備安裝包", () => change("pack", {}))));
     if (s.installed) items.push(el("div", { className: "row" }, button("移除捷徑與自動待命", () => send("uninstall"))));
     return items;
   }
@@ -194,8 +197,9 @@
   function show(s, force = false) {
     const known = Boolean(s.usage || s.usage_error);
     draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known, s.codex.installed, s.codex.done], account(s), force);
+    if (s.step === "ask_update" && document.activeElement === document.body) $("account").querySelector(".go").focus(); // Enter says yes
     // Without Codex there is one thing to do first, so it goes to the top.
-    $("app").hidden = busy(s) || (!s.codex.installed && s.step === "failed" && last?.action === "get-codex");
+    $("app").hidden = busy(s) || s.step === "ask_update" || (!s.codex.installed && s.step === "failed" && last?.action === "get-codex");
     if (!s.codex.installed && $("app").previousElementSibling) document.body.prepend($("app"));
     if (s.codex.installed && !$("app").previousElementSibling) $("more").before($("app"));
     draw("codex", [s.codex.installed, s.codex.latest, s.codex.pack, s.running], codex(s), force);

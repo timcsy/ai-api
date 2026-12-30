@@ -249,7 +249,7 @@ func run(base, home string) {
 	d := &windowsDesktop{}
 	s := NewSetup(base, home, filepath.Join(os.Getenv("LOCALAPPDATA"), "CodexHelper"), d)
 	if self, err := os.Executable(); err == nil {
-		s.startedFrom(filepath.Dir(self))
+		s.started(self)
 	}
 	if handedOver(quiet) {
 		return
@@ -264,9 +264,13 @@ func run(base, home string) {
 			tell("找不到可以用的瀏覽器。")
 		}
 	}}
+	d.bar.arrived = func() {
+		s.Begin()
+		d.bar.open()
+	}
 	d.bar.loop(func() {
 		if !quiet {
-			d.bar.open()
+			d.bar.arrived()
 		}
 		go s.watch()
 	})

@@ -76,11 +76,14 @@ func newOfficial(t *testing.T, s *Setup, version string) *fakeOfficial {
 
 func beside(t *testing.T, s *Setup, name string, data []byte) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "給學生")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.startedFrom(dir)
+	s.started(filepath.Join(dir, "helper.exe"))
 	return dir
 }
 
@@ -260,46 +263,104 @@ func TestStop(t *testing.T) {
 	}
 }
 
-func TestMakesAPackForAClass(t *testing.T) {
-	s, d := newTestSetup(t, "http://127.0.0.1:1")
-	o := newOfficial(t, s, "26.2.0.0")
-	put(t, s, map[string]string{"config.toml": "x", "auth.json": string(keyFile(secret))})
-	s.MakePack()
-	st := finish(t, s)
-	dir := filepath.Join(d.downloads, packFolder)
-	if st.Step != "done" || d.opened != dir || d.version != "" {
+// The same file is what the platform's own test has to come up with.
+func TestOneFileInstallsAndSignsIn(t *testing.T) {
+	made := filepath.Join("testdata", "onefile.exe")
+	if program, err := programOnly(made); err != nil || string(program) != "MZ helper" {
+		t.Fatalf("%q %v", program, err)
+	}
+	p := newPlatform(t, "ok")
+	s, d := newTestSetup(t, p.URL)
+	s.official = "http://127.0.0.1:1/" // no network needed for Codex
+	s.started(made)
+	s.Begin()
+	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || st.Account != "platform" || d.reopened != 1 {
 		t.Fatalf("%+v %+v", st, d)
 	}
-	entries, _ := os.ReadDir(dir)
-	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
-		b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
-		if !strings.HasSuffix(e.Name(), ".exe") && (bytes.Contains(b, []byte(secret)) || bytes.Contains(b, []byte(s.home))) {
-			t.Errorf("%s holds something personal", e.Name())
+	if left, _ := filepath.Glob(filepath.Join(s.data, "download", "*.msix*")); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+	// Opened once more: nothing happens by itself, now or when the window is shown.
+	s.started(made)
+	s.Begin()
+	s.Begin()
+	if finish(t, s); d.elevated != 1 || p.authorized != 1 {
+		t.Errorf("%+v, signed in %d times", d, p.authorized)
+	}
+}
+
+func TestAsksBeforeUpdatingAnOldCodex(t *testing.T) {
+	made := filepath.Join("testdata", "onefile.exe") // 26.2.0.0
+	begin := func(t *testing.T, version string) (*Setup, *fakeDesktop) {
+		p := newPlatform(t, "ok")
+		s, d := newTestSetup(t, p.URL)
+		s.official = "http://127.0.0.1:1/"
+		d.version, d.running = version, true
+		s.started(made)
+		s.Begin()
+		return s, d
+	}
+	t.Run("yes", func(t *testing.T) {
+		s, d := begin(t, "26.1.0.0")
+		if st := finish(t, s); st.Step != "ask_update" || d.closed != 0 || d.elevated != 0 {
+			t.Fatalf("%+v %+v", st, d)
 		}
-	}
-	if len(names) != 4 {
-		t.Errorf("%q", names)
-	}
-	// It works for a student without a network.
-	student, sd := newTestSetup(t, "http://127.0.0.1:1")
-	student.official = "http://127.0.0.1:1/"
-	student.startedFrom(dir)
-	student.GetCodex(false)
-	if st := finish(t, student); st.Step != "done" || sd.version != "26.2.0.0" {
+		s.Continue(true)
+		if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || d.closed != 1 || st.Account != "platform" || d.reopened != 1 {
+			t.Fatalf("%+v %+v", st, d)
+		}
+	})
+	t.Run("no", func(t *testing.T) {
+		s, d := begin(t, "26.1.0.0")
+		s.Continue(false)
+		if st := finish(t, s); st.Step != "done" || d.version != "26.1.0.0" || st.Account != "platform" {
+			t.Fatalf("%+v %+v", st, d)
+		}
+	})
+	t.Run("no, and there is an account", func(t *testing.T) {
+		s, d := begin(t, "26.1.0.0")
+		put(t, s, map[string]string{"auth.json": "mine"})
+		s.Continue(false)
+		if st := finish(t, s); st.Step != "ready" || d.closed != 0 || st.Account != "own" {
+			t.Fatalf("%+v %+v", st, d)
+		}
+	})
+	t.Run("already as new", func(t *testing.T) {
+		s, d := begin(t, "26.2.0.0")
+		if st := finish(t, s); st.Step == "ask_update" || d.elevated != 0 {
+			t.Fatalf("%+v", st)
+		}
+	})
+	t.Run("updated for the whole computer meanwhile", func(t *testing.T) {
+		s, d := begin(t, "26.1.0.0")
+		d.provisioned = "26.2.0.0"
+		s.Continue(true)
+		if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || d.elevated != 0 {
+			t.Fatalf("%+v %+v", st, d)
+		}
+	})
+}
+
+func TestAnOrdinaryStartDoesNothingByItself(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	s.started(filepath.Join(t.TempDir(), "codex-setup.exe"))
+	s.Begin()
+	if st := finish(t, s); st.Step != "ready" || d.elevated != 0 {
 		t.Fatalf("%+v", st)
 	}
-	// Again: nothing new, nothing fetched. Then a newer one replaces it.
-	s.MakePack()
-	if finish(t, s); o.fetched != 1 {
-		t.Errorf("fetched %d times", o.fetched)
+}
+
+func TestNeverReplacesAnAccountByItself(t *testing.T) {
+	p := newPlatform(t, "ok")
+	s, d := newTestSetup(t, p.URL)
+	put(t, s, map[string]string{"auth.json": `{"tokens":"mine"}`})
+	dir := beside(t, s, "a.msix", codexMsix(t, "26.2.0.0"))
+	if err := os.WriteFile(filepath.Join(dir, licenseFile), []byte("<License/>"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	o.latest, o.file = "26.3.0.0", codexMsix(t, "26.3.0.0")
-	s.MakePack()
-	finish(t, s)
-	if all, _ := filepath.Glob(filepath.Join(dir, "*.msix")); len(all) != 1 || s.look(all[0], "x64").Version != "26.3.0.0" {
-		t.Errorf("%q", all)
+	s.Begin()
+	if st := finish(t, s); st.Step != "done" || d.version != "26.2.0.0" || st.Account != "own" || p.authorized != 0 {
+		t.Fatalf("%+v", st)
 	}
 }
 

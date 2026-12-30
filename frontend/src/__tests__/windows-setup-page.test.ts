@@ -137,11 +137,27 @@ describe("Codex helper window", () => {
     await page.ready("這台電腦還沒有 Codex");
   });
 
-  it("offers an update that closes Codex, and a pack for a class", async () => {
+  it("offers an update that closes Codex", async () => {
     const page = open({ running: true, codex: { ...base.codex, latest: "26.2.0.0", behind: true } });
     await page.ready("最新是 26.2.0.0");
     page.press("關閉 Codex 並更新");
-    page.press("準備安裝包");
-    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "get-codex", close: true }, { action: "pack" }]));
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "get-codex", close: true }]));
+  });
+
+  it("asks whether to update an old Codex; Enter says yes", async () => {
+    const old = { ...base.codex, installed: "25.1.0.0", pack: { version: "26.1.0.0", problem: "" } };
+    const page = open({ step: "ask_update", running: true, account: "none", usage: null, codex: old }, () => ({ step: "installing" }));
+    await page.ready("要更新 Codex 嗎？");
+    expect(page.text()).toContain("25.1.0.0");
+    expect(page.doc.activeElement?.textContent).toBe("關閉 Codex 並更新（建議）");
+    (page.doc.activeElement as HTMLButtonElement).click();
+    await page.ready("正在安裝 Codex");
+    expect(page.sent).toEqual([{ action: "continue", on: true, close: true }]);
+
+    dom!.window.close();
+    const no = open({ step: "ask_update", codex: old }, () => ({ step: "ready" }));
+    await no.ready("要更新 Codex 嗎？");
+    no.press("先不要");
+    await vi.waitFor(() => expect(no.sent).toEqual([{ action: "continue", on: false }]));
   });
 });

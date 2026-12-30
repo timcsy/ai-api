@@ -28,7 +28,6 @@ type Desktop interface {
 	CloseCodex() (appWasOpen bool, err error)
 	OpenCodex() error
 	OpenURL(url string) error // or a folder
-	Downloads() string
 
 	Machine() string      // x64 or arm64
 	CodexVersion() string // of the desktop app this person has, or empty
@@ -157,12 +156,13 @@ func (s *Setup) run(work func(context.Context) (string, error)) {
 	})
 }
 
-func (s *Setup) askToClose() {
+// ask waits for the person, unless something is under way.
+func (s *Setup) ask(step string) {
 	s.mu.Lock()
 	busy := s.state.busy()
 	s.mu.Unlock()
 	if !busy {
-		s.set("close_codex", "")
+		s.set(step, "")
 	}
 }
 
@@ -180,7 +180,7 @@ func (s *Setup) close() (reopen bool, err error) {
 func (s *Setup) do(closeIt bool, change func() (string, error)) {
 	running := s.desk.CodexRunning()
 	if running && !closeIt {
-		s.askToClose()
+		s.ask("close_codex")
 		return
 	}
 	s.run(func(context.Context) (string, error) {
@@ -202,16 +202,18 @@ func (s *Setup) do(closeIt bool, change func() (string, error)) {
 // SetUp signs in and writes clean settings for the platform. Whoever signed in
 // before is kept: as our own copy, and as the one-line installer's kind of backup.
 func (s *Setup) SetUp(closeIt bool) {
-	s.do(closeIt, func() (string, error) {
-		if err := s.signedIn(); err != nil {
-			return "", err
-		}
-		if err := s.apply("bak", s.fresh()); err != nil {
-			return "", err
-		}
-		s.token = ""
-		return "設定完成，Codex 現在使用本平台。", nil
-	})
+	s.do(closeIt, s.setUp)
+}
+
+func (s *Setup) setUp() (string, error) {
+	if err := s.signedIn(); err != nil {
+		return "", err
+	}
+	if err := s.apply("bak", s.fresh()); err != nil {
+		return "", err
+	}
+	s.token = ""
+	return "設定完成，Codex 現在使用本平台。", nil
 }
 
 func (s *Setup) fresh() map[string][]byte {
