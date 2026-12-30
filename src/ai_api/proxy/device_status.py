@@ -1,14 +1,17 @@
-"""GET /v1/device/status — the Codex helper's view of its own member (spec 068)."""
+"""What the Codex helper asks with its computer's key: GET /v1/device/status, the
+view of its own member (spec 068), and GET /v1/device/plugins (spec 069)."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import get_db_session
 from ai_api.proxy.auth import explain_unusable, parse_bearer_token
+from ai_api.services import codex_plugins
 from ai_api.services.allocations import AllocationService
 from ai_api.services.device_status import device_status
 from ai_api.services.members import MemberService
@@ -22,11 +25,10 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-@router.get("/device/status")
-async def read_device_status(
-    authorization: str | None = Header(default=None, alias="Authorization"),
-    session: AsyncSession = Depends(get_db_session),
-) -> Any:
+async def _look_up(
+    authorization: str | None, session: AsyncSession
+) -> tuple[str, str | None, datetime | None] | JSONResponse:
+    """Whose key it is, its kind and its end; or why it is no good."""
     try:
         token = parse_bearer_token(authorization)
     except HTTPException as exc:
@@ -40,6 +42,36 @@ async def read_device_status(
     member_id, kind, expires_at = key.member_id, key.kind, key.expires_at
     # Looking is not using: undo "last used", or a forgotten computer never looks idle.
     await session.rollback()
+    return member_id, kind, expires_at
+
+
+@router.get("/device/plugins", response_class=FileResponse)
+async def read_plugins(
+    have: str = "",
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    """The plugin list for a Codex that could not get it; 204 if `have` is the newest."""
+    found = await _look_up(authorization, session)
+    if isinstance(found, JSONResponse):
+        return found
+    copy = codex_plugins.current()
+    if copy is None:
+        return _error(404, "not_found", "not available here")
+    if copy[1] == have:
+        return Response(status_code=204)
+    return FileResponse(copy[0], media_type="application/zip")
+
+
+@router.get("/device/status")
+async def read_device_status(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    found = await _look_up(authorization, session)
+    if isinstance(found, JSONResponse):
+        return found
+    member_id, kind, expires_at = found
     if kind not in DEVICE_KINDS:  # a key inside a program may be in other hands
         return _error(403, "not_a_device", "這把金鑰不是在電腦上登入取得的，不能查詢用量。")
     member = await MemberService(session).get(member_id)

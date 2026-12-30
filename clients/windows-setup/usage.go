@@ -35,12 +35,14 @@ const (
 func (s *Setup) watch() {
 	var newer time.Time
 	for ; ; time.Sleep(askEvery) {
-		if time.Since(newer) >= newerEvery {
+		due := time.Since(newer) >= newerEvery
+		if due {
 			s.CheckNewer()
 			s.CheckCodex()
 			newer = time.Now()
 		}
 		s.Refresh()
+		s.Plugins(due, 10*time.Minute)
 	}
 }
 

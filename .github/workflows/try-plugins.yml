@@ -1,0 +1,97 @@
+name: Codex plugins (experiment)
+on:
+  push:
+    branches: [071-plugin-list]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [while-open]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - shell: pwsh
+        run: |
+          python -m pip install -q httpx
+          $env:PYTHONPATH = "src"; $env:CODEX_PACKAGE_DIR = $env:RUNNER_TEMP
+          python -c "import httpx; from ai_api.services import codex_plugins as c; print(c.renew(httpx.Client(timeout=60))); print(c.current()[0])" | Tee-Object -Variable said
+          $env:PLUGINS_ZIP = $said[-1]
+          $ErrorActionPreference = "Continue"
+          mkdir C:/p, C:/shots | Out-Null
+          $u = "https://persistent.oaistatic.com/codex-app-prod"
+          curl.exe -sS -A codex-helper -o C:/p/c.msix $u/ChatGPT-x64.msix
+          curl.exe -sS -A codex-helper -o C:/p/l.xml $u/ChatGPT-License.xml
+          dism.exe /Online /Add-ProvisionedAppxPackage /PackagePath:C:\p\c.msix /LicensePath:C:\p\l.xml /Region:all /Quiet
+          powershell -NoProfile -Command "Add-AppxPackage -RegisterByFamilyName -MainPackage OpenAI.Codex_2p2nqsd0c76g0"
+          Rename-Item "C:/Program Files/Git" "GitGone"
+          $h = "$HOME/.codex"; mkdir $h -Force | Out-Null
+          @'
+          model = "gpt-5.6-luna"
+          model_provider = "ccsh"
+          openai_base_url = "http://127.0.0.1:9/v1"
+
+          [model_providers.ccsh]
+          name = "CCSH"
+          base_url = "http://127.0.0.1:9/v1"
+          wire_api = "responses"
+          requires_openai_auth = true
+          supports_websockets = false
+          '@ | Set-Content $h/config.toml
+          '{"OPENAI_API_KEY":"aiapi_fake"}' | Set-Content $h/auth.json
+          $loc = (Get-AppxPackage OpenAI.Codex).InstallLocation
+          curl.exe -s https://api.github.com/rate_limit | Select-String '"core"' -Context 0,5
+          if ("${{ matrix.list }}" -eq "seeded") {
+            curl.exe -sSL -o C:/p/p.zip https://codeload.github.com/openai/plugins/zip/refs/heads/main
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            mkdir $h/.tmp -Force | Out-Null
+            tar.exe -xf C:/p/p.zip -C $h/.tmp; Rename-Item $h/.tmp/plugins-main plugins
+            "unpacked in $($sw.Elapsed.TotalSeconds)s"
+            "0000000000000000000000000000000000000000" | Set-Content $h/.tmp/plugins.sha
+          }
+          if ("${{ matrix.list }}" -ne "plain") { "127.0.0.1 api.github.com`n127.0.0.1 codeload.github.com" | Add-Content C:/Windows/System32/drivers/etc/hosts; ipconfig /flushdns | Out-Null }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+          $A = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]
+          function Shot($n) { $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("C:/shots/$n.png") }
+          function Named { $w = $A::RootElement.FindFirst($TS::Children, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "ChatGPT")); if (!$w) { $w = $A::RootElement.FindFirst($TS::Children, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "Codex")) }; if ($w) { $w.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } }
+          function Press($re) { foreach ($e in Named) { if ($e.Current.Name -match $re -and $e.Current.IsEnabled) { $o = $null
+            if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$o)) { $o.Invoke(); "pressed $($e.Current.Name)"; return }
+            if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$o)) { $o.Select(); "chose $($e.Current.Name)"; return } } } }
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          Start-Process "shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"
+          foreach ($i in 1..5) { Start-Sleep 12; "$($i*12)s: list=$(Test-Path $h/.tmp/plugins/.agents/plugins/api_marketplace.json) sha=$(Get-Content $h/.tmp/plugins.sha -ErrorAction SilentlyContinue)" }
+          foreach ($i in 1..7) { Press '^(Engineering|Skip|Skip for now|Not now|Go to ChatGPT)$'; Start-Sleep 1; Press '^(Continue|Next|Get started|Done|Finish|Start)$'; Start-Sleep 4; Shot "b$i" }
+          Start-Process "codex://plugins/"; Start-Sleep 10; Shot "store"; Press '^Plugins$'; Start-Sleep 5; Shot "store2"
+          "store before: $((Named | ? { $_.Current.Name -match '^Connect ' }).Count)"
+          Push-Location clients/windows-setup; go test -count=1 -v -run TestRealPluginList . | Select-String "place|curated|PASS|FAIL|plugins"; Pop-Location
+          Press '^New chat$'; Start-Sleep 3; Press '^Plugins$'; Start-Sleep 5; Shot "after-reopen-page"
+          "store after opening the page again: $((Named | ? { $_.Current.Name -match '^Connect ' }).Count)"
+          Press '^Refresh$'; Start-Sleep 6; Shot "after-refresh"
+          "store after refresh: $((Named | ? { $_.Current.Name -match '^Connect ' }).Count)"
+          "sha=$(Get-Content $h/.tmp/plugins.sha)"
+          (Named | % { $_.Current.Name } | ? { $_ } | select -Unique -First 150) -join " | "
+          @'
+          import glob,sqlite3,os
+          for f in glob.glob(os.path.expanduser('~/.codex/logs*.sqlite')):
+              d=sqlite3.connect(f)
+              for (t,) in d.execute("select name from sqlite_master where type='table'").fetchall():
+                  for r in d.execute(f'select * from {t}'):
+                      s=' '.join(str(v) for v in r)
+                      if 'curated plugin' in s: print('LOG',s[:1100])
+          '@ | Set-Content C:/p/logs.py
+          python -I C:/p/logs.py
+          # The same question the store asks, put to the program directly.
+          Copy-Item "$loc/app/resources/codex.exe" C:/p/codex.exe
+          $q = '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"t","version":"1"}}}', '{"method":"initialized"}', '{"id":2,"method":"plugin/list","params":{}}'
+          $si = New-Object Diagnostics.ProcessStartInfo "C:/p/codex.exe", "app-server"; $si.RedirectStandardInput=$si.RedirectStandardOutput=$true; $si.UseShellExecute=$false
+          $pr = [Diagnostics.Process]::Start($si); $q | % { $pr.StandardInput.WriteLine($_) }; $pr.StandardInput.Flush()
+          $end = (Get-Date).AddSeconds(25); while ((Get-Date) -lt $end) { $l = $pr.StandardOutput.ReadLine(); if ($l -match '"id":2') { ($l | ConvertFrom-Json).result.marketplaces | % { "LIST $($_.name): $($_.plugins.Count)" }; break } }
+          $pr.Kill()
+          Get-ChildItem $h -Recurse -Depth 2 -Include *.sqlite*,*.log -ErrorAction SilentlyContinue | % FullName
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with: { name: "shots-${{ matrix.list }}", path: C:/shots }

@@ -4,9 +4,9 @@ name: Codex package
 on:
   push:
     branches: [main]
-    paths: [clients/windows-setup/**, .github/workflows/codex-package.yml]
+    paths: &paths [clients/windows-setup/**, src/ai_api/services/codex_plugins.py, .github/workflows/codex-package.yml]
   pull_request:
-    paths: [clients/windows-setup/**, .github/workflows/codex-package.yml]
+    paths: *paths
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
@@ -21,6 +21,13 @@ jobs:
         working-directory: clients/windows-setup
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
-      - run: go test -count=1 -v -run "TestRealPackage" -timeout 15m .
+      - name: Make today's plugin list, as the platform does
+        shell: pwsh
+        run: |
+          python -m pip install -q httpx
+          $env:PYTHONPATH = "../../src"; $env:CODEX_PACKAGE_DIR = $env:RUNNER_TEMP
+          python -c "import httpx; from ai_api.services import codex_plugins as c; print(c.renew(httpx.Client(timeout=60))); print(c.current()[0])" | Tee-Object -Variable said
+          "PLUGINS_ZIP=$($said[-1])" >> $env:GITHUB_ENV
+      - run: go test -count=1 -v -run "TestReal" -timeout 15m .
         env:
           REAL_PACKAGE: "1"

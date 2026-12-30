@@ -88,6 +88,7 @@ type Setup struct {
 
 	asking sync.Mutex     // one question about the use at a time
 	work   sync.WaitGroup // the change under way
+	list   sync.Mutex     // Codex's plugin list is being put in place
 }
 
 func NewSetup(base, home, data string, desk Desktop) *Setup {
@@ -194,6 +195,9 @@ func (s *Setup) do(closeIt bool, change func() (string, error)) {
 			}
 		}
 		message, err := change()
+		if err == nil {
+			s.Plugins(false, time.Minute)
+		}
 		if err == nil && reopen && s.desk.OpenCodex() != nil {
 			message += "請自己打開 Codex。"
 		}

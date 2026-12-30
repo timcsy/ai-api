@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // One file for many computers: this program, followed by OpenAI's package and its
@@ -161,6 +162,9 @@ func (s *Setup) goOn(install bool) {
 		if s.account() == "none" {
 			reopen = true
 			message, err = s.setUp()
+		}
+		if err == nil {
+			s.Plugins(false, time.Minute)
 		}
 		if err == nil && reopen {
 			_ = s.desk.OpenCodex()

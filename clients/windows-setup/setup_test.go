@@ -20,6 +20,8 @@ const secret = "aiapi_test-key-that-must-not-leak"
 // fakePlatform is a stand-in for the gateway: it answers /device/token with each of
 // `polls` in turn (the last one repeats) and /v1/models with `models`.
 type fakePlatform struct {
+	plugins []byte // the zip offered
+	have    []string
 	*httptest.Server
 	polls      []string
 	models     int
@@ -68,6 +70,11 @@ func newPlatform(t *testing.T, polls ...string) *fakePlatform {
 		p.asked++
 		if known(w, r) {
 			_, _ = fmt.Fprintf(w, `{"headline":"本月已用 80%%","notices":%s}`, cmp.Or(p.notices, "[]"))
+		}
+	})
+	mux.HandleFunc("GET /v1/device/plugins", func(w http.ResponseWriter, r *http.Request) {
+		if known(w, r) {
+			p.sendPlugins(w, r)
 		}
 	})
 	mux.HandleFunc("GET /install/windows", func(w http.ResponseWriter, _ *http.Request) {
