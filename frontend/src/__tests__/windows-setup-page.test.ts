@@ -15,7 +15,7 @@ const usage = {
 };
 const base = {
   step: "ready", message: "", running: false, account: "platform", own_saved: true, usage, usage_error: "",
-  usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "", cleanup: null,
+  usage_at: Date.now() / 1000, installed: false, autostart: false, newer: "", cleanup: null, stages: null, stage: 0,
   codex: { installed: "26.1.0.0", latest: "26.1.0.0", behind: false, pack: null, done: 0, total: 0 },
 };
 type State = Record<string, unknown>;
@@ -176,5 +176,21 @@ describe("Codex helper window", () => {
     const usual = open({});
     await usual.ready("本平台");
     expect(box(usual)).toBeNull();
+  });
+
+  it("shows how far it is: real numbers where there are any, else that it is alive", async () => {
+    const stages = ["取得安裝檔", "檢查", "安裝", "登入"];
+    const page = open({ step: "unpacking", stages, stage: 0, codex: { ...base.codex, done: 427e6, total: 855e6 } });
+    await page.ready("49%（427 / 855 MB）");
+    expect(page.doc.getElementById("fill")!.style.width).toBe("49%");
+    expect(page.doc.getElementById("app")!.hidden).toBe(true); // nothing else to press meanwhile
+
+    dom!.window.close();
+    const busy = open({ step: "installing", stages, stage: 2 });
+    await busy.ready("已經 0 秒");
+    expect(busy.doc.querySelector(".bar .moving")).not.toBeNull();
+    expect(busy.doc.querySelector("[aria-current]")!.textContent).toBe("3 安裝");
+    expect(busy.text()).toContain("✓ 檢查");
+    expect(busy.text()).not.toMatch(/\d%（/);
   });
 });

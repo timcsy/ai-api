@@ -96,6 +96,7 @@ type fakeDesktop struct {
 	refuse               error
 	unsigned, noShortcut bool
 	elevated             int
+	installing           func()
 	opened               string
 }
 
@@ -117,6 +118,9 @@ func (d *fakeDesktop) Signed(string) error {
 func (d *fakeDesktop) InstallCodex(path, _ string) error {
 	if d.refuse != nil {
 		return d.refuse
+	}
+	if d.installing != nil {
+		d.installing()
 	}
 	d.elevated++
 	p, err := inspect(path, "x64")

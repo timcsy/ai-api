@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -71,7 +72,7 @@ func programOnly(path string) ([]byte, error) {
 }
 
 // unpack puts the package and its licence into a folder.
-func unpack(path, dir string) (msix, license string, err error) {
+func unpack(path, dir string, show func(done, total int64)) (msix, license string, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", "", err
@@ -88,7 +89,7 @@ func unpack(path, dir string) (msix, license string, err error) {
 	msix, license = filepath.Join(dir, "inside.msix"), filepath.Join(dir, licenseFile)
 	return msix, license, errors.Join(
 		os.MkdirAll(dir, 0o700),
-		writeFrom(msix, io.NewSectionReader(f, o.program, o.msix)),
+		writeFrom(msix, &counter{Reader: io.NewSectionReader(f, o.program, o.msix), total: o.msix, show: show}),
 		writeFrom(license, io.NewSectionReader(f, o.program+o.msix, o.license)),
 	)
 }
@@ -123,6 +124,8 @@ func (s *Setup) started(self string) {
 		_ = writeFile(filepath.Join(s.data, "begin.txt"), nil)
 	}
 }
+
+var installing = []string{"取得安裝檔", "檢查", "安裝"}
 
 // Begin does, once, what the file that was opened is for: nobody has to look for
 // a button. Only an old Codex is not touched without asking, as that closes it.
@@ -165,12 +168,18 @@ func (s *Setup) goOn(install bool) {
 	s.run(func(ctx context.Context) (message string, err error) {
 		reopen := false
 		if install {
+			parts := installing
+			if s.account() == "none" {
+				parts = append(slices.Clone(parts), "登入")
+			}
+			s.stages(parts...)
 			if message, reopen, err = s.getCodex(ctx); err != nil {
 				return "", err
 			}
 		}
 		if s.account() == "none" {
 			reopen = true
+			s.stage(len(installing))
 			message, err = s.setUp()
 		}
 		if install { // last, so that there is time to say no
@@ -181,7 +190,7 @@ func (s *Setup) goOn(install bool) {
 			message += gone
 		}
 		if err == nil {
-			s.Plugins(false, time.Minute)
+			s.Plugins(false, time.Minute, s.progress("plugins"))
 		}
 		if err == nil && reopen {
 			_ = s.desk.OpenCodex()

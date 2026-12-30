@@ -497,3 +497,22 @@ func TestKeepsTheInstallerUnlessItDidItsWorkHere(t *testing.T) {
 		}
 	})
 }
+
+func TestSaysHowFarItIs(t *testing.T) {
+	p := newPlatform(t, "ok")
+	s, d := newTestSetup(t, p.URL)
+	s.official = "http://127.0.0.1:1/"
+	var seen State
+	d.installing = func() { seen = s.State() }
+	s.started(oneFile(t))
+	s.Begin()
+	if st := finish(t, s); st.Step != "done" || len(st.Stages) != 0 {
+		t.Fatalf("%+v", st)
+	}
+	if seen.Step != "installing" || len(seen.Stages) != 4 || seen.Stages[seen.Stage] != "安裝" {
+		t.Errorf("%+v", seen)
+	}
+	if c := seen.Codex; c.Total == 0 || c.Done != c.Total { // from taking the package out
+		t.Errorf("%d of %d", c.Done, c.Total)
+	}
+}

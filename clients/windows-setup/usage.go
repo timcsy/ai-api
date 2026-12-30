@@ -42,7 +42,7 @@ func (s *Setup) watch() {
 			newer = time.Now()
 		}
 		s.Refresh()
-		s.Plugins(due, 10*time.Minute)
+		s.Plugins(due, 10*time.Minute, nil)
 	}
 }
 

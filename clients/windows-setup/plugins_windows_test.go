@@ -28,7 +28,7 @@ func TestRealPluginList(t *testing.T) {
 	s := NewSetup(p.URL, filepath.Join(user, ".codex"), t.TempDir(), &windowsDesktop{})
 	put(t, s, map[string]string{"config.toml": configText(p.URL, "m"), "auth.json": string(keyFile(secret))})
 	begun := time.Now()
-	s.Plugins(false, time.Minute)
+	s.Plugins(false, time.Minute, nil)
 	t.Logf("put in place in %s", time.Since(begun).Round(100*time.Millisecond))
 	if !hasList(s) {
 		t.Fatal("no list")

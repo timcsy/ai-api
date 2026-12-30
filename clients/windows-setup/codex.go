@@ -212,6 +212,7 @@ func (s *Setup) GetCodex(closeIt bool) {
 	}
 	s.offerCleanup()
 	s.run(func(ctx context.Context) (string, error) {
+		s.stages(installing...)
 		message, reopen, err := s.getCodex(ctx)
 		if err == nil {
 			message += s.discard()
@@ -249,6 +250,7 @@ func (s *Setup) getCodex(ctx context.Context) (message string, reopen bool, err 
 		}
 	}
 	if !s.adopt(before) {
+		s.stage(2)
 		s.set("installing", "")
 		if err = s.desk.InstallCodex(path, license); err == nil {
 			err = s.desk.RegisterCodex()
@@ -289,7 +291,7 @@ func (s *Setup) findPackage(ctx context.Context, installed string) (path, licens
 	dir := filepath.Join(s.data, "download")
 	if p := s.codex().Pack; p != nil && p.Problem == "" && (installed == "" || older(installed, p.Version)) {
 		if hasPackage(p.path) {
-			if path, license, err = unpack(p.path, dir); err != nil {
+			if path, license, err = unpack(p.path, dir, s.progress("unpacking")); err != nil {
 				return "", "", false, errors.New("無法取出安裝檔，請確認磁碟還有 3 GB 以上的空間。")
 			}
 			return path, license, true, nil
@@ -311,6 +313,7 @@ func (s *Setup) findPackage(ctx context.Context, installed string) (path, licens
 }
 
 func (s *Setup) checked(path, machine string) error {
+	s.stage(1)
 	s.set("verifying", "")
 	if _, err := inspect(path, machine); err != nil {
 		return err

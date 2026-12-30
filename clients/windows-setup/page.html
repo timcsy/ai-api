@@ -27,6 +27,12 @@
   .bar > div { height: 100%; background: var(--accent); }
   .bar > .high { background: #d97706; }
   .bar > .full { background: #dc2626; }
+  .bar > .moving { width: 30%; animation: moving 1.6s ease-in-out infinite alternate; }
+  @keyframes moving { from { margin-left: 0; } to { margin-left: 70%; } }
+  @media (prefers-reduced-motion: reduce) { .bar > .moving { width: 100%; opacity: .4; animation: none; } }
+  .stages { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 0 0 .6rem; }
+  .stages li { opacity: .6; }
+  .stages [aria-current] { opacity: 1; font-weight: 700; color: var(--accent); }
   ul { list-style: none; margin: .5rem 0 0; padding: 0; }
   li { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; }
   label { display: flex; gap: .6rem; align-items: center; margin-top: .75rem; }
@@ -87,6 +93,27 @@
     return items;
   }
 
+  // A bar that is filled as far as we know; show() moves it without a new drawing.
+  const measured = () => [el("div", { className: "bar", role: "progressbar" }, el("div", { id: "fill" })), el("p", { id: "amount", ariaHidden: "true" })];
+  // Windows does not say how far it is, and we do not pretend to know.
+  const moving = () => [el("div", { className: "bar", role: "progressbar" }, el("div", { className: "moving" })), el("p", { id: "elapsed", className: "small", ariaHidden: "true" })];
+  let since = { step: "", at: 0 };
+  function tick(s) {
+    if (since.step !== s.step) since = { step: s.step, at: Date.now() };
+    const { done, total } = s.codex;
+    if ($("elapsed")) $("elapsed").textContent = `已經 ${Math.round((Date.now() - since.at) / 1000)} 秒`;
+    if (!$("fill")) return;
+    const percent = total > 0 ? Math.floor((100 * done) / total) : 0;
+    $("fill").style.width = `${percent}%`;
+    $("fill").parentElement.setAttribute("aria-valuenow", percent);
+    $("amount").textContent = total > 0 ? `${percent}%（${mb(done)} / ${mb(total)} MB）` : "";
+  }
+  const stages = (s) => !s.stages?.length ? [] : [el("ul", { className: "stages" }, ...s.stages.map((name, i) => {
+    const li = el("li", { textContent: `${i < s.stage ? "✓" : i + 1} ${name}` });
+    if (i === s.stage) li.setAttribute("aria-current", "step");
+    return li;
+  }))];
+
   // Only while the installer that was opened is at work; it can be deleted then.
   function cleanup(s) {
     if (s.cleanup === null) return [];
@@ -98,17 +125,16 @@
     const name = { platform: `本平台${s.usage?.name ? `（${s.usage.name}）` : ""}`, own: "你自己的帳號", none: "還沒有登入" }[s.account];
     const title = (t) => el("h1", { textContent: t });
     switch (s.step) {
-      case "closing": return [title("正在關閉 Codex…"), p("讓 Codex 先存好資料，最多十秒。")];
-      case "checking": return [title("正在處理…"), p("正在確認連線並更改設定。")];
+      case "closing": return [title("正在關閉 Codex…"), ...moving(), p("讓 Codex 先存好資料，最多十秒。")];
+      case "checking": return [title("正在處理…"), ...moving(), p("正在確認連線並更改設定。")];
+      case "unpacking": return [title("正在取出安裝檔…"), ...measured()];
+      case "plugins": return [title("正在準備外掛清單…"), ...measured(), p("帳號已經設定好，這是最後一步。", "small")];
       case "downloading": {
-        const { done, total } = s.codex;
-        const fill = el("div");
-        fill.style.width = `${total ? (100 * done) / total : 0}%`;
-        return [title("正在從 OpenAI 下載 Codex…"), el("div", { className: "bar" }, fill), p(`${mb(done)} / ${mb(total)} MB`),
+        return [title("正在從 OpenAI 下載 Codex…"), ...measured(),
           el("div", { className: "row" }, button("停止", () => send("stop"))), p("停止後再按一次，會從停下的地方繼續。", "small")];
       }
-      case "verifying": return [title("正在檢查安裝檔…"), p("確認它是 OpenAI 的原始檔案，沒有被改過。")];
-      case "installing": return [title("正在安裝 Codex…"), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small")];
+      case "verifying": return [title("正在檢查安裝檔…"), ...moving(), p("確認它是 OpenAI 的原始檔案，沒有被改過。")];
+      case "installing": return [title("正在安裝 Codex…"), ...moving(), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small")];
       case "waiting": return [title("登入本平台"),
         p("按下按鈕，在瀏覽器登入並按「授權」，再回到這裡。"),
         p("登入頁顯示的代碼應該是："), p(s.code, "code"),
@@ -203,7 +229,8 @@
   }
   function show(s, force = false) {
     const known = Boolean(s.usage || s.usage_error);
-    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known, s.codex.installed, s.codex.done, s.cleanup], [...account(s), ...cleanup(s)], force);
+    draw("account", [s.step, s.message, s.code, s.running, s.account, s.usage?.name, known, s.codex.installed, s.cleanup, s.stages, s.stage], [...stages(s), ...account(s), ...cleanup(s)], force);
+    tick(s);
     if (s.step === "ask_update" && document.activeElement === document.body) $("account").querySelector(".go").focus(); // Enter says yes
     // Without Codex there is one thing to do first, so it goes to the top.
     $("app").hidden = busy(s) || s.step === "ask_update" || (!s.codex.installed && s.step === "failed" && last?.action === "get-codex");
@@ -215,7 +242,7 @@
     $("more").hidden = false;
     draw("settings", [s.installed, s.autostart, s.newer, s.usage?.computer, error], settings(s), force);
   }
-  const busy = (s) => ["closing", "waiting", "checking", "downloading", "verifying", "installing"].includes(s.step);
+  const busy = (s) => ["closing", "waiting", "checking", "downloading", "unpacking", "plugins", "verifying", "installing"].includes(s.step);
   function ended() {
     gone = true;
     $("account").replaceChildren(el("h1", { textContent: "程式已經結束" }), p("請從桌面捷徑，或再點兩下下載的檔案重新打開。"));

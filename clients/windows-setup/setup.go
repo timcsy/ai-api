@@ -59,12 +59,14 @@ type State struct {
 	Autostart  bool            `json:"autostart"`
 	Newer      string          `json:"newer"`
 	Codex      Codex           `json:"codex"`
+	Stages     []string        `json:"stages"` // of a longer job, and which one it is at
+	Stage      int             `json:"stage"`
 	Cleanup    *bool           `json:"cleanup"` // delete the installer afterwards? null: not a question here
 }
 
 func (s State) busy() bool {
 	switch s.Step {
-	case "closing", "waiting", "checking", "downloading", "verifying", "installing":
+	case "closing", "waiting", "checking", "downloading", "unpacking", "verifying", "installing", "plugins":
 		return true
 	}
 	return false
@@ -133,6 +135,44 @@ func (s *Setup) set(step, message string) {
 	s.mu.Unlock()
 }
 
+// stages names the parts of a longer job; none means that it is over.
+func (s *Setup) stages(names ...string) {
+	s.mu.Lock()
+	s.state.Stages, s.state.Stage = names, 0
+	s.mu.Unlock()
+}
+
+func (s *Setup) stage(n int) {
+	s.mu.Lock()
+	s.state.Stage = n
+	s.mu.Unlock()
+}
+
+// progress shows a step of which the size is known.
+func (s *Setup) progress(step string) func(done, total int64) {
+	return func(done, total int64) {
+		s.mu.Lock()
+		s.state.Step, s.state.Codex.Done, s.state.Codex.Total = step, done, total
+		s.mu.Unlock()
+	}
+}
+
+// counter tells how much has been read through it.
+type counter struct {
+	io.Reader
+	done, total int64
+	show        func(done, total int64)
+}
+
+func (c *counter) Read(b []byte) (int, error) {
+	n, err := c.Reader.Read(b)
+	c.done += int64(n)
+	if c.show != nil {
+		c.show(c.done, c.total)
+	}
+	return n, err
+}
+
 // run does one thing at a time, in the background.
 func (s *Setup) run(work func(context.Context) (string, error)) {
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -148,6 +188,7 @@ func (s *Setup) run(work func(context.Context) (string, error)) {
 	s.work.Go(func() {
 		defer cancel(nil)
 		message, err := work(ctx)
+		s.stages()
 		switch {
 		case errors.Is(err, errStopped):
 			s.set("ready", "")
@@ -197,7 +238,7 @@ func (s *Setup) do(closeIt bool, change func() (string, error)) {
 		}
 		message, err := change()
 		if err == nil {
-			s.Plugins(false, time.Minute)
+			s.Plugins(false, time.Minute, s.progress("plugins"))
 		}
 		if err == nil && reopen && s.desk.OpenCodex() != nil {
 			message += "請自己打開 Codex。"

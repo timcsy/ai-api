@@ -54,11 +54,11 @@ func TestSigningInFillsTheStore(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(s.home, ".tmp", "helper*")); len(left) != 0 {
 		t.Errorf("left %v", left)
 	}
-	s.Plugins(false, time.Minute)
+	s.Plugins(false, time.Minute, nil)
 	if len(p.have) != 1 {
 		t.Errorf("asked again: %q", p.have)
 	}
-	s.Plugins(true, time.Minute) // now and then: is there a newer one?
+	s.Plugins(true, time.Minute, nil) // now and then: is there a newer one?
 	if len(p.have) != 2 || p.have[1] != listV1 {
 		t.Errorf("%q", p.have)
 	}
@@ -68,7 +68,7 @@ func TestLeavesTheListCodexFetchedAlone(t *testing.T) {
 	s, _, p := setUp(t, "ok")
 	p.plugins, p.have = golden(t), nil
 	putList(t, s, "api_marketplace.json", "codex's own")
-	s.Plugins(true, time.Minute)
+	s.Plugins(true, time.Minute, nil)
 	if len(p.have) != 0 || sha(s) != "codex's own" {
 		t.Errorf("%q %q", p.have, sha(s))
 	}
@@ -78,7 +78,7 @@ func TestOnOnesOwnAccountTheStoreIsNotOurs(t *testing.T) {
 	s, _, p := setUp(t, "ok")
 	switchTo(t, s, "own", "own")
 	p.plugins, p.have = golden(t), nil
-	s.Plugins(true, time.Minute)
+	s.Plugins(true, time.Minute, nil)
 	if len(p.have) != 0 || hasList(s) {
 		t.Errorf("%q", p.have)
 	}
@@ -95,7 +95,7 @@ func TestABadListChangesNothing(t *testing.T) {
 			s, _, p := setUp(t, "ok")
 			p.plugins = body
 			putList(t, s, "marketplace.json", "old")
-			s.Plugins(false, time.Minute)
+			s.Plugins(false, time.Minute, nil)
 			if len(p.have) == 0 || hasList(s) || sha(s) != "old" {
 				t.Errorf("%q %q", p.have, sha(s))
 			}

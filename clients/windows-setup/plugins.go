@@ -24,7 +24,7 @@ const (
 // often gets only an old copy that has no list for us. A list that Codex fetched is
 // never touched; one from here is renewed when `renew` says it is time to ask.
 // It is a nicety, so whatever goes wrong is left for the next try.
-func (s *Setup) Plugins(renew bool, patience time.Duration) {
+func (s *Setup) Plugins(renew bool, patience time.Duration, show func(done, total int64)) {
 	if !s.list.TryLock() {
 		return
 	}
@@ -45,13 +45,13 @@ func (s *Setup) Plugins(renew bool, patience time.Duration) {
 	files, _ := read(s.home)
 	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
-	if version, err := s.putPlugins(ctx, tmp, have, keyIn(files["auth.json"])); err == nil && version != "" {
+	if version, err := s.putPlugins(ctx, tmp, have, keyIn(files["auth.json"]), show); err == nil && version != "" {
 		_ = os.MkdirAll(s.data, 0o700)
 		_ = writeFile(note, []byte(version))
 	}
 }
 
-func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string) (version string, err error) {
+func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string, show func(done, total int64)) (version string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/v1/device/plugins?have="+url.QueryEscape(have), nil)
 	if err != nil {
 		return "", err
@@ -74,7 +74,7 @@ func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string) (version 
 	clean := func() { _ = errors.Join(os.Remove(file), os.RemoveAll(stage), os.RemoveAll(old)) }
 	clean()
 	defer clean()
-	if err := writeFrom(file, res.Body); err != nil {
+	if err := writeFrom(file, &counter{Reader: res.Body, total: res.ContentLength, show: show}); err != nil {
 		return "", err
 	}
 	if version, err = unzip(file, stage); err != nil {

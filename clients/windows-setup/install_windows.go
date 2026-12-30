@@ -292,7 +292,7 @@ func installForAll(args []string) int {
 			return exitNoPackage
 		}
 		defer os.RemoveAll(dir)
-		if path, license, err = unpack(path, dir); err != nil {
+		if path, license, err = unpack(path, dir, nil); err != nil {
 			return exitNoPackage
 		}
 	}

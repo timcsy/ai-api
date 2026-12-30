@@ -11,7 +11,7 @@
 
 `installed` 空字串：沒有桌面版。`pack` 為 `null`：旁邊沒有安裝檔；`problem` 有字：不能用的原因。
 
-新步驟：`downloading`（有 `done`／`total`）、`verifying`、`installing`。
+新步驟：`downloading`、`unpacking`、`plugins`（這三個有真實的 `done`／`total`）、`verifying`、`installing`。`stages`／`stage`：較長的工作有哪幾步、現在第幾步，平常為 `null`。Windows 安裝套件時不回報進度（2026-12-30 實測），所以只顯示流動的進度條與經過秒數，不顯示假的百分比。
 
 | POST | 內容 | 用途 |
 |---|---|---|
