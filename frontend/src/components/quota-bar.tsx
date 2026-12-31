@@ -42,6 +42,12 @@ const until = (s: QuotaSource) =>
     : s.kind === "personal"
       ? `${monthDay(s.expires_on)}重新計算`
       : `到 ${new Date(s.expires_on).toLocaleString("zh-TW", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}`;
+/** 01/21（20 日後）, counted from today in Taiwan, where the month is kept. */
+function dayAhead(iso: string): string {
+  const today = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+  const days = Math.round((Date.parse(iso) - Date.parse(today)) / 86_400_000);
+  return `${iso.slice(5, 7)}/${iso.slice(8, 10)}（${days <= 0 ? "今天" : `${days} 日後`}）`;
+}
 const fullDate = (iso: string) => `${iso.slice(0, 4)} 年 ${monthDay(iso)}`;
 
 const onlyGroups = (q: Quota) => !!q.sources?.length && q.enforced && q.sources.every((s) => s.kind === "group");
@@ -64,7 +70,7 @@ function Pace({ outlook: o }: { outlook: Outlook }) {
   if (!o.runs_out_on) return <p>照最近的速度，夠用到月底。</p>;
   return (
     <div className="space-y-1">
-      <p className="font-medium">照最近的速度，大約 {monthDay(o.runs_out_on)}用完。</p>
+      <p className="font-medium">照最近的速度，大約 {dayAhead(o.runs_out_on)}用完。</p>
       {o.advice === "expensive_model" && (
         <p className="text-sm text-muted-foreground">
           主要是用了較貴的模型。日常工作換成 {o.suggested_model} 最省；重要的工作，仍值得用好的模型。
@@ -116,7 +122,7 @@ export function QuotaBar({ quota: q, outlook }: { quota: Quota; outlook?: Outloo
       {outlook && q.status === "counting" && <Pace outlook={outlook} />}
       <p className="text-sm text-muted-foreground">
         {explain ? afterwards(q) : "沒用到的不會浪費，會留給之後的月份和大家。"}
-        {nearly && monthly && q.status === "counting" && `${monthDay(q.resets_on)}重新計算。`}
+        {nearly && monthly && q.status === "counting" && `${dayAhead(q.resets_on)}重新計算。`}
       </p>
       {sources.some((s) => s.kind === "group") && <Sources sources={sources} />}
       {q.topup && nearly && <Topup topup={q.topup} />}

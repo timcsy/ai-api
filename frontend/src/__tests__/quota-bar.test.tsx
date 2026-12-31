@@ -1,8 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { QuotaBar, type Outlook, type Quota } from "@/components/quota-bar";
+
+// Already 1 January in Taiwan, still 31 December in UTC.
+beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-31T17:00:00Z")));
+afterEach(() => vi.restoreAllMocks());
 
 const BASE: Quota = {
   status: "counting", percent: 38, enforced: true, resets_on: "2027-02-01", starts_on: null,
@@ -27,19 +31,24 @@ it("shows what is left and nothing that invites using it up", () => {
 
 it("when nearly gone says what still works, when it starts over and offers more", () => {
   show({ percent: 85 });
-  expect(screen.getByText(/主力模型照常可用.*2 月 1 日重新計算/)).toBeInTheDocument();
+  expect(screen.getByText(/主力模型照常可用.*02\/01（31 日後）重新計算/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "我要加額" })).toBeInTheDocument();
   expect(screen.queryByText(/最近的速度/)).toBeNull(); // too little to go on
 });
 
 it("when it will not last, gives the day and only one thing to change", () => {
   const { unmount } = show({}, { runs_out_on: "2027-01-21", advice: "expensive_model", suggested_model: "Luna" });
-  expect(screen.getByText(/大約 1 月 21 日用完/)).toBeInTheDocument();
+  expect(screen.getByText(/大約 01\/21（20 日後）用完/)).toBeInTheDocument();
   expect(screen.getByText(/換成 Luna 最省；重要的工作，仍值得用好的模型/)).toBeInTheDocument();
   expect(screen.queryByText(/開新對話/)).toBeNull();
   unmount();
   show({}, { runs_out_on: "2027-01-21", advice: "long_context", suggested_model: null });
   expect(screen.getByText(/開新對話/)).toBeInTheDocument();
+});
+
+it("says today rather than zero days", () => {
+  show({}, { runs_out_on: "2027-01-01", advice: null, suggested_model: null });
+  expect(screen.getByText(/大約 01\/01（今天）用完/)).toBeInTheDocument();
 });
 
 it("says it is only a reminder while limits are off, even above 100%", () => {
