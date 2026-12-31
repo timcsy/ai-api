@@ -29,6 +29,26 @@ os.environ.setdefault(
 )
 
 
+
+def _sqlite_keeps_the_moment() -> None:
+    """SQLite stores the clock face and drops the zone, so midnight in Taiwan would be
+    compared as midnight UTC. Postgres compares moments; make the tests do the same."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy.dialects.sqlite.base import DATETIME
+
+    original = DATETIME.bind_processor
+
+    def bind_processor(self, dialect):  # type: ignore[no-untyped-def]
+        write = original(self, dialect)
+        return lambda v: write(v.astimezone(UTC) if isinstance(v, datetime) and v.tzinfo else v)
+
+    DATETIME.bind_processor = bind_processor  # type: ignore[method-assign]
+
+
+_sqlite_keeps_the_moment()
+
+
 @pytest_asyncio.fixture
 async def make_provider_credential():
     """Phase 5: helper to inject a ProviderCredential row for tests. Shared
