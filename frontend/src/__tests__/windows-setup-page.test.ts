@@ -77,6 +77,17 @@ describe("Codex helper window", () => {
     await vi.waitFor(() => expect(page.sent).toEqual([{ action: "codex" }]));
   });
 
+  it("can fill the plugin store again, on the platform's account only", async () => {
+    const page = open({ running: true }, () => ({ step: "plugins" }));
+    await page.ready("使用中・王小明");
+    page.press("關閉 Codex 並重新整理外掛商店");
+    await vi.waitFor(() => expect(page.sent).toEqual([{ action: "store", close: true }]));
+    dom!.window.close();
+    const own = open({ account: "own" });
+    await own.ready("自己的帳號");
+    expect(own.labels().join()).not.toContain("外掛商店");
+  });
+
   it("asks a first-time user only to sign in", async () => {
     const page = open({ account: "none", usage: null }, (s) =>
       s.action === "setup" ? { step: "waiting", code: "ABCD-EFGH", link: "https://x.example/device" } : {},

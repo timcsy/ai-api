@@ -24,6 +24,9 @@ func TestRealPluginList(t *testing.T) {
 	if p.plugins, err = os.ReadFile(file); err != nil {
 		t.Fatal(err)
 	}
+	if p.neon, err = os.ReadFile(os.Getenv("NEON_ZIP")); err != nil {
+		t.Fatal(err)
+	}
 	user, _ := os.UserHomeDir()
 	s := NewSetup(p.URL, filepath.Join(user, ".codex"), t.TempDir(), &windowsDesktop{})
 	put(t, s, map[string]string{"config.toml": configText(p.URL, "m"), "auth.json": string(keyFile(secret))})
@@ -70,19 +73,23 @@ func TestRealPluginList(t *testing.T) {
 			Result struct {
 				Marketplaces []struct {
 					Name    string
-					Plugins []json.RawMessage
+					Plugins []struct{ Name string }
 				}
 			}
 		}
 		if json.Unmarshal(line, &got) != nil || got.ID != 2 {
 			continue
 		}
+		shown := map[string]bool{}
 		for _, m := range got.Result.Marketplaces {
 			t.Logf("%s: %d", m.Name, len(m.Plugins))
-			if m.Name == "openai-api-curated" && len(m.Plugins) > 20 {
-				return
+			for _, p := range m.Plugins {
+				shown[p.Name] = true
 			}
 		}
-		t.Fatal("Codex does not show the list")
+		if len(shown) < 20 || !shown["github"] || !shown["vercel"] || !shown[neonName] {
+			t.Fatalf("Codex does not show them: %v", shown)
+		}
+		return
 	}
 }

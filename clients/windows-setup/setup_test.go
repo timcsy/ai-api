@@ -22,6 +22,8 @@ const secret = "aiapi_test-key-that-must-not-leak"
 // `polls` in turn (the last one repeats) and /v1/models with `models`.
 type fakePlatform struct {
 	plugins []byte // the zip offered
+	neon    []byte
+	hadNeon []string
 	have    []string
 	*httptest.Server
 	polls      []string
@@ -83,6 +85,19 @@ func newPlatform(t *testing.T, polls ...string) *fakePlatform {
 	mux.HandleFunc("GET /v1/device/plugins", func(w http.ResponseWriter, r *http.Request) {
 		if known(w, r) {
 			p.sendPlugins(w, r)
+		}
+	})
+	mux.HandleFunc("GET /v1/device/neon", func(w http.ResponseWriter, r *http.Request) {
+		if known(w, r) {
+			p.hadNeon = append(p.hadNeon, r.URL.Query().Get("have"))
+			switch {
+			case p.neon == nil:
+				w.WriteHeader(404)
+			case r.URL.Query().Get("have") == listV1:
+				w.WriteHeader(204)
+			default:
+				_, _ = w.Write(p.neon)
+			}
 		}
 	})
 	mux.HandleFunc("GET /install/windows", func(w http.ResponseWriter, _ *http.Request) {

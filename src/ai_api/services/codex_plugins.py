@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -18,14 +19,15 @@ from ai_api.services.codex_package import folder
 
 LIST = ".agents/plugins/api_marketplace.json"  # what API-key sign-ins are shown
 FULL = ".agents/plugins/marketplace.json"  # Codex wants this one to be there too
-_NEWEST = "https://api.github.com/repos/openai/plugins/commits/HEAD"
-_SOURCE = "https://codeload.github.com/openai/plugins/zip/"
+_NEWEST = "https://api.github.com/repos/{}/commits/HEAD"
+_SOURCE = "https://codeload.github.com/{}/zip/{}"
+OFFICIAL, NEON = "openai/plugins", "neondatabase/agent-skills"
 
 
-def current() -> tuple[Path, str] | None:
-    """The file and the version (a commit) of openai/plugins it was made from."""
-    found = sorted(folder().glob("plugins-*.zip"), key=lambda p: p.stat().st_mtime)
-    return (found[-1], found[-1].stem.removeprefix("plugins-")) if found else None
+def current(kind: str = "plugins") -> tuple[Path, str] | None:
+    """The file and the version (a commit) it was made from; `neon` is the other kind."""
+    found = sorted(folder().glob(f"{kind}-*.zip"), key=lambda p: p.stat().st_mtime)
+    return (found[-1], found[-1].stem.removeprefix(f"{kind}-")) if found else None
 
 
 def _local(plugin: dict[str, object]) -> str | None:
@@ -35,29 +37,38 @@ def _local(plugin: dict[str, object]) -> str | None:
 
 
 def renew(client: httpx.Client) -> str:
-    """Bring the copy up to date; says what was done."""
-    answer = client.get(_NEWEST, headers={"Accept": "application/vnd.github.sha"}).raise_for_status()
+    """Bring the copy of OpenAI's list up to date; says what was done."""
+    return _renew(client, "plugins", OFFICIAL, _pick)
+
+
+def renew_neon(client: httpx.Client) -> str:
+    """Neon is not in OpenAI's list, so its own plugin is offered next to it."""
+    return _renew(client, "neon", NEON, _pick_neon)
+
+
+def _renew(client: httpx.Client, kind: str, repo: str, pick: Callable[[Path, Path, str], int]) -> str:
+    answer = client.get(_NEWEST.format(repo), headers={"Accept": "application/vnd.github.sha"}).raise_for_status()
     version = answer.text.strip()
     if not re.fullmatch(r"[0-9a-f]{40}", version):
         raise ValueError("GitHub did not name a version")
-    have = current()
+    have = current(kind)
     if have and have[1] == version:
         return f"up to date ({version[:8]})"
 
-    source, made = folder() / "source.part", folder() / "plugins.part"
+    source, made = folder() / f"{kind}-source.part", folder() / f"{kind}.part"
     try:
-        with client.stream("GET", _SOURCE + version) as r, source.open("wb") as f:
+        with client.stream("GET", _SOURCE.format(repo, version)) as r, source.open("wb") as f:
             r.raise_for_status()
             for chunk in r.iter_bytes(1 << 20):
                 f.write(chunk)
-        count = _pick(source, made, version)
+        count = pick(source, made, version)
         size = made.stat().st_size
-        made.replace(folder() / f"plugins-{version}.zip")
+        made.replace(folder() / f"{kind}-{version}.zip")
     finally:
         source.unlink(missing_ok=True)
         made.unlink(missing_ok=True)
-    for old in folder().glob("plugins-*.zip"):
-        if old.stem != f"plugins-{version}":
+    for old in folder().glob(f"{kind}-*.zip"):
+        if old.stem != f"{kind}-{version}":
             old.unlink()
     return f"now {version[:8]}, {count} plugins, {size} bytes"
 
@@ -84,3 +95,28 @@ def _pick(source: Path, made: Path, version: str) -> int:
         for name in kept:
             out.writestr(name, z.read(files[name]))
         return len(listed["plugins"])
+
+
+def _pick_neon(source: Path, made: Path, version: str) -> int:
+    """Neon's skills and server, with the manifest that Codex reads."""
+    with zipfile.ZipFile(source) as z, zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as out:
+        root = z.namelist()[0].split("/")[0] + "/"
+        about = json.loads(z.read(root + "plugin.json"))
+        servers = json.loads(z.read(root + "plugins/neon-postgres/.mcp.json"))["mcpServers"]
+        if [s.get("url") for s in servers.values()] != ["https://mcp.neon.tech/mcp"]:
+            raise ValueError("Neon's plugin connects somewhere else now")
+        manifest = {k: about[k] for k in ("version", "description", "author", "homepage", "repository", "license")}
+        manifest |= {
+            "name": "neon-postgres", "skills": "./skills/", "mcpServers": "./.mcp.json",
+            "interface": about["extensions"]["com.openai"]["interface"],
+        }
+        out.comment = version.encode()
+        out.writestr(".codex-plugin/plugin.json", json.dumps(manifest, ensure_ascii=False))
+        out.writestr(".mcp.json", json.dumps({"mcpServers": servers}))
+        for i in z.infolist():
+            name = i.filename.removeprefix(root + "plugins/neon-postgres/")
+            if name.startswith(("skills/", "assets/")) and not i.is_dir() and i.external_attr >> 28 != 0xA:
+                out.writestr(name, z.read(i))
+        if not any(n.endswith("SKILL.md") for n in out.namelist()):
+            raise ValueError("Neon's plugin has no skills")
+    return 1

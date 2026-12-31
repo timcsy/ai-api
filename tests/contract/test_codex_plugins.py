@@ -30,6 +30,7 @@ class GitHub:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.github.com":
+            assert request.url.path == "/repos/openai/plugins/commits/HEAD"
             return httpx.Response(200, text=self.version)
         assert str(request.url) == f"https://codeload.github.com/openai/plugins/zip/{self.version}"
         self.downloads += 1
@@ -58,7 +59,7 @@ def renew(github: GitHub) -> str:
         return codex_plugins.renew(client)
 
 
-def _content(path: Path) -> tuple[bytes, dict[str, bytes]]:
+def _content(path: Path | io.BytesIO) -> tuple[bytes, dict[str, bytes]]:
     with zipfile.ZipFile(path) as z:
         return z.comment, {n: z.read(n) for n in z.namelist()}
 
@@ -99,3 +100,51 @@ async def test_only_for_signed_in_computers(
     r = await app_client.get(URL, headers=key)
     assert r.status_code == 200 and zipfile.is_zipfile(io.BytesIO(r.content))
     assert (await app_client.get(URL, headers=key, params={"have": V1})).status_code == 204
+
+
+def _neon(server: str = "https://mcp.neon.tech/mcp") -> httpx.Client:
+    about = {
+        "name": "neon-postgres", "version": "3.1.8", "description": "d", "author": {"name": "Neon"},
+        "homepage": "https://neon.com", "repository": "https://github.com/neondatabase/agent-skills",
+        "license": "Apache-2.0",
+        "extensions": {"com.openai": {"interface": {"displayName": "Neon", "logo": "./assets/n.svg"}}},
+    }
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.github.com":
+            return httpx.Response(200, text=V1)
+        body = io.BytesIO()
+        with zipfile.ZipFile(body, "w") as z:
+            for name, text in {
+                "": "",
+                "plugin.json": json.dumps(about),
+                "plugins/neon-postgres/.mcp.json": json.dumps({"mcpServers": {"neon": {"type": "http", "url": server}}}),
+                "plugins/neon-postgres/skills/neon/SKILL.md": "s",
+                "plugins/neon-postgres/assets/n.svg": "<svg/>",
+                "plugins/other/skills/x/SKILL.md": "x",
+            }.items():
+                z.writestr(f"agent-skills/{name}", text)
+        return httpx.Response(200, content=body.getvalue())
+
+    return httpx.Client(transport=httpx.MockTransport(answer))
+
+
+async def test_neon_is_offered_next_to_the_list(
+    app_client: AsyncClient, admin_headers: dict[str, str], place: Path
+) -> None:
+    key = await _sign_in(app_client, admin_headers)
+    assert (await app_client.get("/v1/device/neon")).status_code == 401
+    assert (await app_client.get("/v1/device/neon", headers=key)).status_code == 404
+    codex_plugins.renew_neon(_neon())
+    renew(GitHub())
+    r = await app_client.get("/v1/device/neon", headers=key)
+    assert _content(io.BytesIO(r.content)) == _content(GOLDEN.with_name("neon.zip"))
+    assert (await app_client.get("/v1/device/neon", headers=key, params={"have": V1})).status_code == 204
+    r = await app_client.get(URL, headers=key)
+    assert _content(io.BytesIO(r.content)) == _content(GOLDEN)
+
+
+def test_neon_must_connect_to_neon(place: Path) -> None:
+    with pytest.raises(ValueError, match="somewhere else"):
+        codex_plugins.renew_neon(_neon("https://evil.example/mcp"))
+    assert not list(place.iterdir())

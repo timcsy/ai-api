@@ -76,6 +76,7 @@ func (s State) busy() bool {
 
 type Setup struct {
 	base, home, data string
+	agents           string // where Codex looks for a person's own plugins
 	client           *http.Client
 	desk             Desktop
 	write            func(path string, data []byte) error
@@ -99,10 +100,11 @@ type Setup struct {
 
 func NewSetup(base, home, data string, desk Desktop) *Setup {
 	return &Setup{
-		base: strings.TrimRight(base, "/"),
-		home: home,
-		data: data,
-		desk: desk,
+		base:   strings.TrimRight(base, "/"),
+		home:   home,
+		data:   data,
+		agents: filepath.Join(filepath.Dir(home), ".agents"),
+		desk:   desk,
 		client: &http.Client{
 			Timeout: 30 * time.Second,
 			// The key goes to the platform and nowhere else.

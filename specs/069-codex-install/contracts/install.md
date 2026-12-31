@@ -58,6 +58,10 @@
 
 `GET /install/codex-app.ps1`：小幫手不能用時，以系統管理員開啟的 PowerShell 安裝 Codex；「下載」資料夾裡有官方安裝檔就用它。
 
+`GET /v1/device/neon?have=<版本>`：Neon 自己的外掛（neondatabase/agent-skills，官方清單沒有），規則同外掛清單；連線位置不是 `mcp.neon.tech` 時不更新。小幫手放進個人清單 `~/.agents/plugins/marketplace.json`，只加這一項，不動其他內容；使用者移除後不會再加回去。
+
+「重新整理外掛商店」：關閉 Codex、不論現況都換上最新清單，再打開。Codex 會記住讀過的清單最長 6 小時，所以要重開。
+
 安裝時每 2 秒看一次電腦上有沒有更新的 Codex，不只等 Windows 回報：從別處裝好也會繼續，20 分鐘沒有結果就說明並停止。
 
 ## 外掛清單

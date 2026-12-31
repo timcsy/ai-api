@@ -52,6 +52,7 @@ func serve(s *Setup) (string, error) {
 		"platform":      func(input) error { return s.desk.OpenURL(s.base + "/dashboard") },
 		"codex":         func(input) error { return s.desk.OpenCodex() },
 		"get-codex":     func(in input) error { s.GetCodex(in.Close); return nil },
+		"store":         func(in input) error { s.Store(in.Close); return nil },
 		"continue":      func(in input) error { s.Continue(in.On); return nil },
 		"cleanup":       func(in input) error { s.Cleanup(in.On); return nil },
 		"own":           func(input) error { s.UseOwn(); return nil },

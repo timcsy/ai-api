@@ -171,7 +171,7 @@
       case "closing": return [title("正在關閉 Codex…"), ...moving(), p("讓 Codex 先存好資料，最多十秒。")];
       case "checking": return [title("正在處理…"), ...moving(), p("正在確認連線並更改設定。")];
       case "unpacking": return [title("正在取出安裝檔…"), ...measured()];
-      case "plugins": return [title("正在準備外掛清單…"), ...measured(), p("帳號已經設定好，這是最後一步。", "small")];
+      case "plugins": return [title("正在準備外掛清單…"), ...measured(), p("裡面有 GitHub、Vercel、Neon 等外掛。", "small")];
       case "downloading": return [title("正在從 OpenAI 下載 Codex…"), ...measured(),
         el("div", { className: "row" }, button("停止", () => send("stop")), p("再按一次會從停下的地方繼續。", "small"))];
       case "verifying": return [title("正在檢查安裝檔…"), ...moving(), p("確認它是 OpenAI 的原始檔案，沒有被改過。")];
@@ -317,6 +317,9 @@
       ...(s.account !== "none" ? [
         p("Codex 不正常時，可以重新登入並恢復成乾淨的設定。你在本平台自己加的設定會清掉，原本的會先備份。", "small"),
         doing(s, "重新設定本平台", "setup", {}, "")] : []),
+      ...(s.account === "platform" ? [
+        p("Codex 的外掛商店是空的，或找不到想要的外掛（例如 GitHub、Vercel、Neon）時：", "small"),
+        doing(s, "重新整理外掛商店", "store", {}, "")] : []),
       ...(s.installed || s.autostart ? [el("div", { className: "row" }, button("解除安裝小幫手…", () => { signOut = null; send("ask-uninstall"); }))] : []),
       p("關掉視窗後，小幫手會留在右下角。要完全結束，在圖示上按右鍵，選「結束」。", "small"),
       ...(s.codex.installed ? [p(`Codex 版本 ${s.codex.installed}`, "small")] : []))];

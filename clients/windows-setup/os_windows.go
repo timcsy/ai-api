@@ -255,6 +255,9 @@ func run(base, home string) {
 	remove := len(os.Args) > 1 && os.Args[1] == uninstallOnly
 	d := &windowsDesktop{}
 	s := NewSetup(base, home, filepath.Join(os.Getenv("LOCALAPPDATA"), "CodexHelper"), d)
+	if user, err := os.UserHomeDir(); err == nil { // also when CODEX_HOME is elsewhere
+		s.agents = filepath.Join(user, ".agents")
+	}
 	self, err := os.Executable()
 	if err == nil {
 		s.started(self)

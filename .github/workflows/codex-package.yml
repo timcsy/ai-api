@@ -28,8 +28,9 @@ jobs:
         run: |
           python -m pip install -q httpx
           $env:PYTHONPATH = "../../src"; $env:CODEX_PACKAGE_DIR = $env:RUNNER_TEMP
-          python -c "import httpx, os; from ai_api.services import codex_plugins as c; print(c.renew(httpx.Client(timeout=60, headers={'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN']}))); print(c.current()[0])" | Tee-Object -Variable said
+          python -c "import httpx, os; from ai_api.services import codex_plugins as c; print(c.renew(httpx.Client(timeout=60, headers={'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN']}))); print(c.renew_neon(httpx.Client(timeout=60, headers={'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN']}))); print(c.current('neon')[0]); print(c.current()[0])" | Tee-Object -Variable said
           "PLUGINS_ZIP=$($said[-1])" >> $env:GITHUB_ENV
+          "NEON_ZIP=$($said[-2])" >> $env:GITHUB_ENV
       - run: go test -count=1 -v -run "TestReal" -timeout 15m .
         env:
           REAL_PACKAGE: "1"

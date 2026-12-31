@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 
 import httpx
 
@@ -16,10 +17,14 @@ def main() -> int:
         return 0
     failed = 0
     with httpx.Client(timeout=60, headers={"User-Agent": "codex-helper"}) as client:
-        for name in ("codex_plugins", "codex_package"):
+        jobs: dict[str, Callable[[], str]] = {
+            "codex_plugins": lambda: codex_plugins.renew(client),
+            "neon_plugin": lambda: codex_plugins.renew_neon(client),
+            "codex_package": lambda: codex_package.renew(program, client),
+        }
+        for name, renew in jobs.items():
             try:
-                done = codex_plugins.renew(client) if name == "codex_plugins" else codex_package.renew(program, client)
-                print(f"{name}: {done}")
+                print(f"{name}: {renew()}")
             except Exception as exc:  # one must not hold up the other
                 print(f"{name} failed: {exc}", file=sys.stderr)
                 failed = 1

@@ -117,3 +117,80 @@ func (p *fakePlatform) sendPlugins(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(p.plugins)
 	}
 }
+
+func neonZip(t *testing.T) []byte { // made by codex_plugins.py, compared there
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "neon.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func personal(t *testing.T, s *Setup) (path, text string) {
+	t.Helper()
+	path = filepath.Join(s.agents, "plugins", "marketplace.json")
+	b, _ := os.ReadFile(path)
+	return path, string(b)
+}
+
+func TestOffersNeonNextToThePersonsOwnPlugins(t *testing.T) {
+	s, _, p := setUp(t, "ok")
+	p.neon = neonZip(t)
+	path, _ := personal(t, s)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(path, []byte(`{"name":"mine","extra":1,"plugins":[{"name":"my-own","source":"./x"}]}`), 0o600)
+	putList(t, s, "api_marketplace.json", "codex's own") // that one is left alone, Neon comes all the same
+	s.Plugins(false, time.Minute, nil)
+	_, text := personal(t, s)
+	for _, want := range []string{`"mine"`, `"extra": 1`, `"my-own"`, `"neon-postgres"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %s in %s", want, text)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(s.agents, "plugins", "neon-postgres", "skills", "neon", "SKILL.md")); err != nil {
+		t.Error(err)
+	}
+	p.hadNeon = nil
+	s.Plugins(false, time.Minute, nil)
+	if len(p.hadNeon) != 0 {
+		t.Error("asked again")
+	}
+	// Whoever takes it off the list does not get it back with a newer version.
+	_ = os.WriteFile(path, []byte(`{"name":"mine","plugins":[]}`), 0o600)
+	_ = os.WriteFile(filepath.Join(s.agents, "plugins", "neon-postgres", neonMark), []byte("old"), 0o600)
+	s.Plugins(true, time.Minute, nil)
+	if _, text := personal(t, s); strings.Contains(text, "neon") || p.hadNeon[0] != "old" {
+		t.Errorf("%s %q", text, p.hadNeon)
+	}
+}
+
+func TestDoesNotTouchAPersonalListItCannotRead(t *testing.T) {
+	s, _, p := setUp(t, "ok")
+	p.neon, p.hadNeon = neonZip(t), nil
+	path, _ := personal(t, s)
+	_ = os.MkdirAll(filepath.Dir(path), 0o700)
+	_ = os.WriteFile(path, []byte("{ // mine"), 0o600)
+	s.Plugins(true, time.Minute, nil)
+	if _, text := personal(t, s); text != "{ // mine" || len(p.hadNeon) != 0 {
+		t.Errorf("%q", text)
+	}
+}
+
+func TestRefillsTheStoreWhenAsked(t *testing.T) {
+	s, d, p := setUp(t, "ok")
+	p.plugins, p.neon, p.have = golden(t), neonZip(t), nil
+	putList(t, s, "api_marketplace.json", "codex's own")
+	d.running, d.reopened = true, 0
+	s.Store(true)
+	if st := finish(t, s); st.Step != "done" || !strings.Contains(st.Message, "共 3 個") || sha(s) != listV1 || d.reopened != 1 {
+		t.Fatalf("%+v %q %d", st, sha(s), d.reopened)
+	}
+	p.plugins = nil
+	s.Store(true)
+	if st := finish(t, s); st.Step != "failed" || !hasList(s) {
+		t.Fatalf("%+v", st)
+	}
+}

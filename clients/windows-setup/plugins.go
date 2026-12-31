@@ -3,7 +3,9 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -33,26 +35,89 @@ func (s *Setup) Plugins(renew bool, patience time.Duration, show func(done, tota
 		return
 	}
 	tmp, note := filepath.Join(s.home, ".tmp"), filepath.Join(s.data, "plugins.txt")
-	have := ""
+	have, ask := "", true
 	if _, err := os.Stat(filepath.Join(tmp, pluginsDir, pluginsList)); err == nil {
 		is, _ := os.ReadFile(filepath.Join(tmp, "plugins.sha"))
 		ours, _ := os.ReadFile(note)
 		have = strings.TrimSpace(string(is))
-		if !renew || have == "" || have != strings.TrimSpace(string(ours)) {
-			return
-		}
+		ask = renew && have != "" && have == strings.TrimSpace(string(ours))
 	}
 	files, _ := read(s.home)
+	key := keyIn(files["auth.json"])
 	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
-	if version, err := s.putPlugins(ctx, tmp, have, keyIn(files["auth.json"]), show); err == nil && version != "" {
-		_ = os.MkdirAll(s.data, 0o700)
-		_ = writeFile(note, []byte(version))
+	if ask {
+		_ = s.putPlugins(ctx, have, key, show)
 	}
+	_ = s.putNeon(ctx, key, renew)
 }
 
-func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string, show func(done, total int64)) (version string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/v1/device/plugins?have="+url.QueryEscape(have), nil)
+// Store puts the newest lists there whatever is there now, for when plugins are
+// missing in Codex. Codex remembers what it has read, so it has to start again.
+func (s *Setup) Store(closeIt bool) {
+	if s.desk.CodexRunning() && !closeIt {
+		s.ask("close_codex")
+		return
+	}
+	s.run(func(ctx context.Context) (string, error) {
+		s.list.Lock()
+		defer s.list.Unlock()
+		if s.account() != "platform" {
+			return "", errors.New("使用自己的帳號時，外掛商店由 ChatGPT 提供。")
+		}
+		reopen := false
+		if s.desk.CodexRunning() {
+			var err error
+			if reopen, err = s.close(); err != nil {
+				return "", err
+			}
+		}
+		files, _ := read(s.home)
+		key := keyIn(files["auth.json"])
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		err := s.putPlugins(ctx, "", key, s.progress("plugins"))
+		_ = s.putNeon(ctx, key, true)
+		if reopen {
+			_ = s.desk.OpenCodex()
+		}
+		if err != nil {
+			return "", errors.New("沒有拿到外掛清單，請檢查網路後再試一次。")
+		}
+		return fmt.Sprintf("外掛商店已更新，共 %d 個外掛。請在 Codex 的「外掛程式」搜尋名稱，例如 GitHub。", s.offered()), nil
+	})
+}
+
+// offered counts what Codex finds in both lists.
+func (s *Setup) offered() (n int) {
+	for _, path := range []string{filepath.Join(s.home, ".tmp", pluginsDir, pluginsList), filepath.Join(s.agents, "plugins", "marketplace.json")} {
+		var list struct{ Plugins []json.RawMessage }
+		b, _ := os.ReadFile(path)
+		_ = json.Unmarshal(b, &list)
+		n += len(list.Plugins)
+	}
+	return n
+}
+
+var errNothingNew = errors.New("nothing newer, or not offered")
+
+func (s *Setup) putPlugins(ctx context.Context, have, key string, show func(done, total int64)) error {
+	tmp := filepath.Join(s.home, ".tmp")
+	version, err := s.replace(ctx, "plugins", have, key, tmp, pluginsDir, pluginsList, show)
+	if err != nil {
+		return err
+	}
+	// With the real version Codex sees that there is nothing to download.
+	return errors.Join(
+		writeFile(filepath.Join(tmp, "plugins.sha"), []byte(version+"\n")),
+		os.MkdirAll(s.data, 0o700),
+		writeFile(filepath.Join(s.data, "plugins.txt"), []byte(version)),
+	)
+}
+
+// replace puts what the platform offers under this name into a folder, whole or not at all.
+func (s *Setup) replace(ctx context.Context, what, have, key, parent, name, must string, show func(done, total int64)) (version string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/v1/device/"+what+"?have="+url.QueryEscape(have), nil)
 	if err != nil {
 		return "", err
 	}
@@ -65,12 +130,12 @@ func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string, show func
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", nil // nothing newer, or not offered
+		return "", errNothingNew
 	}
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
+	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "", err
 	}
-	file, stage, old := filepath.Join(tmp, "helper.zip"), filepath.Join(tmp, "helper-new"), filepath.Join(tmp, "helper-old")
+	file, stage, old := filepath.Join(parent, "helper.zip"), filepath.Join(parent, "helper-new"), filepath.Join(parent, "helper-old")
 	clean := func() { _ = errors.Join(os.Remove(file), os.RemoveAll(stage), os.RemoveAll(old)) }
 	clean()
 	defer clean()
@@ -80,10 +145,10 @@ func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string, show func
 	if version, err = unzip(file, stage); err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(filepath.Join(stage, pluginsList)); err != nil || version == "" {
-		return "", errors.New("no list inside")
+	if _, err := os.Stat(filepath.Join(stage, must)); err != nil || version == "" {
+		return "", errors.New("not what was asked for")
 	}
-	place := filepath.Join(tmp, pluginsDir)
+	place := filepath.Join(parent, name)
 	if err := move(place, old); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err // Codex is using it
 	}
@@ -91,8 +156,61 @@ func (s *Setup) putPlugins(ctx context.Context, tmp, have, key string, show func
 		_ = move(old, place)
 		return "", err
 	}
-	// With the real version Codex sees that there is nothing to download.
-	return version, writeFile(filepath.Join(tmp, "plugins.sha"), []byte(version+"\n"))
+	return version, nil
+}
+
+// Neon is not in OpenAI's list. Codex also reads a personal list, which may hold
+// the person's own plugins: only one entry is added to it, once.
+const (
+	neonName   = "neon-postgres"
+	neonMark   = ".helper" // in the plugin's folder: it is from here, and which version
+	neonPolicy = `{"name":"` + neonName + `","source":{"source":"local","path":"./.agents/plugins/` + neonName + `"},` +
+		`"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Developer Tools"}`
+)
+
+func (s *Setup) putNeon(ctx context.Context, key string, renew bool) error {
+	parent := filepath.Join(s.agents, "plugins")
+	place, list := filepath.Join(parent, neonName), filepath.Join(parent, "marketplace.json")
+	have, err := os.ReadFile(filepath.Join(place, neonMark))
+	first := err != nil
+	if _, err := os.Stat(place); err == nil && (first || !renew) {
+		return nil // someone else's, or not yet time to ask
+	}
+	all := map[string]json.RawMessage{"name": json.RawMessage(`"more-plugins"`), "interface": json.RawMessage(`{"displayName":"更多外掛"}`)}
+	var plugins []json.RawMessage
+	switch b, err := os.ReadFile(list); {
+	case err == nil:
+		all = nil
+		if err := json.Unmarshal(b, &all); err != nil || all == nil {
+			return errors.New("the personal list cannot be read")
+		}
+		if err := json.Unmarshal(all["plugins"], &plugins); all["plugins"] != nil && err != nil {
+			return err
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	version, err := s.replace(ctx, "neon", string(have), key, parent, neonName, filepath.Join(".codex-plugin", "plugin.json"), nil)
+	if err != nil {
+		return err
+	}
+	if err := writeFile(filepath.Join(place, neonMark), []byte(version)); err != nil || !first {
+		return err // later on, whoever took it off the list wants it off
+	}
+	for _, p := range plugins {
+		var one struct{ Name string }
+		if _ = json.Unmarshal(p, &one); one.Name == neonName {
+			return nil
+		}
+	}
+	if all["plugins"], err = json.Marshal(append(plugins, json.RawMessage(neonPolicy))); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(all, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFile(list, b)
 }
 
 // move tries for a moment: a virus scanner may still be looking at new files.

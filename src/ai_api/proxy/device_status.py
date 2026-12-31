@@ -1,11 +1,11 @@
 """What the Codex helper asks with its computer's key: GET /v1/device/status, the
-view of its own member (spec 068), GET /v1/device/plugins and DELETE /v1/device (spec 069)."""
+view of its own member (spec 068), GET /v1/device/plugins and /neon, and DELETE /v1/device (spec 069)."""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,8 +45,10 @@ async def _look_up(
     return member_id, kind, expires_at
 
 
+@router.get("/device/neon", response_class=FileResponse)
 @router.get("/device/plugins", response_class=FileResponse)
 async def read_plugins(
+    request: Request,
     have: str = "",
     authorization: str | None = Header(default=None, alias="Authorization"),
     session: AsyncSession = Depends(get_db_session),
@@ -55,7 +57,7 @@ async def read_plugins(
     found = await _look_up(authorization, session)
     if isinstance(found, JSONResponse):
         return found
-    copy = codex_plugins.current()
+    copy = codex_plugins.current("neon" if request.url.path.endswith("/neon") else "plugins")
     if copy is None:
         return _error(404, "not_found", "not available here")
     if copy[1] == have:
