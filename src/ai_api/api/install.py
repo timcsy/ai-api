@@ -114,7 +114,7 @@ def windows_setup() -> FileResponse:
     program = setup_program()
     if program is None:
         raise HTTPException(404, detail={"error": {"code": "not_found", "message": "not available here"}})
-    return FileResponse(program, media_type=_EXE, filename=program.name)
+    return FileResponse(program, media_type=_EXE, filename=codex_package.HELPER)
 
 
 @router.get("/install/codex-full.zip", response_class=FileResponse, dependencies=[Depends(current_member)])
@@ -124,4 +124,4 @@ def windows_both() -> FileResponse:
     full = codex_package.current() if setup_program() else None
     if full is None:
         raise HTTPException(404, detail={"error": {"code": "not_found", "message": "not available here"}})
-    return FileResponse(codex_package.folder() / full.file, media_type="application/zip", filename="Codex 教室安裝包.zip")
+    return FileResponse(codex_package.folder() / full.file, media_type="application/zip", filename="codex-windows.zip")

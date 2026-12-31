@@ -256,7 +256,7 @@ async def test_setup_program_is_served_with_its_hash(app_client: AsyncClient, se
         "sha256": hashlib.sha256(r.content).hexdigest(),
     }
     assert "attachment" in r.headers["content-disposition"]
-    assert "codex-setup.exe" in r.headers["content-disposition"]
+    assert "codex-helper.exe" in r.headers["content-disposition"]
 
 
 

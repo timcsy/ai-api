@@ -562,3 +562,64 @@ func TestDeletesTheTwoFilesOfAClassAndNothingElse(t *testing.T) {
 		}
 	}
 }
+
+// Windows never says that it is done, but Codex is there: do not wait forever.
+func TestNoticesCodexWithoutBeingTold(t *testing.T) {
+	for name, there := range map[string]func(*fakeDesktop){
+		"someone installed it another way": func(d *fakeDesktop) { d.mu.Lock(); d.version = "26.2.0.0"; d.mu.Unlock() },
+		"it only has to be registered":     func(d *fakeDesktop) { d.mu.Lock(); d.provisioned = "26.2.0.0"; d.mu.Unlock() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, d := newTestSetup(t, "http://127.0.0.1:1")
+			newOfficial(t, s, "26.2.0.0")
+			forever := make(chan struct{})
+			defer close(forever)
+			d.installing = func() { there(d); <-forever }
+			s.GetCodex(false)
+			if st := finish(t, s); st.Step != "done" || st.Codex.Installed != "26.2.0.0" {
+				t.Fatalf("%+v", st)
+			}
+		})
+	}
+	t.Run("nothing at all", func(t *testing.T) {
+		s, d := newTestSetup(t, "http://127.0.0.1:1")
+		newOfficial(t, s, "26.2.0.0")
+		forever := make(chan struct{})
+		defer close(forever)
+		d.installing = func() { <-forever }
+		s.GetCodex(false)
+		if st := finish(t, s); st.Step != "failed" || !strings.Contains(st.Message, "重新開機") {
+			t.Fatalf("%+v", st)
+		}
+	})
+	t.Run("while it is still being downloaded", func(t *testing.T) {
+		s, d := newTestSetup(t, "http://127.0.0.1:1")
+		stop := make(chan struct{})
+		place := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasSuffix(r.URL.Path, ".msix") {
+				_, _ = w.Write([]byte(`{"buildVersion":"26.2.0.0"}`))
+				return
+			}
+			w.Header().Set("Content-Length", "1000")
+			_, _ = w.Write([]byte("begin"))
+			w.(http.Flusher).Flush()
+			d.mu.Lock()
+			d.version = "26.2.0.0"
+			d.mu.Unlock()
+			select {
+			case <-stop:
+			case <-r.Context().Done():
+			}
+		}))
+		defer place.Close()
+		defer close(stop)
+		s.official = place.URL + "/"
+		s.GetCodex(false)
+		if st := finish(t, s); st.Step != "done" || d.elevated != 0 {
+			t.Fatalf("%+v", st)
+		}
+		if left, _ := os.ReadDir(filepath.Join(s.data, "download")); len(left) != 0 {
+			t.Errorf("left behind: %v", left)
+		}
+	})
+}

@@ -84,6 +84,7 @@ type Setup struct {
 	files            *http.Client  // for that place only; it never sees a key
 	now              func() time.Time
 	tries            int // of a download that is cut off
+	lookout          lookout
 
 	mu           sync.Mutex
 	state        State // Step, Message, Link, Code, Usage*, Newer; the rest is looked up
@@ -114,6 +115,7 @@ func NewSetup(base, home, data string, desk Desktop) *Setup {
 		files:    &http.Client{},
 		now:      time.Now,
 		tries:    5,
+		lookout:  lookout{every: 2 * time.Second, grace: time.Minute, slow: 2 * time.Minute, limit: 20 * time.Minute},
 		state:    State{Step: "ready"},
 	}
 }

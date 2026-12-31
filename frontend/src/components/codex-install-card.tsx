@@ -174,9 +174,9 @@ export function CodexInstallCard({ baseUrl, children }: { baseUrl: string; child
           {program && (
             <More title="要裝很多台電腦">
               <ol className="list-decimal space-y-1 pl-5">
-                <li>下載「打包下載」並解壓縮，會得到「Codex 小幫手」和「ChatGPT-x64」兩個檔案。</li>
+                <li>下載「打包下載」並解壓縮，會得到 codex-helper 和 ChatGPT-x64 兩個檔案。</li>
                 <li>把兩個檔案一起傳到每台電腦的同一個資料夾，例如「下載」。</li>
-                <li>都傳完後，點兩下「Codex 小幫手」，出現警告時照上面的步驟繼續。Windows 詢問時按「是」，再選擇帳號。</li>
+                <li>都傳完後，點兩下 codex-helper，出現警告時照上面的步驟繼續。Windows 詢問時按「是」，再選擇帳號。</li>
               </ol>
               <p>安裝需要系統管理員權限。裝好後預設會刪除這兩個檔案，安裝時可以取消勾選。</p>
               <p>

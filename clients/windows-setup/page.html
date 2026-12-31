@@ -175,7 +175,7 @@
       case "downloading": return [title("正在從 OpenAI 下載 Codex…"), ...measured(),
         el("div", { className: "row" }, button("停止", () => send("stop")), p("再按一次會從停下的地方繼續。", "small"))];
       case "verifying": return [title("正在檢查安裝檔…"), ...moving(), p("確認它是 OpenAI 的原始檔案，沒有被改過。")];
-      case "installing": return [title("正在安裝 Codex…"), ...moving(), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small")];
+      case "installing": return [title("正在安裝 Codex…"), ...moving(), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘，裝好後這裡會自動繼續。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small")];
       case "waiting": return [title("登入本平台"),
         p("在瀏覽器登入並按「授權」，這裡會自動繼續。"),
         p("登入頁顯示的代碼應該是：", "small"), p(s.code, "code"),

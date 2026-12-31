@@ -18,7 +18,7 @@ from xml.etree import ElementTree
 import httpx
 
 OFFICIAL = "https://persistent.oaistatic.com/codex-app-prod/"
-HELPER, PACKAGE = "Codex 小幫手.exe", "ChatGPT-x64.msix"  # the helper finds any .msix next to it
+HELPER, PACKAGE = "codex-helper.exe", "ChatGPT-x64.msix"  # the helper finds any .msix next to it
 NAME, PUBLISHER = "OpenAI.Codex", "CN=50BDFD77-8903-4850-9FFE-6E8522F64D5B"
 _ABOUT = "codex.json"
 

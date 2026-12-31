@@ -111,8 +111,10 @@ type fakeDesktop struct {
 }
 
 func (d *fakeDesktop) Machine() string      { return "x64" }
-func (d *fakeDesktop) CodexVersion() string { return d.version }
+func (d *fakeDesktop) CodexVersion() string { d.mu.Lock(); defer d.mu.Unlock(); return d.version }
 func (d *fakeDesktop) RegisterCodex() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.provisioned == "" {
 		return errors.New("not there")
 	}
@@ -134,6 +136,8 @@ func (d *fakeDesktop) InstallCodex(path, _ string) error {
 	}
 	d.elevated++
 	p, err := inspect(path, "x64")
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.provisioned = p
 	return err
 }
@@ -180,6 +184,7 @@ func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	d := &fakeDesktop{}
 	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"), filepath.Join(t.TempDir(), "data"), d)
 	s.pollEvery, s.tries = time.Millisecond, 1
+	s.lookout = lookout{every: time.Millisecond, grace: 20 * time.Millisecond, slow: 50 * time.Millisecond, limit: 300 * time.Millisecond}
 	return s, d
 }
 

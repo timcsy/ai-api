@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -91,8 +93,18 @@ func system(parts ...string) string {
 
 // RegisterCodex needs no administrator once the package is on the computer.
 func (d *windowsDesktop) RegisterCodex() error {
-	out, err := hidden(system("WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command",
-		"$ErrorActionPreference='Stop'; Add-AppxPackage -RegisterByFamilyName -MainPackage "+codexFamily).CombinedOutput()
+	cmd := hidden(system("WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command",
+		"$ErrorActionPreference='Stop'; Add-AppxPackage -RegisterByFamilyName -MainPackage "+codexFamily)
+	var said bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &said, &said
+	cmd.WaitDelay = 5 * time.Second // whoever else holds its output
+	err := cmd.Start()
+	if err == nil {
+		tooLong := time.AfterFunc(2*time.Minute, func() { _ = cmd.Process.Kill() })
+		err = cmd.Wait()
+		tooLong.Stop()
+	}
+	out := said.Bytes()
 	if err != nil {
 		return fmt.Errorf("Windows 無法啟用 Codex：%w %s", err, firstLine(out))
 	}

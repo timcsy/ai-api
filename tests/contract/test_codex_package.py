@@ -65,7 +65,7 @@ def inside(data: bytes) -> dict[str, bytes]:
         return {n: z.read(n) for n in z.namelist()}
 
 
-BOTH = {"Codex 小幫手.exe": b"MZ helper", "ChatGPT-x64.msix": (GOLDEN / "codex.msix").read_bytes()}
+BOTH = {"codex-helper.exe": b"MZ helper", "ChatGPT-x64.msix": (GOLDEN / "codex.msix").read_bytes()}
 
 
 def test_holds_the_helper_and_openais_own_package(place: Path) -> None:
@@ -127,6 +127,7 @@ async def test_only_for_people_who_are_signed_in(
     await app_client.post("/auth/local/login", json={"email": "a@x.com", "password": "VerySafePass123"})
     r = await app_client.get(full["url"])
     assert inside(r.content) == BOTH
+    assert r.headers["content-disposition"] == 'attachment; filename="codex-windows.zip"'
     assert len(r.content) == full["size"]
     part = await app_client.get(full["url"], headers={"Range": "bytes=2-7"})
     assert (part.status_code, part.content) == (206, r.content[2:8])
