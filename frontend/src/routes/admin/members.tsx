@@ -49,6 +49,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/use-toast";
+import { Meter } from "@/components/quota-meter";
+import { useMoney } from "@/contexts/money";
+import { type MemberMoney, useMembersMoney } from "@/lib/admin-money";
 import { ApiError, api } from "@/lib/api-client";
 import { useOrgNames, useRunsOneOrg } from "@/lib/organizations";
 import { statusLabel } from "@/lib/status-label";
@@ -101,16 +104,26 @@ const createSchema = z
 
 type CreateForm = z.infer<typeof createSchema>;
 
+const CONFIRM = {
+  demote: "降為一般成員？",
+  promote: "升為管理員？可以看到並修改所有設定。",
+  disable: "停用這個帳號？所有金鑰會停止作用，之後可以再啟用。",
+  enable: "重新啟用這個帳號？",
+  delete: "",
+} as const;
+
+type Sort = "spent" | "percent" | "last" | "name";
+
 export function AdminMembersPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const runsOneOrg = useRunsOneOrg();
   const orgNames = useOrgNames();
+  const { format } = useMoney();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [batchCreateOpen, setBatchCreateOpen] = React.useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = React.useState(false);
   const [batchGroupsOpen, setBatchGroupsOpen] = React.useState(false);
-  const [batchAllocateOpen, setBatchAllocateOpen] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   // Filters (client-side; member counts are small). search matches email/label.
   const [search, setSearch] = React.useState("");
@@ -140,6 +153,8 @@ export function AdminMembersPage() {
     queryFn: () => api<AdminMember[]>("/admin/members"),
     staleTime: 30_000,
   });
+
+  const money = useMembersMoney(!runsOneOrg);
 
   const patchMut = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
@@ -241,23 +256,6 @@ export function AdminMembersPage() {
     onError: (e) => toast({ title: "批次群組失敗", description: e.message, variant: "destructive" }),
   });
 
-  const bulkAllocateMut = useMutation<
-    BulkOpResult,
-    ApiError,
-    { ids: string[]; resource_model: string; quota_tokens_per_month?: number }
-  >({
-    mutationFn: ({ ids, resource_model, quota_tokens_per_month }) =>
-      api<BulkOpResult>("/admin/members/bulk-allocate", {
-        method: "POST",
-        body: JSON.stringify({ member_ids: ids, resource_model, quota_tokens_per_month }),
-      }),
-    onSuccess: (r) => {
-      bulkToast("已開通", r);
-      setBatchAllocateOpen(false);
-    },
-    onError: (e) => toast({ title: "批次開通失敗", description: e.message, variant: "destructive" }),
-  });
-
   const allGroups = React.useMemo(() => {
     const seen = new Map<string, string>();
     (query.data ?? []).forEach((m) => (m.groups ?? []).forEach((g) => seen.set(g.id, g.name)));
@@ -276,6 +274,21 @@ export function AdminMembersPage() {
     });
   }, [query.data, search, statusF, providerF, groupF, adminOnly]);
 
+  const [sort, setSort] = React.useState<Sort>("spent");
+  const sorted = React.useMemo(() => {
+    const of = (m: AdminMember) => money.data?.members[m.id];
+    const value: Record<Sort, (m: AdminMember) => number> = {
+      spent: (m) => of(m)?.month_usd ?? 0,
+      percent: (m) => of(m)?.percent ?? -1,
+      last: (m) => Date.parse(of(m)?.last_used_at ?? "") || 0,
+      name: () => 0,
+    };
+    const recent = (m: AdminMember) => (sort === "name" ? 0 : (of(m)?.recent_usd ?? 0));
+    return [...filtered].sort(
+      (a, b) => value[sort](b) - value[sort](a) || recent(b) - recent(a) || a.email.localeCompare(b.email),
+    );
+  }, [filtered, sort, money.data]);
+
   const filteredIds = filtered.map((m) => m.id);
   const allFilteredSelected = filtered.length > 0 && filteredIds.every((id) => selected.has(id));
 
@@ -293,12 +306,25 @@ export function AdminMembersPage() {
   return (
     <div className="container mx-auto py-8 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold">成員管理</h1>
+        <h1 className="text-3xl font-bold">成員</h1>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setBatchCreateOpen(true)}>批次新增</Button>
           <Button onClick={() => setCreateOpen(true)}>新增成員</Button>
         </div>
       </div>
+
+      {money.data && (
+        <p className="text-sm text-muted-foreground">
+          {money.data.starts_on
+            ? `個人額度從 ${money.data.starts_on} 開始計算。`
+            : money.data.base_usd === null
+              ? "還沒有設定年度預算，所以沒有個人額度。"
+              : `每人每月額度 ${format(money.data.base_usd)}，所有模型合計。${money.data.enforced ? "用完後仍可用主力模型。" : "目前只計算，不會擋人。"}`}{" "}
+          <Link to="/admin/observability/budget" className="underline">
+            預算與額度
+          </Link>
+        </p>
+      )}
 
       {/* Filter bar — narrow the list, then select-all + batch acts on the result */}
       <div className="flex flex-wrap items-center gap-2">
@@ -316,13 +342,26 @@ export function AdminMembersPage() {
             <SelectItem value="disabled">停用</SelectItem>
           </SelectContent>
         </Select>
+        {!runsOneOrg && (
+          <select
+            aria-label="排序"
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+          >
+            <option value="spent">花費多的在前</option>
+            <option value="percent">額度快用完的在前</option>
+            <option value="last">最近使用的在前</option>
+            <option value="name">依名稱</option>
+          </select>
+        )}
         <Select value={providerF} onValueChange={setProviderF}>
           <SelectTrigger className="h-9 w-[130px]"><SelectValue placeholder="登入方式" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部登入</SelectItem>
-            <SelectItem value="google_oidc">google_oidc</SelectItem>
-            <SelectItem value="local_password">local_password</SelectItem>
-            <SelectItem value="external">external</SelectItem>
+            <SelectItem value="google_oidc">Google</SelectItem>
+            <SelectItem value="local_password">帳號密碼</SelectItem>
+            <SelectItem value="external">外部</SelectItem>
           </SelectContent>
         </Select>
         <Select value={groupF} onValueChange={setGroupF}>
@@ -373,7 +412,6 @@ export function AdminMembersPage() {
             <Button variant="outline" size="sm" onClick={() => setBatchGroupsOpen(true)}>批次群組</Button>
             {!runsOneOrg && (
               <>
-                <Button variant="outline" size="sm" onClick={() => setBatchAllocateOpen(true)}>批次開通模型</Button>
                 <Button variant="destructive" size="sm" onClick={() => setBatchDeleteOpen(true)}>批次刪除</Button>
               </>
             )}
@@ -406,17 +444,21 @@ export function AdminMembersPage() {
                   }
                 />
               </TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>登入方式</TableHead>
-              <TableHead>狀態</TableHead>
-              <TableHead>管理員</TableHead>
+              <TableHead>成員</TableHead>
+              {!runsOneOrg && (
+                <>
+                  <TableHead className="text-right">本月花費</TableHead>
+                  <TableHead>個人額度</TableHead>
+                  <TableHead>最常用</TableHead>
+                  <TableHead>最後使用</TableHead>
+                </>
+              )}
               <TableHead>群組</TableHead>
-              <TableHead>建立時間</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((m) => (
+            {sorted.map((m) => (
               <TableRow key={m.id} data-state={selected.has(m.id) ? "selected" : undefined}>
                 <TableCell data-label="選取">
                   <Checkbox
@@ -425,32 +467,27 @@ export function AdminMembersPage() {
                     onCheckedChange={() => toggleOne(m.id)}
                   />
                 </TableCell>
-                <TableCell className="font-medium" data-label="Email">
+                <TableCell className="font-medium" data-label="成員">
                   <Link to={`/admin/member/${m.id}`} className="block max-w-[180px] truncate text-primary hover:underline">
                     {m.email}
                   </Link>
                   {orgNames && m.org_id && (
                     <span className="block text-xs font-normal text-muted-foreground">{orgNames[m.org_id]}</span>
                   )}
+                  <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
+                    {m.status !== "active" && <Badge variant="destructive">{statusLabel(m.status)}</Badge>}
+                    {m.is_admin && <Badge>管理員</Badge>}
+                    {m.is_org_admin && <Badge variant="secondary">組織管理者</Badge>}
+                    {m.is_temporary && (
+                      <Badge variant="outline">
+                        {m.expires_at && new Date(m.expires_at) <= new Date() ? "暫時（已到期）" : "暫時"}
+                      </Badge>
+                    )}
+                  </span>
                 </TableCell>
-                <TableCell data-label="登入方式">{m.provider}</TableCell>
-                <TableCell data-label="狀態">
-                  <Badge variant={m.status === "active" ? "default" : "secondary"}>{statusLabel(m.status)}</Badge>
-                </TableCell>
-                <TableCell data-label="管理員">
-                  {m.is_admin && <Badge>admin</Badge>}
-                  {m.is_org_admin && <Badge variant="secondary">組織管理者</Badge>}
-                  {m.is_temporary && (
-                    <Badge variant="outline">
-                      {m.expires_at && new Date(m.expires_at) <= new Date() ? "暫時（已到期）" : "暫時"}
-                    </Badge>
-                  )}
-                </TableCell>
+                {!runsOneOrg && <MoneyCells m={money.data?.members[m.id]} loading={money.isLoading} />}
                 <TableCell data-label="群組">
                   <MemberGroupsCell groups={m.groups ?? []} />
-                </TableCell>
-                <TableCell className="text-xs text-muted-foreground" data-label="建立時間">
-                  {new Date(m.created_at).toLocaleDateString("zh-TW")}
                 </TableCell>
                 <TableCell className="text-right" data-label="操作">
                   {!(runsOneOrg && m.is_admin) && <DropdownMenu>
@@ -504,7 +541,7 @@ export function AdminMembersPage() {
             ))}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                <TableCell colSpan={runsOneOrg ? 4 : 8} className="text-center text-muted-foreground py-8">
                   {query.data.length === 0 ? "尚無成員" : "無符合條件的成員"}
                 </TableCell>
               </TableRow>
@@ -526,12 +563,12 @@ export function AdminMembersPage() {
                 <div className="space-y-2">
                   <p>
                     將刪除成員 <strong>{confirm.member.email}</strong>，並一併撤回並移除其
-                    <strong>所有分配與應用金鑰</strong>。
+                    <strong>所有金鑰</strong>。
                   </p>
                   <p>該成員正在使用的金鑰會<strong>立即失效</strong>；過往<strong>用量紀錄會保留</strong>供稽核。此操作無法復原。</p>
                 </div>
               ) : (
-                <span>{confirm && `對 ${confirm.member.email} 執行：${confirm.kind}`}</span>
+                <span>{confirm && `${confirm.member.email}：${CONFIRM[confirm.kind]}`}</span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -548,7 +585,7 @@ export function AdminMembersPage() {
             <AlertDialogTitle>批次刪除 {selected.size} 位成員</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
-                <p>將對選取的 <strong>{selected.size}</strong> 位成員執行安全刪除，一併移除各自的分配與應用金鑰。</p>
+                <p>將對選取的 <strong>{selected.size}</strong> 位成員執行安全刪除，一併移除各自的金鑰。</p>
                 <p>正在使用的金鑰會<strong>立即失效</strong>；過往<strong>用量紀錄會保留</strong>。刪不掉的（如自己 / 最後一位管理員）會略過並回報。此操作無法復原。</p>
               </div>
             </AlertDialogDescription>
@@ -575,19 +612,6 @@ export function AdminMembersPage() {
         />
       )}
 
-      <BatchAllocateDialog
-        open={batchAllocateOpen}
-        onOpenChange={setBatchAllocateOpen}
-        count={selected.size}
-        pending={bulkAllocateMut.isPending}
-        onSubmit={(model, quota) =>
-          bulkAllocateMut.mutate({
-            ids: Array.from(selected),
-            resource_model: model,
-            quota_tokens_per_month: quota,
-          })
-        }
-      />
     </div>
   );
 }
@@ -642,79 +666,42 @@ function BatchGroupsDialog({
   );
 }
 
-function BatchAllocateDialog({
-  open,
-  onOpenChange,
-  count,
-  pending,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  count: number;
-  pending: boolean;
-  onSubmit: (resourceModel: string, quota: number | undefined) => void;
-}) {
-  const [model, setModel] = React.useState("");
-  const [quota, setQuota] = React.useState("");
-  const models = useQuery<Array<{ slug: string }>, ApiError>({
-    queryKey: ["admin", "catalog-models-admin"],
-    queryFn: () => api<Array<{ slug: string }>>("/admin/catalog/models"),
-    enabled: open,
-    staleTime: 60_000,
-  });
-
+/** Empty cells mean "nothing yet", so a dash never has to be decoded. */
+function MoneyCells({ m, loading }: { m?: MemberMoney; loading: boolean }) {
+  const { format } = useMoney();
+  const none = <span className="text-muted-foreground">{loading ? "…" : "—"}</span>;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        onOpenChange(o);
-        if (!o) {
-          setModel("");
-          setQuota("");
-        }
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>批次開通模型 · {count} 位</DialogTitle>
-          <DialogDescription>
-            為選取的成員各建立一筆分配（含預設金鑰）。已有該模型有效分配者自動略過。
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-sm font-medium">模型</label>
-            <Select value={model} onValueChange={setModel}>
-              <SelectTrigger><SelectValue placeholder="選擇模型" /></SelectTrigger>
-              <SelectContent>
-                {(models.data ?? []).map((m) => (
-                  <SelectItem key={m.slug} value={m.slug}>{m.slug}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+    <>
+      <TableCell className="text-right tabular-nums" data-label="本月花費">
+        {m && m.recent_usd + m.month_usd > 0 ? (
+          <div>
+            {format(m.month_usd)}
+            <span className="block text-xs text-muted-foreground">近 30 天 {format(m.recent_usd)}</span>
+            {m.group_usd + m.service_usd > 0 && (
+              <span className="block text-xs text-muted-foreground">
+                其中 {format(m.group_usd + m.service_usd)} 不算個人額度
+              </span>
+            )}
           </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium">每月 token 額度（選填，留空為無上限）</label>
-            <Input
-              type="number"
-              min={0}
-              value={quota}
-              onChange={(e) => setQuota(e.target.value)}
-              placeholder="例如 1000000"
-            />
+        ) : (
+          none
+        )}
+      </TableCell>
+      <TableCell className="min-w-28" data-label="個人額度">
+        {m?.percent != null ? (
+          <div className="w-28 space-y-1">
+            <span className="text-xs tabular-nums">{m.percent}%</span>
+            <Meter percent={m.percent} label="個人額度已用" />
           </div>
-        </div>
-        <DialogFooter>
-          <Button
-            disabled={pending || !model}
-            onClick={() => onSubmit(model, quota.trim() ? Number(quota) : undefined)}
-          >
-            開通
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        ) : (
+          none
+        )}
+      </TableCell>
+      <TableCell className="text-sm" data-label="最常用">{m?.top_model ?? none}</TableCell>
+      <TableCell className="whitespace-nowrap text-sm" data-label="最後使用">
+        {m?.last_used_at ? new Date(m.last_used_at).toLocaleDateString("zh-TW") : loading ? none : "30 天內沒用"}
+      </TableCell>
+    </>
   );
 }
 

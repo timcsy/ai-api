@@ -23,14 +23,9 @@ interface Allocation {
   status: string;
   created_at: string;
   revoked_at: string | null;
-  quota_tokens_per_month?: number | null;
   quota_cost_usd_per_month?: string | null;
   cost_used_this_month?: string | null;
   price?: { input_per_1k: string; output_per_1k: string; cached_input_per_1k?: string } | null;
-}
-
-interface UsageByAlloc {
-  breakdown?: { group_key: string; total_tokens: number }[];
 }
 
 /**
@@ -44,18 +39,6 @@ export function AllocationList() {
     queryKey: ["me", "allocations"],
     queryFn: () => api<Allocation[]>("/me/allocations"),
   });
-
-  // This-month usage per allocation, for the quota view on each card. Degrades
-  // quietly (empty map) on error — quota line just falls back to "—".
-  const usageByAlloc = useQuery<UsageByAlloc, ApiError>({
-    queryKey: ["me", "usage", "by-allocation"],
-    queryFn: () => api<UsageByAlloc>("/me/usage?group_by=allocation"),
-  });
-  const usedByAlloc = React.useMemo(() => {
-    const m = new Map<string, number>();
-    for (const b of usageByAlloc.data?.breakdown ?? []) m.set(b.group_key, b.total_tokens);
-    return m;
-  }, [usageByAlloc.data]);
 
   const filtered = React.useMemo(() => {
     if (!query.data) return [];
@@ -124,18 +107,6 @@ export function AllocationList() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
-                  {a.status === "active" && (
-                    a.quota_tokens_per_month != null ? (
-                      <div className="space-y-1">
-                        <div className="text-foreground">
-                          本月已用 {(usedByAlloc.get(a.id) ?? 0).toLocaleString()} / {a.quota_tokens_per_month.toLocaleString()}
-                        </div>
-                        <Progress
-                          value={Math.min(100, Math.round(((usedByAlloc.get(a.id) ?? 0) / a.quota_tokens_per_month) * 100))}
-                        />
-                      </div>
-                    ) : null
-                  )}
                   {a.status === "active" && a.quota_cost_usd_per_month != null && (() => {
                     const used = Number(a.cost_used_this_month ?? 0);
                     const cap = Number(a.quota_cost_usd_per_month);

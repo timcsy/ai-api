@@ -12,6 +12,8 @@ from collections.abc import Iterable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.models import ModelCatalog
 from ai_api.services import responses_support
@@ -195,3 +197,7 @@ def compute_facets(models: list[ModelCatalog]) -> dict[str, dict[str, int]]:
         for v in m.tags:
             out["tags"][v] += 1
     return {k: dict(v) for k, v in out.items()}
+
+
+async def every(db: AsyncSession) -> list[ModelCatalog]:
+    return list(await db.scalars(select(ModelCatalog).order_by(ModelCatalog.slug)))

@@ -23,6 +23,7 @@ from ai_api.models import (
     ActorType,
     AuditEventType,
     AuthAuditLog,
+    DefaultAccess,
     ModelCatalog,
     PriceList,
     ProviderCredential,
@@ -149,8 +150,26 @@ async def _names_by_source(db: AsyncSession) -> dict[str, list[str]]:
     return out
 
 
+async def _every(db: AsyncSession) -> list[Supplier]:
+    return list(await db.scalars(select(Supplier).order_by(Supplier.created_at, Supplier.id)))
+
+
+async def money(db: AsyncSession) -> list[dict[str, Any]]:
+    """What each was paid and how much of it is used, without its keys and models."""
+    return [
+        {
+            "id": s.id, "name": s.name, "enabled": s.enabled,
+            "amount": _num(s.amount), "currency": s.currency,
+            "start_date": _day(s.start_date), "end_date": _day(s.end_date),
+            "points_per_usd": _num(s.points_per_usd), "twd_per_point": _num(s.twd_per_point),
+            **await _spending(db, s),
+        }
+        for s in await _every(db)
+    ]
+
+
 async def overview(db: AsyncSession) -> list[dict[str, Any]]:
-    suppliers = list(await db.scalars(select(Supplier).order_by(Supplier.created_at, Supplier.id)))
+    suppliers = await _every(db)
     keys = list(await db.scalars(select(ProviderCredential).order_by(ProviderCredential.created_at)))
     models = list(await db.scalars(select(SupplierModel).order_by(SupplierModel.upstream_model)))
     names = await _names_by_source(db)
@@ -170,14 +189,10 @@ async def overview(db: AsyncSession) -> list[dict[str, Any]]:
 
     return [
         {
-            "id": s.id, "name": s.name, "enabled": s.enabled,
-            "amount": _num(s.amount), "currency": s.currency,
-            "start_date": _day(s.start_date), "end_date": _day(s.end_date),
-            "points_per_usd": _num(s.points_per_usd), "twd_per_point": _num(s.twd_per_point),
-            **await _spending(db, s),
+            **m,
             "credentials": [key(c, s) for c in keys if c.supplier_id == s.id],
         }
-        for s in suppliers
+        for s, m in zip(suppliers, await money(db), strict=True)
     ]
 
 
@@ -464,6 +479,43 @@ async def _try(model: ModelCatalog, route: Route) -> str | None:
 
 async def switch(db: AsyncSession, model: ModelCatalog, source: SupplierModel, *, paid_ok: bool) -> dict[str, Any]:
     """Only after the new place has answered. Never raises for what is wrong there."""
+    refused = await _answers(db, model, source, paid_ok=paid_ok)
+    if refused is None:
+        await set_source(db, model, source)
+    return refused or {"ok": True}
+
+
+async def publish(db: AsyncSession, source: SupplierModel, name: str, *, paid_ok: bool) -> dict[str, Any]:
+    """Offer a supplier's model under a name of ours, once it has answered."""
+    provider, _, bare = source.upstream_model.partition("/")
+    slug = source.upstream_model.lower()
+    for m in await db.scalars(select(ModelCatalog)):
+        if _name(m.slug) == _name(slug):
+            return {"ok": False, "message": f"已經有「{m.display_name}」用這個名稱；要換供應商請在它那一列切換"}
+    meta = litellm_registry.lookup(source.upstream_model) or litellm_registry.lookup(bare) or {}
+    now = datetime.now(UTC)
+    model = ModelCatalog(
+        slug=slug, provider=provider, display_name=name, family="general", description="",
+        modality_input=meta.get("modality_input", ["text"]),
+        modality_output=meta.get("modality_output", ["text"]),
+        capabilities=meta.get("capabilities", ["chat"]),
+        context_window=meta.get("context_window", 0), cost_tier="medium",
+        recommended_for=[], tags=[], example_request={}, status="active",
+        default_access=DefaultAccess.open, allowed_groups=[], denied_groups=[],
+        self_service_enabled=True, created_at=now, updated_at=now,
+    )
+    if refused := await _answers(db, model, source, paid_ok=paid_ok):
+        return refused
+    db.add(model)
+    await db.flush()
+    await set_source(db, model, source)
+    return {"ok": True, "slug": slug}
+
+
+async def _answers(
+    db: AsyncSession, model: ModelCatalog, source: SupplierModel, *, paid_ok: bool
+) -> dict[str, Any] | None:
+    """None when calls can go there; otherwise what to tell the admin."""
     key = await db.get(ProviderCredential, source.provider_credential_id)
     if key is None:
         return {"ok": False, "message": "這把金鑰已經不在了"}
@@ -480,10 +532,7 @@ async def switch(db: AsyncSession, model: ModelCatalog, source: SupplierModel, *
         error = await _try(model, route) if route else "找不到這個模型"
     except ProviderUnavailableError:
         error = "這把金鑰已停用"
-    if error is not None:
-        return {"ok": False, "message": error}
-    await set_source(db, model, source)
-    return {"ok": True}
+    return None if error is None else {"ok": False, "message": error}
 
 
 # --- reminders --------------------------------------------------------------

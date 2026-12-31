@@ -16,6 +16,7 @@ from sqlalchemy import (
     Numeric,
     String,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -96,7 +97,7 @@ class SpendingAlert(Base):
 
 
 class BudgetTopup(Base):
-    """Extra quota a member took for themselves; valid for that month."""
+    """Extra quota for one month: a member took it, or an admin gave it."""
 
     __tablename__ = "budget_topups"
 
@@ -108,5 +109,7 @@ class BudgetTopup(Base):
     amount_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     purpose: Mapped[str] = mapped_column(String(200), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Given by an admin: uses up neither the member's own turns nor the shared pool.
+    by_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     __table_args__ = (Index("ix_budget_topups_month_member", "month", "member_id"),)

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -520,6 +520,71 @@ async def spent_at_supplier(
         stmt = stmt.where(CallRecord.started_at >= since)
     cost, first = (await db.execute(stmt)).one()
     return Decimal(str(cost or 0)), first
+
+
+@dataclass
+class Spent:
+    """One person's, split by who pays for it."""
+
+    personal: Decimal = Decimal(0)  # counts against their monthly quota
+    group: Decimal = Decimal(0)
+    service: Decimal = Decimal(0)
+    last_used_at: datetime | None = None
+    models: dict[str, Decimal] = field(default_factory=dict)
+
+    @property
+    def total(self) -> Decimal:
+        return self.personal + self.group + self.service
+
+
+async def spent_by_person(db: AsyncSession, since: datetime) -> dict[str | None, Spent]:
+    """Everything that was charged, so it adds up to the total. None: the account is gone."""
+    person = func.coalesce(CallRecord.member_id, Allocation.member_id)
+    service = func.coalesce(Allocation.is_service_allocation, False)
+    by_group = CallRecord.allowance_id.is_not(None)
+    rows = await db.execute(
+        select(person, CallRecord.model, service, by_group,
+               func.sum(CallRecord.cost_usd), func.max(CallRecord.started_at))
+        .outerjoin(Allocation, Allocation.id == CallRecord.allocation_id)
+        .where(CallRecord.outcome == CallOutcome.success, CallRecord.started_at >= since)
+        .group_by(person, CallRecord.model, service, by_group)
+    )
+    out: dict[str | None, Spent] = {}
+    for member_id, model, is_service, is_group, cost, last in rows:
+        s = out.setdefault(member_id, Spent())
+        amount = Decimal(str(cost or 0))
+        if is_service:
+            s.service += amount
+        elif is_group:
+            s.group += amount
+        else:
+            s.personal += amount
+        if model:
+            s.models[model] = s.models.get(model, Decimal(0)) + amount
+        s.last_used_at = max(filter(None, (s.last_used_at, last)), default=None)
+    return out
+
+
+async def refused_for_quota(db: AsyncSession, since: datetime) -> tuple[int, int]:
+    """(people, calls) that were stopped because something was used up."""
+    people, calls = (
+        await db.execute(
+            select(
+                func.count(func.distinct(func.coalesce(CallRecord.member_id, Allocation.member_id))),
+                func.count(),
+            )
+            .outerjoin(Allocation, Allocation.id == CallRecord.allocation_id)
+            .where(
+                CallRecord.started_at >= since,
+                CallRecord.outcome.in_((
+                    CallOutcome.rejected_budget,
+                    CallOutcome.rejected_quota_exceeded,
+                    CallOutcome.rejected_cost_quota_exceeded,
+                )),
+            )
+        )
+    ).one()
+    return int(people), int(calls)
 
 
 async def spent_by_model(db: AsyncSession, since: datetime) -> dict[str, float]:

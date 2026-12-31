@@ -351,10 +351,14 @@ export function Suppliers() {
           <h1 className="text-2xl font-bold">供應商</h1>
           <p className="text-sm text-muted-foreground">
             這裡管向誰買、有哪些模型。對外的模型要接到哪一家，到
-            <Link to="/admin/model/sources" className="mx-1 underline">
-              切換供應商
+            <Link to="/admin/model" className="mx-1 underline">
+              模型
             </Link>
-            設定。
+            設定。各模型的官方價格在
+            <Link to="/admin/model/prices" className="mx-1 underline">
+              定價
+            </Link>
+            。
           </p>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -64,7 +64,7 @@ export function AdminUsagePage() {
 
   const from = params.get("from") ?? thirtyDaysAgo();
   const to = params.get("to") ?? isoDate(new Date());
-  const groupBy = (params.get("group_by") ?? "member") as "member" | "allocation" | "model" | "group";
+  const groupBy = (params.get("group_by") ?? "member") as "member" | "model" | "group";
   const serviceOnly = params.get("service_only") === "true";
 
   const fromIso = `${from}T00:00:00Z`;
@@ -109,6 +109,10 @@ export function AdminUsagePage() {
     },
   });
 
+  const [tokens, setTokens] = React.useState(false);
+  const items = [...(query.data?.items ?? [])].sort((a, b) => b.total_cost_usd - a.total_cost_usd);
+  const total = items.reduce((sum, it) => sum + it.total_cost_usd, 0);
+
   const download = async (format: "csv" | "json") => {
     try {
       const sp = new URLSearchParams();
@@ -130,7 +134,7 @@ export function AdminUsagePage() {
   return (
     <div className="container mx-auto py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-3xl font-bold">用量統計</h1>
+        <h1 className="text-3xl font-bold">用量</h1>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void download("csv")}>
             下載 CSV
@@ -151,7 +155,6 @@ export function AdminUsagePage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="member">依成員</SelectItem>
-              <SelectItem value="allocation">依分配</SelectItem>
               <SelectItem value="model">依模型</SelectItem>
               <SelectItem value="group">依群組</SelectItem>
             </SelectContent>
@@ -163,12 +166,9 @@ export function AdminUsagePage() {
             checked={serviceOnly}
             onCheckedChange={(checked) => setParam("service_only", checked ? "true" : null)}
           />
-          <Label htmlFor="service_only">只看服務型</Label>
+          <Label htmlFor="service_only">只看固定服務</Label>
         </div>
       </div>
-
-      {/* Phase 14 US2: provider donut + weekday×hour heatmap, sharing this page's range. */}
-      <UsageCharts fromIso={fromIso} toIso={toIso} />
 
       {groupBy === "group" && (
         <Alert>
@@ -191,56 +191,100 @@ export function AdminUsagePage() {
       )}
 
       {query.data && (
-        <Table className="responsive-table">
-          <TableHeader>
-            <TableRow>
-              <TableHead>
-                {groupBy === "member" && "成員"}
-                {groupBy === "allocation" && "分配"}
-                {groupBy === "model" && "模型"}
-                {groupBy === "group" && "群組"}
-              </TableHead>
-              <TableHead className="text-right">輸入 tokens</TableHead>
-              <TableHead className="text-right">輸出 tokens</TableHead>
-              <TableHead className="text-right">推理 tokens</TableHead>
-              <TableHead className="text-right">快取 tokens</TableHead>
-              <TableHead className="text-right">總 tokens</TableHead>
-              <TableHead className="text-right">費用</TableHead>
-              <TableHead className="text-right">呼叫次數</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {query.data.items.map((it) =>
-              groupBy === "group" ? (
-                <GroupRow key={it.group_key} item={it} fromIso={fromIso} toIso={toIso} />
-              ) : (
-                <TableRow key={it.group_key}>
-                  <TableCell className="font-medium" data-label="對象"><span className="block max-w-[160px] truncate">{it.display_name ?? it.group_key}</span></TableCell>
-                  <TableCell className="text-right" data-label="輸入 tokens">{it.prompt_tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-right" data-label="輸出 tokens">{it.completion_tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-right text-muted-foreground" data-label="推理 tokens">{it.reasoning_tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-right text-muted-foreground" data-label="快取 tokens">{it.cached_tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-right" data-label="總 tokens">{it.total_tokens.toLocaleString()}</TableCell>
-                  <TableCell className="text-right" data-label="費用">{format(it.total_cost_usd)}</TableCell>
-                  <TableCell className="text-right" data-label="呼叫次數">{it.call_count}</TableCell>
-                </TableRow>
-              ),
-            )}
-            {query.data.items.length === 0 && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {groupBy === "group" ? "依花費排序。" : `依花費排序，共 ${format(total)}。`}
+              快取輸入比一般輸入便宜很多，所以 token 多不代表花得多。
+            </p>
+            <Button variant="outline" size="sm" aria-pressed={tokens} onClick={() => setTokens((v) => !v)}>
+              {tokens ? "收起 token 明細" : "看 token 明細"}
+            </Button>
+          </div>
+          <Table className="responsive-table">
+            <TableHeader>
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
-                  此區間沒有使用紀錄
-                </TableCell>
+                <TableHead>{{ member: "成員", model: "模型", group: "群組" }[groupBy]}</TableHead>
+                <TableHead className="text-right">花費</TableHead>
+                {groupBy !== "group" && <TableHead className="text-right">占比</TableHead>}
+                <TableHead className="text-right">呼叫次數</TableHead>
+                {tokens && TOKENS.map(([name]) => (
+                  <TableHead key={name} className="text-right">{name}</TableHead>
+                ))}
               </TableRow>
-            )}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {items.map((it) =>
+                groupBy === "group" ? (
+                  <GroupRow key={it.group_key} item={it} tokens={tokens} fromIso={fromIso} toIso={toIso} />
+                ) : (
+                  <TableRow key={it.group_key}>
+                    <TableCell className="font-medium" data-label="對象">
+                      <Link
+                        to={groupBy === "member" ? `/admin/member/${it.group_key}` : `/admin/model/${it.group_key}`}
+                        className="block max-w-[240px] truncate hover:underline"
+                      >
+                        {it.display_name ?? it.group_key}
+                      </Link>
+                    </TableCell>
+                    <Numbers it={it} tokens={tokens} total={total} />
+                  </TableRow>
+                ),
+              )}
+              {items.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    此區間沒有使用紀錄
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </>
       )}
+
+      <UsageCharts fromIso={fromIso} toIso={toIso} />
     </div>
   );
 }
 
-function GroupRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; toIso: string }) {
+const cachedShare = (it: UsageItem) =>
+  it.prompt_tokens > 0 ? `${Math.round((it.cached_tokens / it.prompt_tokens) * 100)}%` : "—";
+
+const TOKENS: [string, (it: UsageItem) => string][] = [
+  ["輸入 token", (it) => it.prompt_tokens.toLocaleString()],
+  ["其中快取", cachedShare],
+  ["輸出 token", (it) => it.completion_tokens.toLocaleString()],
+  ["其中推理", (it) => it.reasoning_tokens.toLocaleString()],
+];
+
+/** `total` left out: these rows overlap, so a share would mislead. */
+function Numbers({ it, tokens, total }: { it: UsageItem; tokens: boolean; total?: number }) {
+  const { format } = useMoney();
+  return (
+    <>
+      <TableCell className="text-right tabular-nums" data-label="花費">{format(it.total_cost_usd)}</TableCell>
+      {total !== undefined && (
+        <TableCell className="text-right tabular-nums" data-label="占比">
+          {total > 0 ? Math.round((it.total_cost_usd / total) * 100) : 0}%
+        </TableCell>
+      )}
+      <TableCell className="text-right tabular-nums" data-label="呼叫次數">{it.call_count.toLocaleString()}</TableCell>
+      {tokens && TOKENS.map(([name, value]) => (
+        <TableCell key={name} className="text-right tabular-nums text-muted-foreground" data-label={name}>
+          {value(it)}
+        </TableCell>
+      ))}
+    </>
+  );
+}
+
+function GroupRow({ item, tokens, fromIso, toIso }: {
+  item: UsageItem;
+  tokens: boolean;
+  fromIso: string;
+  toIso: string;
+}) {
   const { format } = useMoney();
   const [open, setOpen] = React.useState(false);
   const drill = useQuery<GroupMembersResponse, ApiError>({
@@ -261,20 +305,14 @@ function GroupRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; 
           {open ? "▾ " : "▸ "}
           {item.display_name ?? item.group_key}
         </TableCell>
-        <TableCell className="text-right" data-label="輸入 tokens">{item.prompt_tokens.toLocaleString()}</TableCell>
-        <TableCell className="text-right" data-label="輸出 tokens">{item.completion_tokens.toLocaleString()}</TableCell>
-        <TableCell className="text-right text-muted-foreground" data-label="推理 tokens">{item.reasoning_tokens.toLocaleString()}</TableCell>
-        <TableCell className="text-right text-muted-foreground" data-label="快取 tokens">{item.cached_tokens.toLocaleString()}</TableCell>
-        <TableCell className="text-right" data-label="總 tokens">{item.total_tokens.toLocaleString()}</TableCell>
-        <TableCell className="text-right" data-label="費用">{format(item.total_cost_usd)}</TableCell>
-        <TableCell className="text-right" data-label="呼叫次數">{item.call_count}</TableCell>
+        <Numbers it={item} tokens={tokens} />
       </TableRow>
       {open && (
         <TableRow>
           <TableCell colSpan={8} className="bg-muted/30 p-0">
             <div className="p-3">
               <div className="mb-1 text-xs text-muted-foreground">
-                {item.group_key} 的成員明細
+                {item.display_name ?? item.group_key} 的成員明細
               </div>
               {drill.isLoading && <p className="text-sm text-muted-foreground">載入中…</p>}
               {drill.data && drill.data.members.length === 0 && (
@@ -283,10 +321,9 @@ function GroupRow({ item, fromIso, toIso }: { item: UsageItem; fromIso: string; 
               {drill.data && drill.data.members.length > 0 && (
                 <table className="w-full text-sm block overflow-x-auto sm:table">
                   <tbody>
-                    {drill.data.members.map((m) => (
+                    {[...drill.data.members].sort((a, b) => b.total_cost_usd - a.total_cost_usd).map((m) => (
                       <tr key={m.group_key} className="border-t border-border/50">
                         <td className="py-1">{m.display_name ?? m.group_key}</td>
-                        <td className="py-1 text-right">{m.total_tokens.toLocaleString()} tokens</td>
                         <td className="py-1 text-right">{format(m.total_cost_usd)}</td>
                         <td className="py-1 text-right">{m.call_count} 次</td>
                       </tr>

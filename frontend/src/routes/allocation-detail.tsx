@@ -7,12 +7,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { ApiUsageExample } from "@/components/api-usage-example";
 import { AllocationUsageCharts } from "@/components/allocation-usage-charts";
 import { PerCallScatter } from "@/components/per-call-scatter";
 import { AllocationKeysReadonly } from "@/components/allocation-keys-readonly";
-import { per1kToPer1m } from "@/lib/price-format";
 import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
 import { statusLabel } from "@/lib/status-label";
@@ -23,7 +21,6 @@ interface Allocation {
   display_name?: string | null;
   status: string;
   token_prefix: string;
-  quota_tokens_per_month?: number | null;
   price?: { input_per_1k: string; output_per_1k: string; cached_input_per_1k?: string } | null;
 }
 
@@ -50,6 +47,7 @@ interface CallsPage {
 
 export function AllocationDetailPage() {
   const { format } = useMoney();
+  const price = (per1k: string) => format(Number(per1k) * 1000, { exact: true });
   const { id = "" } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -129,10 +127,6 @@ export function AllocationDetailPage() {
 
   const alloc = allocQuery.data;
   const items = callsQuery.data?.pages.flatMap((p) => p.items) ?? [];
-  const usedThisPage = items.reduce((acc, it) => acc + (it.total_tokens ?? 0), 0);
-  const quota = alloc?.quota_tokens_per_month ?? null;
-  const usagePct = quota ? Math.min(100, Math.round((usedThisPage / quota) * 100)) : 0;
-  const isOver = quota !== null && usedThisPage > quota;
 
   return (
     <div className="container mx-auto py-8 space-y-6">
@@ -186,24 +180,14 @@ export function AllocationDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">上限與價格</CardTitle>
-          <CardDescription>
-            {quota === null
-              ? "這個模型沒有另外設上限，只算在本月額度裡"
-              : `這個模型本月已用 ${usedThisPage.toLocaleString()} / ${quota.toLocaleString()}`}
-          </CardDescription>
+          <CardTitle className="text-lg">價格</CardTitle>
+          <CardDescription>用量算在你的本月額度裡。</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {quota !== null && (
-            <>
-              <Progress value={usagePct} className={isOver ? "[&>div]:bg-destructive" : ""} />
-              {isOver && <p className="text-destructive text-sm">⚠ 超出這個模型的本月上限</p>}
-            </>
-          )}
           <div className="text-sm">
             <span className="text-muted-foreground">價格（每 1M tokens）：</span>
             {alloc?.price
-              ? <span className="font-mono">輸入 ${per1kToPer1m(alloc.price.input_per_1k)} / 輸出 ${per1kToPer1m(alloc.price.output_per_1k)}{alloc.price.cached_input_per_1k && ` / 快取輸入 $${per1kToPer1m(alloc.price.cached_input_per_1k)}`}</span>
+              ? <span className="font-mono">輸入 {price(alloc.price.input_per_1k)} / 輸出 {price(alloc.price.output_per_1k)}{alloc.price.cached_input_per_1k && ` / 快取輸入 ${price(alloc.price.cached_input_per_1k)}`}</span>
               : <span className="text-muted-foreground">未定價</span>}
             {alloc && (
               <Link to={`/catalog/${alloc.resource_model}`} className="ml-2 text-xs text-primary hover:underline">

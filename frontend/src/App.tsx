@@ -8,10 +8,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/contexts/auth";
 import { MoneyProvider } from "@/contexts/money";
 import { LegacyRedirectRoutes } from "@/lib/legacy-redirects";
-import { AdminAllocationsPage } from "@/routes/admin/allocations";
 import { AdminAuditPage } from "@/routes/admin/audit";
 import { AdminRecordsPage } from "@/routes/admin/records";
-import { AdminCatalogManagePage } from "@/routes/admin/catalog-manage";
 import { AdminHomePage } from "@/routes/admin/home";
 import { AdminMembersPage } from "@/routes/admin/members";
 import { AdminAccessPage } from "@/routes/admin/access";
@@ -20,7 +18,6 @@ import { AdminNotificationsPage } from "@/routes/admin/notifications";
 import { AdminMemberDetailPage } from "@/routes/admin/member-detail";
 import { AdminModelPage } from "@/routes/admin/model";
 import { AdminModelDetailPage } from "@/routes/admin/model-detail";
-import { AdminModelSourcesPage } from "@/routes/admin/model-sources";
 import { AdminPricesPage } from "@/routes/admin/prices";
 import { AdminProvidersPage } from "@/routes/admin/providers";
 import { AdminBudgetPage } from "@/routes/admin/budget";
@@ -89,7 +86,6 @@ export function App() {
                 <Route path="/admin" element={<AdminHomePage />} />
                 <Route path="/admin/model" element={<AdminModelPage />} />
                 <Route path="/admin/model/prices" element={<AdminPricesPage />} />
-                <Route path="/admin/model/sources" element={<AdminModelSourcesPage />} />
                 <Route path="/admin/model/*" element={<AdminModelDetailPage />} />
                 <Route path="/admin/member" element={<AdminMembersPage />} />
                 <Route path="/admin/member/:id" element={<AdminMemberDetailPage />} />
@@ -107,15 +103,10 @@ export function App() {
                 <Route path="/admin/observability">
                   <Route path="usage" element={<AdminUsagePage />} />
                   <Route path="records" element={<AdminRecordsPage />} />
-                  <Route path="allocations" element={<AdminAllocationsPage />} />
                   <Route path="budget" element={<AdminBudgetPage />} />
                   <Route path="audit" element={<AdminAuditPage />} />
                 </Route>
 
-                {/* legacy entry pages kept as no-nav components for now; nav points to new URLs.
-                    These remain accessible so the catalog-manage/model-access deep features
-                    aren't lost until the new Model entry is fully built. */}
-                <Route path="/admin/_legacy/catalog-manage" element={<AdminCatalogManagePage />} />
               </Route>
             </Route>
             <Route path="*" element={<NotFoundPage />} />

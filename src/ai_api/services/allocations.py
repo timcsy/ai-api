@@ -52,6 +52,20 @@ class AllocationCreated:
     token: GeneratedToken
 
 
+async def exceptions(db: AsyncSession) -> list[Allocation]:
+    """The few that differ from "everybody may use what is open to them": switched
+    off for one person, or kept for a program."""
+    rows = await db.scalars(
+        select(Allocation)
+        .where(
+            Allocation.status != AllocationStatus.revoked,
+            (Allocation.status != AllocationStatus.active) | Allocation.is_service_allocation,
+        )
+        .order_by(Allocation.created_at.desc())
+    )
+    return list(rows)
+
+
 class AllocationService:
     BOOTSTRAP_ADMIN = "bootstrap-admin"
     DEFAULT_CREDENTIAL_NAME = "預設"

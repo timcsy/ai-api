@@ -8,7 +8,7 @@ export interface AdminSection {
   pages: [AdminPage, ...AdminPage[]]; // the first page is where the section opens
 }
 
-/** Spec 062: every admin page belongs to exactly one of four sections. URLs keep
+/** Spec 062: every admin page belongs to exactly one section. URLs keep
  * their old shape so bookmarks still work; only the grouping is new. */
 export const ADMIN_SECTIONS: AdminSection[] = [
   {
@@ -26,22 +26,22 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { to: "/admin/member", label: "成員", org: true },
       { to: "/admin/group", label: "群組", org: true },
       { to: "/admin/group/rules", label: "自動加入規則", org: true },
-      { to: "/admin/observability/allocations", label: "個別模型設定" },
     ],
   },
   {
     label: "模型",
     pages: [
       { to: "/admin/model", label: "模型" },
-      { to: "/admin/model/sources", label: "切換供應商" },
-      { to: "/admin/model/prices", label: "定價" },
       { to: "/admin/providers", label: "供應商" },
     ],
   },
   {
+    label: "預算",
+    pages: [{ to: "/admin/observability/budget", label: "預算與額度" }],
+  },
+  {
     label: "設定",
     pages: [
-      { to: "/admin/observability/budget", label: "預算與額度" },
       { to: "/admin/organizations", label: "組織" },
       { to: "/admin/access", label: "登入與存取" },
       { to: "/admin/oauth", label: "應用授權" },

@@ -359,7 +359,7 @@ auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人�
                 <Label htmlFor="b-enforce">正式啟用（開始限制用量）</Label>
                 <p className="text-xs text-muted-foreground">
                   關閉時只計算。開啟後約一分鐘生效，隨時可以關掉。額度用完後主力模型照常可用，只受年度總額與每日安全上限限制。
-                  開啟期間，每個模型各自的 token 額度不再擋人；個別設定的美元上限與服務型帳號照舊。
+                  給固定服務用的金鑰不受個人額度限制。關閉時會改回舊的規則：每人每個模型各有一個 token 上限，畫面上不再顯示。
                 </p>
               </div>
             </div>
@@ -412,7 +412,7 @@ export function AdminBudgetPage() {
   return (
     <div className="container mx-auto space-y-6 py-8">
       <div>
-        <h1 className="text-3xl font-bold">年度預算</h1>
+        <h1 className="text-3xl font-bold">預算與額度</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {q.data?.config?.enforce
             ? "已正式啟用：狀態每小時更新一次，年度用完到開始暫停最多差一小時。"

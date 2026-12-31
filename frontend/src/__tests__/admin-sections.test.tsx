@@ -22,15 +22,15 @@ const routes = [...appSource.matchAll(/<Route path="([^"]+)"(?: element|>)/g)]
   .urls.map((p) => p.replace(/:\w+/g, "x").replace("*", "azure/x"));
 
 describe("admin sections", () => {
-  it("are four, and together list every admin page once", () => {
-    expect(ADMIN_SECTIONS.map((s) => s.label)).toEqual(["總覽", "成員", "模型", "設定"]);
+  it("are five, and together list every admin page once", () => {
+    expect(ADMIN_SECTIONS.map((s) => s.label)).toEqual(["總覽", "成員", "模型", "預算", "設定"]);
     const pages = ADMIN_SECTIONS.flatMap((s) => s.pages.map((p) => p.to));
     expect(new Set(pages).size).toBe(pages.length);
     expect(pages.filter((p) => !routes.includes(p))).toEqual([]);
   });
 
   it("leave no admin route without a menu entry", () => {
-    expect(routes.length).toBeGreaterThan(20);
+    expect(routes.length).toBeGreaterThan(15);
     const lost = routes.filter((r) => !r.includes("_legacy") && !findAdminPage(r) && !findAdminPage(r, ORG_SECTIONS));
     expect(lost).toEqual([]);
   });
@@ -38,7 +38,7 @@ describe("admin sections", () => {
   it.each([
     ["/admin/group/rules", "自動加入規則"],
     ["/admin/group/2027", "群組"],
-    ["/admin/model/prices", "定價"],
+    ["/admin/model/prices", "模型"],
     ["/admin/model/azure/gpt", "模型"],
     ["/admin", "總覽"],
   ])("%s highlights %s", (url, label) => {

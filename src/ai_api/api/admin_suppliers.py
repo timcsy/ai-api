@@ -59,6 +59,12 @@ class SourceIn(BaseModel):
     acknowledge_billable: bool = False
 
 
+class PublishIn(BaseModel):
+    supplier_model_id: str
+    display_name: str = Field(min_length=1, max_length=128)
+    acknowledge_billable: bool = False
+
+
 @router.get("/suppliers")
 async def list_suppliers(db: AsyncSession = Depends(get_db_session)) -> list[dict[str, Any]]:
     return await suppliers.overview(db)
@@ -142,6 +148,12 @@ async def delete_model(model_id: str, db: AsyncSession = Depends(get_db_session)
 @router.get("/model-sources")
 async def model_sources(db: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
     return await suppliers.sources(db)
+
+
+@router.post("/model-sources")
+async def publish_model(body: PublishIn, db: AsyncSession = Depends(get_db_session)) -> dict[str, Any]:
+    source = await _find(db, "model", body.supplier_model_id)
+    return await suppliers.publish(db, source, body.display_name.strip(), paid_ok=body.acknowledge_billable)
 
 
 @router.put("/model-sources")

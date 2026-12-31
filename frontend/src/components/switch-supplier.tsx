@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 
 import {
   AlertDialog,
@@ -14,11 +13,10 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import { useMoney } from "@/contexts/money";
 import { ApiError, api } from "@/lib/api-client";
-import { useModelSources, type Price, type SourceOption, type SourceRow } from "@/lib/model-sources";
+import { type Price, type SourceOption, type SourceRow } from "@/lib/model-sources";
 
 const PRICES = [
   ["輸入", "input_per_1k"],
@@ -128,103 +126,59 @@ function SwitchDialog({ row, to, close }: { row: SourceRow; to: SourceOption; cl
   );
 }
 
-function Row({ row, choose }: { row: SourceRow; choose: (o: SourceOption) => void }) {
-  const { format } = useMoney();
+/** Where one public name goes now, and one button per other supplier that has it. */
+export function SupplierCell({ row }: { row: SourceRow }) {
+  const [to, choose] = React.useState<SourceOption | null>(null);
   const current = row.options.find((o) => o.id === row.current_id);
-  const named = row.options.filter((o) => o.same_name);
+  const twins = row.options.filter((o) => o.same_name && o.id !== row.current_id);
   const others = row.options.filter((o) => !o.same_name && o.id !== row.current_id);
-  const shown = current && !current.same_name ? [current, ...named] : named;
+  const blocked = twins.filter((o) => o.problem !== null);
   return (
-    <Card>
-      <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="min-w-0">
-          <Link to={`/admin/model/${row.slug}`} className="font-medium hover:underline">
-            {row.display_name}
-          </Link>
-          <div className="text-xs text-muted-foreground">近 30 天 {format(row.spent_30d_usd)}</div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!current && <Badge variant="secondary">自動（同類金鑰輪流）</Badge>}
-          {shown.map((o) =>
-            o.id === row.current_id ? (
-              <Badge key={o.id} className="px-3 py-2">
-                ✓ {label(o, row.options)}
-                {o.same_name ? "" : ` · ${o.name}`}
-              </Badge>
-            ) : (
-              <Button
-                key={o.id}
-                size="sm"
-                variant="outline"
-                disabled={o.problem !== null}
-                title={o.problem ?? undefined}
-                onClick={() => choose(o)}
-              >
-                改用 {label(o, row.options)}
-                {o.times !== null && <span className="ml-1 text-muted-foreground">{difference(o.times)}</span>}
-              </Button>
-            ),
-          )}
-          {others.length > 0 && (
-            <select
-              aria-label={`${row.display_name} 改接其他模型`}
-              className="h-9 max-w-[10rem] rounded-md border border-input bg-background px-2 text-sm text-muted-foreground"
-              value=""
-              onChange={(e) => {
-                const o = others.find((x) => x.id === e.target.value);
-                if (o) choose(o);
-              }}
-            >
-              <option value="">其他模型…</option>
-              {others.map((o) => (
-                <option key={o.id} value={o.id} disabled={o.problem !== null}>
-                  {label(o, row.options)} · {o.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        {shown.map(
-          (o) =>
-            o.problem &&
-            o.id !== row.current_id && (
-              <p key={o.id} className="w-full text-xs text-amber-700">
-                還不能改用 {label(o, row.options)}：{o.problem}
-              </p>
-            ),
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        {current ? (
+          <Badge>{label(current, row.options)}</Badge>
+        ) : (
+          <Badge variant="secondary">自動（同類金鑰輪流）</Badge>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-export function AdminModelSourcesPage() {
-  const q = useModelSources();
-  const [chosen, setChosen] = React.useState<{ row: SourceRow; to: SourceOption } | null>(null);
-  return (
-    <div className="container mx-auto max-w-4xl space-y-4 py-8">
-      <div>
-        <h1 className="text-2xl font-bold">切換供應商</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          左邊是對外的名字，右邊是實際接到哪一家。要讓一家出現在這裡，先到
-          <Link to="/admin/providers" className="mx-1 underline">
-            供應商
-          </Link>
-          加入它的模型。
-        </p>
+        {twins.map((o) => (
+          <Button
+            key={o.id}
+            size="sm"
+            variant="outline"
+            disabled={o.problem !== null}
+            title={o.problem ?? undefined}
+            onClick={() => choose(o)}
+          >
+            改用 {label(o, row.options)}
+            {o.times !== null && <span className="ml-1 text-muted-foreground">{difference(o.times)}</span>}
+          </Button>
+        ))}
+        {others.length > 0 && (
+          <select
+            aria-label={`${row.display_name} 改接其他模型`}
+            className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm text-muted-foreground"
+            value=""
+            onChange={(e) => choose(others.find((x) => x.id === e.target.value) ?? null)}
+          >
+            <option value="">改接…</option>
+            {others.map((o) => (
+              <option key={o.id} value={o.id} disabled={o.problem !== null}>
+                {label(o, row.options)} · {o.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
-      {q.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{q.error.message}</AlertDescription>
-        </Alert>
+      {current && !current.same_name && (
+        <div className="break-all text-xs text-muted-foreground">實際模型：{current.name}</div>
       )}
-      {q.isLoading && <p className="text-muted-foreground">載入中…</p>}
-      {q.data?.models.map((row) => (
-        <Row key={row.slug} row={row} choose={(to) => setChosen({ row, to })} />
+      {blocked.map((o) => (
+        <div key={o.id} className="text-xs text-amber-700">
+          還不能改用 {label(o, row.options)}：{o.problem}
+        </div>
       ))}
-      {chosen && (
-        <SwitchDialog key={chosen.to.id + chosen.row.slug} {...chosen} close={() => setChosen(null)} />
-      )}
+      {to && <SwitchDialog key={to.id} row={row} to={to} close={() => choose(null)} />}
     </div>
   );
 }

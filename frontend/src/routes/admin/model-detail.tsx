@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GroupPicker } from "@/components/group-picker";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useMoney } from "@/contexts/money";
 import {
@@ -86,7 +86,6 @@ interface CatalogModel {
   denied_groups: string[];
   org_ids?: string[];
   self_service_enabled: boolean;
-  self_service_default_quota: number | null;
   provider_credential_id?: string | null;
   role?: ModelRole | null;
   is_install_default?: boolean;
@@ -151,7 +150,6 @@ export function AdminModelDetailPage() {
   const [orgIds, setOrgIds] = React.useState<string[]>([]);
   const { data: orgs } = useOrganizations();
   const [ssEnabled, setSsEnabled] = React.useState(false);
-  const [ssQuota, setSsQuota] = React.useState("");
   const seededRef = React.useRef(false);
   React.useEffect(() => {
     if (model && !seededRef.current) {
@@ -160,7 +158,6 @@ export function AdminModelDetailPage() {
       setDenied([...model.denied_groups]);
       setOrgIds([...(model.org_ids ?? [])]);
       setSsEnabled(model.self_service_enabled);
-      setSsQuota(model.self_service_default_quota?.toString() ?? "");
       seededRef.current = true;
     }
   }, [model]);
@@ -169,10 +166,7 @@ export function AdminModelDetailPage() {
     mutationFn: () =>
       api(`/admin/catalog/models/${slug}/self-service`, {
         method: "PATCH",
-        body: JSON.stringify({
-          enabled: ssEnabled,
-          default_quota: ssEnabled && ssQuota.trim() !== "" ? Number(ssQuota) : null,
-        }),
+        body: JSON.stringify({ enabled: ssEnabled }),
       }),
     onSuccess: () => {
       toast({ title: "開放設定已更新" });
@@ -344,7 +338,7 @@ export function AdminModelDetailPage() {
               ) : (
                 <span>自動（同類金鑰輪流）</span>
               )}
-              <Link to="/admin/model/sources" className="ml-2 underline">
+              <Link to="/admin/model" className="ml-2 underline">
                 切換
               </Link>
             </div>
@@ -527,7 +521,7 @@ export function AdminModelDetailPage() {
         <CardHeader>
           <CardTitle className="text-lg">開放使用</CardTitle>
           <CardDescription>
-            開放後，存取規則允許的成員不用申請，用自己的任何金鑰就能呼叫此模型。
+            開放後，上面允許的人不用申請就能使用，花費算在各自的本月額度裡。關閉後只有用過的人能繼續用。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -535,29 +529,13 @@ export function AdminModelDetailPage() {
             <Switch id="ss-enabled" checked={ssEnabled} onCheckedChange={setSsEnabled} />
             <Label htmlFor="ss-enabled">開放給成員使用</Label>
           </div>
-          {ssEnabled && (
-            <div>
-              <Label htmlFor="ss-quota">每人每月上限 tokens（必填）</Label>
-              <Input
-                id="ss-quota"
-                type="number"
-                className="mt-1"
-                placeholder="50000"
-                value={ssQuota}
-                onChange={(e) => setSsQuota(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                成員第一次使用時套用，之後可個別調整。
-              </p>
-            </div>
-          )}
           <div className="pt-1">
             <Button
               variant="outline"
               onClick={() => ssMut.mutate()}
-              disabled={ssMut.isPending || (ssEnabled && ssQuota.trim() === "")}
+              disabled={ssMut.isPending || ssEnabled === model.self_service_enabled}
             >
-              {ssMut.isPending ? "套用中…" : "套用自助設定"}
+              {ssMut.isPending ? "套用中…" : "套用"}
             </Button>
           </div>
         </CardContent>
@@ -590,16 +568,14 @@ export function AdminModelDetailPage() {
                 <span className="text-muted-foreground">對成員可見：</span>
                 <strong>{vis.visible_member_count}</strong> / {vis.total_active_members} 使用中的成員
               </div>
-              <div>
-                <span className="text-muted-foreground">綁定的分配：</span>
-                <strong>{vis.allocation_count}</strong> 筆
-              </div>
             </div>
           )}
 
           <VisibilityDiagnose modelSlug={slug} compact />
         </CardContent>
       </Card>
+
+      <RemoveModel slug={slug} name={model.display_name} used={(source?.spent_30d_usd ?? 0) > 0} />
 
       <EditBasicsDialog
         slug={slug}
@@ -632,6 +608,45 @@ export function AdminModelDetailPage() {
             >
               確認測試
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/** Last on the page, so nobody meets it by accident. */
+function RemoveModel({ slug, name, used }: { slug: string; name: string; used: boolean }) {
+  const [sure, setSure] = React.useState(false);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const remove = useMutation<unknown, ApiError>({
+    mutationFn: () => api(`/admin/catalog/models/${slug}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast({ title: `${name} 已不再對外提供` });
+      void qc.invalidateQueries({ queryKey: ["admin"] });
+      navigate("/admin/model");
+    },
+    onError: (e) => toast({ title: "沒有移除", description: e.message, variant: "destructive" }),
+  });
+  return (
+    <div className="flex justify-end">
+      <Button variant="ghost" className="text-destructive" onClick={() => setSure(true)}>
+        不再提供這個模型
+      </Button>
+      <AlertDialog open={sure} onOpenChange={setSure}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>不再提供 {name}？</AlertDialogTitle>
+            <AlertDialogDescription>
+              {used && "近 30 天還有人在用，移除後他們會馬上不能用。"}
+              這個名字的設定會刪除，無法復原。用量紀錄會保留，供應商那邊的模型也還在。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => remove.mutate()}>不再提供</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

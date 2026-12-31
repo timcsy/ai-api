@@ -20,6 +20,7 @@ from ai_api.api import (
     admin_oauth,
     admin_org_rules,
     admin_organizations,
+    admin_overview,
     admin_prices,
     admin_providers,
     admin_self_service,
@@ -96,6 +97,8 @@ def create_app() -> FastAPI:
     app.include_router(allocations.router, prefix="/admin", tags=["admin"])
     app.include_router(credentials.router, prefix="/admin", tags=["admin-credentials"])
     app.include_router(records.router, prefix="/admin", tags=["admin"])
+    # Before the next one: /members/money is not a member.
+    app.include_router(admin_overview.router, prefix="/admin", tags=["admin-overview"])
     app.include_router(admin_members.router, prefix="/admin", tags=["admin-members"])
     app.include_router(admin_providers.router, prefix="/admin", tags=["admin-providers"])
     app.include_router(admin_suppliers.router, prefix="/admin", tags=["admin-suppliers"])

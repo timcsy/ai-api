@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 
 import { Suppliers } from "@/components/suppliers";
 import { Toaster } from "@/components/ui/toaster";
-import { AdminModelSourcesPage } from "@/routes/admin/model-sources";
+import { AdminModelPage } from "@/routes/admin/model";
 
 const price = (n: number) => ({ input_per_1k: String(n), output_per_1k: String(n * 5) });
 const option = (id: string, supplier: string, more = {}) => ({
@@ -22,6 +22,11 @@ const ROW = {
     option("d", "NMKING", { name: "gpt-5.6-luna", same_name: false }),
   ],
 };
+const LISTED = {
+  slug: ROW.slug, display_name: "Terra", status: "active", default_access: "open", allowed_groups: [], denied_groups: [],
+  visibility: { visible_member_count: 3, total_active_members: 3, provider_has_credential: true },
+};
+const CATALOG = { "GET /admin/catalog/models": [[LISTED]] };
 const SUPPLIER = {
   id: "s1", name: "Azure", enabled: true, amount: 320, currency: "TWD", start_date: "2027-01-01", end_date: "2027-12-31",
   points_per_usd: null, twd_per_point: null, amount_usd: 10, spent_usd: 4, percent: 40, runs_out_on: "2027-08-01",
@@ -54,8 +59,8 @@ function show(page: React.ReactElement, answers: Record<string, unknown[]>) {
 }
 
 it("switches in two clicks, showing both prices", async () => {
-  const sent = show(<AdminModelSourcesPage />, {
-    "GET /admin/model-sources": [{ models: [ROW] }],
+  const sent = show(<AdminModelPage />, {
+    ...CATALOG, "GET /admin/model-sources": [{ models: [ROW] }],
     "PUT /admin/model-sources": [{ ok: true }],
   });
   await userEvent.click(await screen.findByRole("button", { name: /改用 NMKING.*貴 28%/ }));
@@ -71,8 +76,8 @@ it("switches in two clicks, showing both prices", async () => {
 });
 
 it("says why nothing was switched", async () => {
-  show(<AdminModelSourcesPage />, {
-    "GET /admin/model-sources": [{ models: [ROW] }],
+  show(<AdminModelPage />, {
+    ...CATALOG, "GET /admin/model-sources": [{ models: [ROW] }],
     "PUT /admin/model-sources": [{ ok: false, message: "model not found" }],
   });
   await userEvent.click(await screen.findByRole("button", { name: /改用 NMKING/ }));
@@ -81,8 +86,8 @@ it("says why nothing was switched", async () => {
 });
 
 it("asks before a test that costs money", async () => {
-  const sent = show(<AdminModelSourcesPage />, {
-    "GET /admin/model-sources": [{ models: [ROW] }],
+  const sent = show(<AdminModelPage />, {
+    ...CATALOG, "GET /admin/model-sources": [{ models: [ROW] }],
     "PUT /admin/model-sources": [{ ok: false, needs_confirmation: true }, { ok: true }],
   });
   await userEvent.click(await screen.findByRole("button", { name: /改用 NMKING/ }));
@@ -93,7 +98,7 @@ it("asks before a test that costs money", async () => {
 });
 
 it("explains a supplier that is not ready, and warns about another model", async () => {
-  show(<AdminModelSourcesPage />, { "GET /admin/model-sources": [{ models: [ROW] }] });
+  show(<AdminModelPage />, { ...CATALOG, "GET /admin/model-sources": [{ models: [ROW] }] });
   expect(await screen.findByRole("button", { name: /改用 Other/ })).toBeDisabled();
   expect(screen.getByText(/還不能改用 Other：還沒填每點多少台幣/)).toBeInTheDocument();
   await userEvent.selectOptions(screen.getByLabelText("Terra 改接其他模型"), "d");
@@ -129,4 +134,31 @@ it("saves how a supplier charges, and adds a model it offers", async () => {
   await waitFor(() => expect(sent[1]).toEqual({
     key: "POST /admin/supplier-models", body: { credential_id: "k1", name: "gpt-5.6-luna" },
   }));
+});
+
+it("shows the public name, whose model answers, and what it costs in one row", async () => {
+  show(<AdminModelPage />, { ...CATALOG, "GET /admin/model-sources": [{ models: [ROW] }] });
+  const row = (await screen.findByRole("link", { name: "Terra" })).closest("tr")!;
+  expect(within(row).getByText("Azure")).toBeInTheDocument();
+  expect(within(row).getByText(/輸入 US\$1/)).toBeInTheDocument();
+  expect(within(row).getByText("所有人")).toBeInTheDocument();
+});
+
+it("opens a supplier's model under our own name, only after it answered", async () => {
+  const sent = show(<AdminModelPage />, {
+    ...CATALOG, "GET /admin/model-sources": [{ models: [ROW] }], "GET /admin/suppliers": [[SUPPLIER]],
+    "POST /admin/model-sources": [{ ok: false, message: "DeploymentNotFound" }, { ok: true, slug: "openai/spare" }],
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "加入模型" }));
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.click(await within(dialog).findByRole("button", { name: /spare/ }));
+  expect(within(dialog).queryByRole("button", { name: /terra/ })).not.toBeInTheDocument();
+  const name = within(dialog).getByLabelText("對外顯示的名稱");
+  await userEvent.clear(name);
+  await userEvent.type(name, "Spare");
+  await userEvent.click(within(dialog).getByRole("button", { name: "測試並開放" }));
+  expect(await within(dialog).findByText(/沒有加入。原因：DeploymentNotFound/)).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "測試並開放" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(sent[1]!.body).toEqual({ supplier_model_id: "m2", display_name: "Spare", acknowledge_billable: false });
 });

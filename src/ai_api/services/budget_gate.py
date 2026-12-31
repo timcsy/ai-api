@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -195,23 +195,37 @@ async def _spent(db: AsyncSession, member_id: str) -> tuple[Decimal, Decimal]:
 
 
 async def _topups(db: AsyncSession, member_id: str | None = None) -> tuple[int, Decimal]:
-    """How many, and how much, this month: one member's or everybody's."""
-    stmt = select(func.count(), func.coalesce(func.sum(BudgetTopup.amount_usd), 0)).where(
-        BudgetTopup.month == spending.local_month_start(spending.utcnow()).date()
+    """This month, one member's or everybody's: how many they took themselves, and how
+    much in all. What an admin gave is only in the second."""
+    own = case((BudgetTopup.by_admin, 0), else_=1)
+    stmt = select(func.sum(own), func.coalesce(func.sum(BudgetTopup.amount_usd), 0)).where(
+        BudgetTopup.month == _this_month()
     )
     if member_id is not None:
         stmt = stmt.where(BudgetTopup.member_id == member_id)
     count, total = (await db.execute(stmt)).one()
-    return int(count), Decimal(str(total))
+    return int(count or 0), Decimal(str(total))
+
+
+async def _taken(db: AsyncSession) -> dict[str, Decimal]:
+    """What members took themselves this month, out of what everybody shares."""
+    rows = await db.execute(
+        select(BudgetTopup.member_id, func.sum(BudgetTopup.amount_usd))
+        .where(BudgetTopup.month == _this_month(), BudgetTopup.by_admin.is_(False))
+        .group_by(BudgetTopup.member_id)
+    )
+    return {m: Decimal(str(a or 0)) for m, a in rows}
+
+
+def _this_month() -> date:
+    return spending.local_month_start(spending.utcnow()).date()
 
 
 async def _platform_topups(db: AsyncSession) -> Decimal:
     """This month's, without organisations that have a limit of their own."""
-    total = (await _topups(db))[1]
-    for b in await org_budget.every(db):
-        for member_id in await people.ids_in(db, [b.org_id]):
-            total -= (await _topups(db, member_id))[1]
-    return total
+    taken = await _taken(db)
+    theirs = await people.ids_in(db, [b.org_id for b in await org_budget.every(db)])
+    return sum((a for m, a in taken.items() if m not in theirs), Decimal(0))
 
 
 async def _decide(db: AsyncSession, p: Policy, member_id: str, model: str) -> str | None:
@@ -513,6 +527,73 @@ async def add_topup(
     return await quota(db, member_id)
 
 
+@dataclass(frozen=True)
+class MonthQuotas:
+    """Everybody's at once, by the same numbers `check` uses."""
+
+    enforced: bool
+    starts_on: date | None  # the budget's first day while it is still ahead
+    base: Decimal | None  # before what anyone was given on top
+    by_member: dict[str, Decimal]
+
+
+async def month_quotas(db: AsyncSession) -> MonthQuotas:
+    cfg = await db.get(BudgetConfig, 1)
+    today = spending.local_day_start(spending.utcnow()).date()
+    running = cfg if cfg is not None and _in_period(cfg) else None
+    base = (await _build_policy(db, running)).quota if running else None
+    quota_of_org = {b.org_id: b.member_quota or base for b in await org_budget.every(db)}
+    rows = await db.execute(
+        select(BudgetTopup.member_id, func.sum(BudgetTopup.amount_usd))
+        .where(BudgetTopup.month == _this_month())
+        .group_by(BudgetTopup.member_id)
+    )
+    extra = {m: Decimal(str(a or 0)) for m, a in rows}
+    out = {}
+    for m in await people.active(db):
+        size = quota_of_org.get(m.org_id, base)
+        if size and not m.is_temporary:
+            out[m.id] = size + extra.get(m.id, Decimal(0))
+    ahead = cfg.start_date if cfg is not None and cfg.start_date > today else None
+    return MonthQuotas(bool(cfg and cfg.enforce), ahead, base, out)
+
+
+async def give(db: AsyncSession, member_id: str, amount: Decimal, note: str) -> str:
+    """An admin lets one person use more until the month ends. The year's total stays."""
+    quotas = await month_quotas(db)
+    if member_id not in quotas.by_member:
+        if quotas.starts_on:
+            raise TopupUnavailableError(f"個人額度從 {quotas.starts_on} 開始計算，到時才能多給。")
+        raise TopupUnavailableError("這個人目前沒有個人額度（暫時帳號請調整群組的額度）。")
+    topup = BudgetTopup(
+        id=str(ULID()), member_id=member_id, month=_this_month(), amount_usd=amount,
+        purpose=note, created_at=spending.utcnow(), by_admin=True,
+    )
+    db.add(topup)
+    await audit.record(
+        db, event_type=AuditEventType.budget_topup, actor_type=ActorType.admin,
+        target_type="member", target_id=member_id,
+        details={"amount_usd": str(amount), "purpose": note},
+    )
+    await db.commit()
+    return topup.id
+
+
+async def take_back(db: AsyncSession, member_id: str, topup_id: str) -> bool:
+    """Only what an admin gave."""
+    topup = await db.get(BudgetTopup, topup_id)
+    if topup is None or topup.member_id != member_id or not topup.by_admin:
+        return False
+    await db.delete(topup)
+    await audit.record(
+        db, event_type=AuditEventType.budget_topup, actor_type=ActorType.admin,
+        target_type="member", target_id=member_id,
+        details={"amount_usd": str(-topup.amount_usd), "purpose": topup.purpose},
+    )
+    await db.commit()
+    return True
+
+
 async def month_topups(db: AsyncSession) -> list[dict[str, Any]]:
     """For admins to look back at; nobody has to approve anything."""
     rows = await db.execute(
@@ -523,6 +604,9 @@ async def month_topups(db: AsyncSession) -> list[dict[str, Any]]:
     )
     return [
         {
+            "id": t.id,
+            "member_id": t.member_id,
+            "by_admin": t.by_admin,
             "member": name or email,
             "amount_usd": float(t.amount_usd),
             "purpose": t.purpose,

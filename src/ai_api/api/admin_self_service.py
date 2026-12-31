@@ -26,7 +26,8 @@ class SelfServiceUpdate(BaseModel):
     enabled: bool
     # Stored in a BIGINT column; cap well below BIGINT max so a pathological value
     # 422s cleanly instead of erroring at the DB. 1e15 tokens is effectively unlimited.
-    default_quota: int | None = Field(default=None, le=1_000_000_000_000_000)
+    # Only counts while the budget is not enforced; left out → unchanged (spec 071).
+    default_quota: int | None = Field(default=None, gt=0, le=1_000_000_000_000_000)
 
 
 def _config(m: ModelCatalog) -> dict[str, Any]:
@@ -47,13 +48,9 @@ async def patch_self_service(
     if m is None:
         raise HTTPException(status_code=404, detail=_err("not_found", "model not found"))
     if payload.enabled:
-        if payload.default_quota is None or payload.default_quota <= 0:
-            raise HTTPException(
-                status_code=422,
-                detail=_err("quota_required", "default_quota (>0) required when enabling self-service"),
-            )
         m.self_service_enabled = True
-        m.self_service_default_quota = payload.default_quota
+        if payload.default_quota is not None:
+            m.self_service_default_quota = payload.default_quota
     else:
         m.self_service_enabled = False
         # keep the stored quota so re-enabling pre-fills; not required
