@@ -59,6 +59,7 @@ async def test_no_usage_is_zero_not_error(app_client: AsyncClient, admin_headers
         "has_unpriced": False, "models": [], "alert": None, "slowed": False, "twd_per_usd": None,
         "quota": {"status": "not_started", "percent": None, "enforced": False,
                   "resets_on": "2026-04-01", "starts_on": None, "topup": None, "sources": []},
+        "quota_usd": None, "outlook": None,
     }
 
 
@@ -121,6 +122,7 @@ async def test_topup_by_percent_of_the_quota(app_client: AsyncClient, admin_head
     await _seed(mid, "azure/m", [(NOW - timedelta(hours=1), 4.0)])
     b = (await app_client.get("/me/spending")).json()
     assert b["twd_per_usd"] == 32
+    assert b["quota_usd"] == 8 and b["outlook"] is None  # one active day says little
     assert b["quota"]["percent"] == 50 and b["quota"]["topup"] == {"max_percent": 50, "left": 2}
     csrf = {CSRF_HEADER: app_client.cookies.get("aiapi_csrf") or ""}
 

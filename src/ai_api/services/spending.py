@@ -69,7 +69,7 @@ async def _todays_alert(db: AsyncSession, member_id: str, day: date) -> dict[str
 
 
 async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
-    from ai_api.services import budget_gate, pace
+    from ai_api.services import budget_gate, outlook, pace
 
     now = utcnow()
     month_start = local_month_start(now)
@@ -85,6 +85,9 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
             ModelCatalog.slug.in_([i.group_key for i in items])
         )
     )
+    quota, position = await budget_gate.quota(db, member_id), await budget_gate.position(db, member_id)
+    # What a group pays for may end on any day, so only a monthly quota is measured against the month.
+    monthly = quota["status"] == "counting" and all(s["kind"] == "personal" for s in quota["sources"])
     names: dict[str, str] = {row.slug: row.display_name for row in name_rows}
     return {
         "today_usd": float(sum((i.total_cost_usd for i in today), Decimal(0))),
@@ -106,6 +109,8 @@ async def member_spending(db: AsyncSession, member_id: str) -> dict[str, Any]:
         ],
         "alert": await _todays_alert(db, member_id, local_day_start(now).date()),
         "slowed": await pace.is_slowed(db, member_id),
-        "quota": await budget_gate.quota(db, member_id),
+        "quota": quota,
+        "quota_usd": float(position[0]) if position else None,
+        "outlook": await outlook.for_member(db, member_id, *position) if position and monthly else None,
         "twd_per_usd": await budget_gate.twd_per_usd(db),
     }

@@ -4,15 +4,18 @@ import { useModelRoles } from "@/lib/model-roles";
 const NOTICE_DAYS = 30;
 const recent = (at?: string | null) => !!at && Date.now() - Date.parse(at) < NOTICE_DAYS * 86_400_000;
 
-/** The model's price in both currencies, and how fast I would use up my quota on it. */
+/** How fast I would use up my quota on this model; the original price only on request. */
 export function ModelCost({
   slug,
   price,
   changedAt,
+  showPrice = false,
 }: {
   slug: string;
   price: CatalogPrice | null;
   changedAt?: string | null;
+  /** One tap away on the model's own page; lists only say how fast it uses the quota. */
+  showPrice?: boolean;
 }) {
   const data = useEstimates();
   const { configured, roleOf } = useModelRoles();
@@ -29,8 +32,11 @@ export function ModelCost({
           <div className="text-xs text-muted-foreground">占本月額度；{everyday && !e?.enough_for_month ? "額度用完仍可使用" : rate.lasts}</div>
         </div>
       )}
-      {table ? (
-        <dl className="text-xs text-muted-foreground">
+      {!table && <div className="text-muted-foreground">還沒有定價</div>}
+      {table && showPrice && (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">查看原價</summary>
+        <dl className="mt-2 text-xs text-muted-foreground">
           <div>{table.per}</div>
           {table.rows.map((r) => (
             <div key={r.label} className="flex flex-wrap justify-between gap-x-3">
@@ -39,10 +45,9 @@ export function ModelCost({
             </div>
           ))}
         </dl>
-      ) : (
-        <div className="text-muted-foreground">還沒有定價</div>
+        </details>
       )}
-      {table && recent(changedAt) && (
+      {table && showPrice && recent(changedAt) && (
         <div className="text-xs text-muted-foreground">
           價格於 {new Date(changedAt!).toLocaleDateString("zh-TW", { month: "long", day: "numeric" })} 調整
         </div>

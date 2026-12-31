@@ -2,39 +2,57 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import { QuotaBar, type Quota } from "@/components/quota-bar";
+import { QuotaBar, type Outlook, type Quota } from "@/components/quota-bar";
 
 const BASE: Quota = {
   status: "counting", percent: 38, enforced: true, resets_on: "2027-02-01", starts_on: null,
   topup: { max_percent: 50, left: 2 },
 };
-const show = (q: Partial<Quota>, monthCost = "約 NT$96") =>
+const show = (q: Partial<Quota>, outlook: Outlook | null = null) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <QuotaBar quota={{ ...BASE, ...q }} monthCost={monthCost} />
+      <QuotaBar quota={{ ...BASE, ...q }} outlook={outlook} />
     </QueryClientProvider>,
   );
 
-it("shows one percentage, when it starts over and what happens at 100%", () => {
-  show({});
-  expect(screen.getByText("38%")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "38");
-  expect(screen.getByText(/2 月 1 日重新計算/)).toBeInTheDocument();
-  expect(screen.getByText(/主力模型照常可用/)).toBeInTheDocument();
-  expect(document.body.textContent).not.toMatch(/\$|進階|分配/);
+it("shows what is left and nothing that invites using it up", () => {
+  show({}, { runs_out_on: null, advice: null, suggested_model: null });
+  expect(screen.getByText("62%")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  expect(screen.getByText(/夠用到月底/)).toBeInTheDocument();
+  expect(screen.getByText(/留給之後的月份和大家/)).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/\$|重新計算|進階|分配/);
+});
+
+it("when nearly gone says what still works, when it starts over and offers more", () => {
+  show({ percent: 85 });
+  expect(screen.getByText(/主力模型照常可用.*2 月 1 日重新計算/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "我要加額" })).toBeInTheDocument();
+  expect(screen.queryByText(/最近的速度/)).toBeNull(); // too little to go on
+});
+
+it("when it will not last, gives the day and only one thing to change", () => {
+  const { unmount } = show({}, { runs_out_on: "2027-01-21", advice: "expensive_model", suggested_model: "Luna" });
+  expect(screen.getByText(/大約 1 月 21 日用完/)).toBeInTheDocument();
+  expect(screen.getByText(/換成 Luna 最省；重要的工作，仍值得用好的模型/)).toBeInTheDocument();
+  expect(screen.queryByText(/開新對話/)).toBeNull();
+  unmount();
+  show({}, { runs_out_on: "2027-01-21", advice: "long_context", suggested_model: null });
+  expect(screen.getByText(/開新對話/)).toBeInTheDocument();
 });
 
 it("says it is only a reminder while limits are off, even above 100%", () => {
   show({ enforced: false, percent: 130, topup: null });
-  expect(screen.getByText("130%")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+  expect(screen.getByText("0%")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
   expect(screen.getByText(/目前只提醒，不會停用/)).toBeInTheDocument();
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("shows the cost and start date instead of a made-up percentage", () => {
+it("says when it starts instead of a made-up percentage or an amount", () => {
   const { unmount } = show({ status: "not_started", percent: null, enforced: false, starts_on: "2027-01-01", topup: null });
-  expect(screen.getByText("約 NT$96")).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\$/);
   expect(screen.getByText(/2027 年 1 月 1 日開始/)).toBeInTheDocument();
   expect(screen.queryByRole("progressbar")).toBeNull();
   unmount();
@@ -73,7 +91,7 @@ it("tops up by percentage with a purpose, without asking anyone", async () => {
 });
 
 it("says when top-ups are used up", () => {
-  show({ topup: { max_percent: 50, left: 0 } });
+  show({ percent: 100, topup: { max_percent: 50, left: 0 } });
   expect(screen.getByText(/加額次數已用完/)).toBeInTheDocument();
   expect(screen.queryByRole("button")).toBeNull();
 });

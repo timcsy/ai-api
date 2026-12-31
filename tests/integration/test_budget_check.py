@@ -162,7 +162,7 @@ async def test_alert_once_with_reasons_and_suggestion(app_client: AsyncClient, a
     assert a.suggested_model == "azure/day"
     assert [m["to"] for m in mails] == ["a@x.com"]
     body = mails[0]["body"]
-    assert "Day" in body and "少很多" in body and "倍" not in body and "新對話" in body and "金鑰" in body
+    assert "Day" in body and "省很多" in body and "倍" not in body and "新對話" in body and "金鑰" in body
     assert "能力較強" in body and "一樣好" not in body and "b@x.com" not in body
 
 

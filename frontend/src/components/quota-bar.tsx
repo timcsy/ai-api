@@ -26,6 +26,14 @@ export interface QuotaSource {
   note: string | null;
 }
 
+/** Whether it lasts at the recent pace; null when there is too little to go on. */
+export interface Outlook {
+  runs_out_on: string | null;
+  advice: "expensive_model" | "long_context" | null;
+  suggested_model: string | null;
+}
+const NEARLY = 80;
+
 const monthDay = (iso: string) => `${Number(iso.slice(5, 7))} 月 ${Number(iso.slice(8, 10))} 日`;
 /** Groups end at a moment; months at the start of a day. */
 const until = (s: QuotaSource) =>
@@ -48,53 +56,70 @@ function afterwards(q: Quota): string {
   if (q.status === "stopped") return "所有模型都已停止。需要繼續使用請找主辦人。";
   if (onlyGroups(q)) return "用完後所有模型都會停止。";
   if (!q.enforced) return "目前只提醒，不會停用任何模型。";
-  return "用完後主力模型照常可用，其他模型停到重新計算，或自己加額。";
+  return "用完後主力模型照常可用，其他模型可以自己加額，或等下個月。";
 }
 
-/** Spec 062: the one number a member needs. The server limits by this same percentage. */
-export function QuotaBar({ quota: q, monthCost }: { quota: Quota; monthCost: string }) {
+/** At most one thing to change, and only when it would make a difference. */
+function Pace({ outlook: o }: { outlook: Outlook }) {
+  if (!o.runs_out_on) return <p>照最近的速度，夠用到月底。</p>;
+  return (
+    <div className="space-y-1">
+      <p className="font-medium">照最近的速度，大約 {monthDay(o.runs_out_on)}用完。</p>
+      {o.advice === "expensive_model" && (
+        <p className="text-sm text-muted-foreground">
+          主要是用了較貴的模型。日常工作換成 {o.suggested_model} 最省；重要的工作，仍值得用好的模型。
+        </p>
+      )}
+      {o.advice === "long_context" && (
+        <p className="text-sm text-muted-foreground">主要是對話很長，每一步都會重讀。做完一件事就開新對話，最省。</p>
+      )}
+    </div>
+  );
+}
+
+/** What is left, like a battery. No amounts: money reads like credit to spend.
+ * The date it starts over is named only when it helps, so as not to invite using it up. */
+export function QuotaBar({ quota: q, outlook }: { quota: Quota; outlook?: Outlook | null }) {
   if (q.percent === null) {
     return (
-      <div className="space-y-1">
-        <div className="text-sm text-muted-foreground">本月花費</div>
-        <div className="text-3xl font-bold tabular-nums">{monthCost}</div>
-        <p className="text-sm text-muted-foreground">
-          {q.starts_on
-            ? `每月額度從 ${fullDate(q.starts_on)}開始計算，之後這裡會顯示用了幾 %。`
-            : "每月額度還沒開始計算，目前沒有限制。"}
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        {q.starts_on
+          ? `每月額度從 ${fullDate(q.starts_on)}開始計算，之後這裡會顯示還剩幾 %。`
+          : "每月額度還沒開始計算，目前沒有限制。"}
+      </p>
     );
   }
-  const shown = Math.min(100, q.percent);
+  const left = Math.max(0, 100 - q.percent);
   const sources = q.sources ?? [];
   const monthly = sources.length === 0 ? q.status !== "stopped" : sources.some((s) => s.kind === "personal");
-  const label = monthly ? "本月已用" : "已用";
+  const nearly = q.percent >= NEARLY || !!outlook?.runs_out_on;
+  const explain = nearly || q.status !== "counting" || !q.enforced || onlyGroups(q);
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        <span className="text-3xl font-bold tabular-nums">{q.percent}%</span>
+        <span className="text-sm text-muted-foreground">{monthly ? "本月還剩" : "還剩"}</span>
+        <span className="text-3xl font-bold tabular-nums">{left}%</span>
       </div>
       <div
         role="progressbar"
-        aria-label="本月已用額度"
+        aria-label="剩餘額度"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={shown}
+        aria-valuenow={left}
         className="h-3 overflow-hidden rounded-full bg-muted"
       >
         <div
-          className={cn("h-full rounded-full", q.percent >= 100 ? "bg-destructive" : q.percent >= 80 ? "bg-amber-500" : "bg-primary")}
-          style={{ width: `${shown}%` }}
+          className={cn("h-full rounded-full", q.percent >= NEARLY ? "bg-amber-500" : "bg-primary")}
+          style={{ width: `${left}%` }}
         />
       </div>
+      {outlook && q.status === "counting" && <Pace outlook={outlook} />}
       <p className="text-sm text-muted-foreground">
-        {monthly && `${monthDay(q.resets_on)}重新計算。`}
-        {afterwards(q)}
+        {explain ? afterwards(q) : "沒用到的不會浪費，會留給之後的月份和大家。"}
+        {nearly && monthly && q.status === "counting" && `${monthDay(q.resets_on)}重新計算。`}
       </p>
       {sources.some((s) => s.kind === "group") && <Sources sources={sources} />}
-      {q.topup && <Topup topup={q.topup} />}
+      {q.topup && nearly && <Topup topup={q.topup} />}
     </div>
   );
 }
@@ -114,7 +139,7 @@ function Sources({ sources }: { sources: QuotaSource[] }) {
                 {s.note && `。${s.note}`}
               </span>
             </span>
-            <span className="shrink-0 tabular-nums">已用 {s.percent}%</span>
+            <span className="shrink-0 tabular-nums">還剩 {Math.max(0, 100 - s.percent)}%</span>
           </li>
         ))}
       </ul>

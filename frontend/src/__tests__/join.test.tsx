@@ -188,7 +188,7 @@ describe("one percentage for every source", () => {
   const bar = (over: Partial<Quota>) =>
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <QuotaBar quota={{ ...q, ...over }} monthCost="NT$1" />
+        <QuotaBar quota={{ ...q, ...over }} />
       </QueryClientProvider>,
     );
 
@@ -197,7 +197,7 @@ describe("one percentage for every source", () => {
     expect(screen.queryByText("額度從哪裡來")).not.toBeInTheDocument();
     unmount();
     bar({ sources: [group, personal] });
-    expect(screen.getByText("20%")).toBeInTheDocument();
+    expect(screen.getByText("80%")).toBeInTheDocument();
     expect(screen.getByText("額度從哪裡來")).toBeInTheDocument();
     expect(screen.getByText(/先用最快到期的/)).toBeInTheDocument();
   });

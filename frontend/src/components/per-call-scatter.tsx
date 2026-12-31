@@ -26,9 +26,16 @@ const fmtInt = new Intl.NumberFormat("zh-TW");
  * tokens (toggle). Outliers (a single big call) pop out; hover shows detail.
  * Shared by the admin records page and the member's own allocation view.
  */
-export function PerCallScatter({ records }: { records: CallPoint[] }) {
-  const { format } = useMoney();
-  const [metric, setMetric] = useState<"cost" | "tokens">("cost");
+export function PerCallScatter({ records, share }: {
+  records: CallPoint[];
+  /** For a member's own calls: a share of the quota instead of money; null while there is no quota. */
+  share?: ((usd: number) => string) | null;
+}) {
+  const money = useMoney().format;
+  const format = share ?? ((usd: number) => money(usd, { fine: true }));
+  const costName = share === undefined ? "花費" : "占額度";
+  const [chosen, setMetric] = useState<"cost" | "tokens">("cost");
+  const metric = share === null ? "tokens" : chosen;
 
   const points = records
     .map((r) => {
@@ -49,13 +56,13 @@ export function PerCallScatter({ records }: { records: CallPoint[] }) {
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          每個點是一次呼叫（{metric === "cost" ? "y=花費" : "y=tokens"}）；hover 看細節
-          {metric === "cost" && "。未定價的呼叫不畫在花費軸。"}
+          每個點是一次呼叫（{metric === "cost" ? `y=${costName}` : "y=tokens"}）；hover 看細節
+          {metric === "cost" && "。未定價的呼叫不會畫出來。"}
         </p>
-        <div className="flex gap-1">
-          <Button size="sm" variant={metric === "cost" ? "default" : "outline"} onClick={() => setMetric("cost")}>花費</Button>
+        {share !== null && <div className="flex gap-1">
+          <Button size="sm" variant={metric === "cost" ? "default" : "outline"} onClick={() => setMetric("cost")}>{costName}</Button>
           <Button size="sm" variant={metric === "tokens" ? "default" : "outline"} onClick={() => setMetric("tokens")}>tokens</Button>
-        </div>
+        </div>}
       </div>
       {points.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">此區間沒有可畫的呼叫。</p>
@@ -74,9 +81,9 @@ export function PerCallScatter({ records }: { records: CallPoint[] }) {
               type="number"
               dataKey="y"
               fontSize={11}
-              tickFormatter={(v) => (metric === "cost" ? format(v, { fine: true }) : fmtInt.format(v))}
+              tickFormatter={(v) => (metric === "cost" ? format(v) : fmtInt.format(v))}
             />
-            <Tooltip content={<CallTooltip metric={metric} />} />
+            <Tooltip content={<CallTooltip metric={metric} costName={share === null ? null : costName} format={format} />} />
             <Scatter data={ok} fill={CHART_COLORS[0]} />
             <Scatter data={bad} fill="hsl(var(--destructive))" />
           </ScatterChart>
@@ -90,12 +97,15 @@ function CallTooltip({
   active,
   payload,
   metric,
+  costName,
+  format,
 }: {
   active?: boolean;
   payload?: Array<{ payload: { rec: CallPoint } }>;
   metric: "cost" | "tokens";
+  costName: string | null;
+  format: (usd: number) => string;
 }) {
-  const { format } = useMoney();
   const first = active ? payload?.[0] : undefined;
   if (!first) return null;
   const r: CallPoint = first.payload.rec;
@@ -106,11 +116,11 @@ function CallTooltip({
       <div>狀態：{r.outcome}{r.status_code ? `（${r.status_code}）` : ""}</div>
       <div>tokens：{r.total_tokens != null ? fmtInt.format(r.total_tokens) : "—"}</div>
       <div>
-        花費：{r.cost_usd != null ? format(Number(r.cost_usd), { fine: true }) : "未定價"}
+        {costName && `${costName}：${r.cost_usd != null ? format(Number(r.cost_usd)) : "未定價"}`}
         {r.unit && r.unit !== "token" ? `（${r.quantity ?? "?"} ${r.unit}）` : ""}
       </div>
       {metric === "cost" && r.cost_usd == null && (
-        <div className="text-muted-foreground">（未計入花費軸）</div>
+        <div className="text-muted-foreground">（沒有畫出來）</div>
       )}
     </div>
   );

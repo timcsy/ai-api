@@ -15,6 +15,7 @@ function renderUsage(body: unknown, status = 200) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = typeof input === "string" ? input : (input as Request).url;
+    if (url.includes("/me/spending")) return jsonResponse(200, { quota_usd: 5 });
     if (url.includes("/me/usage")) return jsonResponse(status, body);
     return jsonResponse(404, { error: {} });
   });
@@ -43,11 +44,13 @@ const SUMMARY = {
 };
 
 describe("<UsageSummary />", () => {
-  it("renders total tokens, cost and call count", async () => {
+  it("renders total tokens, share of the quota and call count", async () => {
     renderUsage(SUMMARY);
     await waitFor(() => expect(screen.getByText("1,500")).toBeInTheDocument());
     expect(screen.getByText("7")).toBeInTheDocument();
-    expect(screen.getByText(/\$1\.25/)).toBeInTheDocument();
+    expect(await screen.findByText("25%")).toBeInTheDocument();
+    expect(screen.getByText("20%")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\$/);
   });
 
   it("shows an under-estimate note when has_unpriced", async () => {

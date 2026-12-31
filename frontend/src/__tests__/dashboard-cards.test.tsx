@@ -45,16 +45,10 @@ describe("dashboard allocation cards (US1)", () => {
     expect(screen.getByText(/azure\/gpt-5\.4-mini/)).toBeInTheDocument();
   });
 
-  it("shows current price per 1M", async () => {
+  it("leaves prices to the catalogue", async () => {
     setup([ALLOC]);
-    // 0.00015 per 1k → 0.15 per 1m ; 0.0006 → 0.6
-    await waitFor(() => expect(screen.getByText(/輸入 US\$0\.15/)).toBeInTheDocument());
-    expect(screen.getByText(/輸出 US\$0\.6/)).toBeInTheDocument();
-  });
-
-  it("shows 未定價 when price is null", async () => {
-    setup([{ ...ALLOC, price: null }]);
-    await waitFor(() => expect(screen.getByText("未定價")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("GPT-5.4 mini")).toBeInTheDocument());
+    expect(document.body.textContent).not.toMatch(/\$/);
   });
 
   it("falls back to slug when display_name is null", async () => {

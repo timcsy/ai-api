@@ -18,6 +18,16 @@ describe("<PerCallScatter /> (spec 056)", () => {
     expect(screen.getByText(/y=花費/)).toBeInTheDocument();
   });
 
+  it("a member's own calls are a share of the quota, or tokens while there is none", () => {
+    const { unmount } = render(<PerCallScatter records={RECORDS} share={() => "1%"} />);
+    expect(screen.getByRole("button", { name: "占額度" })).toBeInTheDocument();
+    expect(screen.queryByText(/花費/)).toBeNull();
+    unmount();
+    render(<PerCallScatter records={RECORDS} share={null} />);
+    expect(screen.getByText(/y=tokens/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("toggles the y metric to tokens", async () => {
     const user = userEvent.setup();
     render(<PerCallScatter records={RECORDS} />);

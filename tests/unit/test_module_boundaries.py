@@ -32,7 +32,7 @@ SERVICE = {
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
     "litellm_registry suppliers responses_support model_test catalog_estimates",
     "access": "access allocations",
-    "ledger": "records usage spending habits stored_responses pace upstream_burst_detector key_upkeep",
+    "ledger": "records usage spending outlook habits stored_responses pace upstream_burst_detector key_upkeep",
     "notify": "notifications notifier notifier_email notifier_hook spending_alerts",
 }
 

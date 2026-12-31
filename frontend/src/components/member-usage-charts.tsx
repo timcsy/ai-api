@@ -13,11 +13,11 @@ import {
   YAxis,
 } from "recharts";
 
-import { useMoney } from "@/contexts/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chart } from "@/components/ui/chart";
 import { ApiError, api } from "@/lib/api-client";
 import { fmtCompact } from "@/lib/number-format";
+import { useQuotaShare } from "@/lib/quota-share";
 import { CHART_COLORS, rangeToIso, type TimeRange } from "@/lib/time-range";
 
 interface TimeseriesPoint {
@@ -51,9 +51,10 @@ const fmtInt = new Intl.NumberFormat("zh-TW");
  * admin ["admin","viz",...] cache.
  */
 export function MemberUsageCharts({ range }: { range: TimeRange }) {
-  const { format } = useMoney();
+  const share = useQuotaShare();
   const { fromIso, toIso } = rangeToIso(range);
-  const [metric, setMetric] = useState<"cost" | "tokens">("cost");
+  const [chosen, setMetric] = useState<"cost" | "tokens">("cost");
+  const metric = share ? chosen : "tokens";
   const qs = `from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`;
 
   const ts = useQuery<MyTimeseriesResponse, ApiError>({
@@ -94,13 +95,13 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
             <CardTitle className="text-base">我的每日用量</CardTitle>
             <CardDescription>所有金鑰加總（只看自己）</CardDescription>
           </div>
-          <div className="inline-flex rounded-md border text-xs">
+          {share && <div className="inline-flex rounded-md border text-xs">
             <button
               type="button"
               onClick={() => setMetric("cost")}
               className={`px-2 py-1 rounded-l-md ${metric === "cost" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
             >
-              花費
+              占額度
             </button>
             <button
               type="button"
@@ -109,7 +110,7 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
             >
               Token
             </button>
-          </div>
+          </div>}
         </CardHeader>
         <CardContent>
           <Chart isLoading={ts.isLoading} isEmpty={dailyData.length === 0} height={220}>
@@ -120,13 +121,13 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
                 fontSize={11}
                 tickLine={false}
                 width={40}
-                tickFormatter={(v: number) => (metric === "cost" ? format(v) : fmtCompact(v))}
+                tickFormatter={(v: number) => (metric === "cost" && share ? share(v) : fmtCompact(v))}
               />
               <Tooltip
                 formatter={(_v, _n, item) => {
                   const p = item.payload as (typeof dailyData)[number];
                   return [
-                    `${fmtInt.format(p.tokens)} tokens · ${format(p.cost_usd)} · ${p.call_count} 次`,
+                    `${fmtInt.format(p.tokens)} tokens${share ? ` · 額度的 ${share(p.cost_usd)}` : ""} · ${p.call_count} 次`,
                     p.day,
                   ];
                 }}
@@ -139,8 +140,8 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">我的各模型花費</CardTitle>
-          <CardDescription>我的花費集中在哪些模型</CardDescription>
+          <CardTitle className="text-base">用在哪些模型</CardTitle>
+          <CardDescription>各模型占你這段時間用量的比例</CardDescription>
         </CardHeader>
         <CardContent>
           <Chart
@@ -163,7 +164,7 @@ export function MemberUsageCharts({ range }: { range: TimeRange }) {
                 ))}
               </Pie>
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Tooltip formatter={(v: number) => format(v)} />
+              <Tooltip formatter={(v: number) => `${Math.round((v / donutTotal) * 100)}%`} />
             </PieChart>
           </Chart>
         </CardContent>

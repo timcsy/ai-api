@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useMoney } from "@/contexts/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chart } from "@/components/ui/chart";
 import { TimeRangeSelect } from "@/components/time-range-select";
 import { UsageHeatmap, type HeatCell } from "@/components/usage-heatmap";
 import { ApiError, api } from "@/lib/api-client";
 import { fmtCompact } from "@/lib/number-format";
+import { useQuotaShare } from "@/lib/quota-share";
 import { CHART_COLORS, presetRange, rangeToIso } from "@/lib/time-range";
 
 interface TimeseriesPoint {
@@ -34,7 +34,7 @@ const fmtInt = new Intl.NumberFormat("zh-TW");
  * member's data. Reuses the shared <Chart>/<UsageHeatmap>/<TimeRangeSelect>.
  */
 export function AllocationUsageCharts({ allocationId }: { allocationId: string }) {
-  const { format } = useMoney();
+  const share = useQuotaShare();
   const [range, setRange] = useState(() => presetRange("month"));
   const [metric, setMetric] = useState<"cost" | "tokens">("tokens");
   const { fromIso, toIso } = rangeToIso(range);
@@ -70,7 +70,7 @@ export function AllocationUsageCharts({ allocationId }: { allocationId: string }
             <CardDescription>每日趨勢與時段熱度（只看你自己）</CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-md border text-xs">
+            {share && <div className="inline-flex rounded-md border text-xs">
               <button
                 type="button"
                 onClick={() => setMetric("tokens")}
@@ -83,9 +83,9 @@ export function AllocationUsageCharts({ allocationId }: { allocationId: string }
                 onClick={() => setMetric("cost")}
                 className={`px-2 py-1 rounded-r-md ${metric === "cost" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
               >
-                花費
+                占額度
               </button>
-            </div>
+            </div>}
             <TimeRangeSelect value={range} onChange={setRange} />
           </div>
         </div>
@@ -101,13 +101,13 @@ export function AllocationUsageCharts({ allocationId }: { allocationId: string }
                 fontSize={11}
                 tickLine={false}
                 width={40}
-                tickFormatter={(v: number) => (metric === "cost" ? format(v) : fmtCompact(v))}
+                tickFormatter={(v: number) => (metric === "cost" && share ? share(v) : fmtCompact(v))}
               />
               <Tooltip
                 formatter={(_v, _n, item) => {
                   const p = item.payload as (typeof dailyData)[number];
                   return [
-                    `${fmtInt.format(p.tokens)} tokens · ${format(p.cost_usd)} · ${p.call_count} 次`,
+                    `${fmtInt.format(p.tokens)} tokens${share ? ` · 額度的 ${share(p.cost_usd)}` : ""} · ${p.call_count} 次`,
                     p.day,
                   ];
                 }}

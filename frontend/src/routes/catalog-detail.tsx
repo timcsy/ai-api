@@ -145,10 +145,10 @@ export function CatalogDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">花費</CardTitle>
+          <CardTitle className="text-lg">會用掉多少額度</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <ModelCost slug={m.slug} price={m.price} changedAt={m.price_changed_at} />
+          <ModelCost slug={m.slug} price={m.price} changedAt={m.price_changed_at} showPrice />
           {estimates?.models?.[m.slug] && <EstimateBasis />}
         </CardContent>
       </Card>

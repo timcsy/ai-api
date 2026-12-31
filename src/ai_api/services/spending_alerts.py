@@ -100,21 +100,21 @@ async def _reasons(
     return reasons
 
 
-def _email(today_usd: Decimal, reasons: list[str], cheaper: ModelCatalog | None) -> str:
+def _email(reasons: list[str], cheaper: ModelCatalog | None) -> str:
     why = {
         "expensive_model": "用的模型較貴。",
-        "long_context": "對話太長：每一步都會重讀整段對話，越長越貴。做完一件事就開新對話，可以省下很多。",
+        "long_context": "對話太長：每一步都會重讀整段對話，越長用得越多。做完一件事就開新對話，可以省下很多。",
         "burst": "短時間大量使用：若不是你本人，請到網站的「開始使用」頁撤銷可疑的金鑰；也請確認程式沒有重複執行。",
     }
     if cheaper is not None:
         why["expensive_model"] += (
-            f"日常工作可以換成主力模型 {cheaper.display_name}，同樣的工作花費少很多。"
+            f"日常工作可以換成主力模型 {cheaper.display_name}，同樣的工作省很多。"
             "重要、規則很多或不能出錯的工作，仍建議用能力較強的模型。"
         )
     lines = [f"  - {why[r]}" for r in reasons] or ["  - 用量比平常多，沒有其他明顯原因。"]
     return (
         "你好，\n\n"
-        f"你今天已使用約 ${today_usd:.2f} 美元，比平常多不少。這封信只是提醒。\n\n"
+        "你今天用得比平常多不少。這封信只是提醒。\n\n"
         + "\n".join(lines)
         + f"\n\n查看用量：\n{_public_base_url()}/dashboard\n\n— AI API Manager\n"
     )
@@ -162,8 +162,8 @@ async def alert_members(
         alert.emailed = await send_member_email(
             db,
             to=member.email,
-            subject="[AI API] 今天的花費比平常多",
-            body=_email(unusual[member.id], reasons, cheaper),
+            subject="[AI API] 今天的用量比平常多",
+            body=_email(reasons, cheaper),
         )
         await db.commit()
     return len(members)

@@ -2,11 +2,11 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link, useParams } from "react-router-dom";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useMoney } from "@/contexts/money";
+import { useQuotaShare } from "@/lib/quota-share";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiUsageExample } from "@/components/api-usage-example";
 import { AllocationUsageCharts } from "@/components/allocation-usage-charts";
 import { PerCallScatter } from "@/components/per-call-scatter";
@@ -21,7 +21,6 @@ interface Allocation {
   display_name?: string | null;
   status: string;
   token_prefix: string;
-  price?: { input_per_1k: string; output_per_1k: string; cached_input_per_1k?: string } | null;
 }
 
 interface CallItem {
@@ -46,8 +45,7 @@ interface CallsPage {
 }
 
 export function AllocationDetailPage() {
-  const { format } = useMoney();
-  const price = (per1k: string) => format(Number(per1k) * 1000, { exact: true });
+  const share = useQuotaShare();
   const { id = "" } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -167,6 +165,9 @@ export function AllocationDetailPage() {
         {alloc && (
           <div className="text-xs text-muted-foreground">
             呼叫用模型名稱：<span className="font-mono text-foreground">{alloc.resource_model}</span>
+            <Link to={`/catalog/${alloc.resource_model}`} className="ml-2 text-primary hover:underline">
+              看模型詳情 →
+            </Link>
           </div>
         )}
       </section>
@@ -178,32 +179,12 @@ export function AllocationDetailPage() {
         想接 Codex 等工具？<Link to="/start" className="underline underline-offset-4">開始使用 →</Link>
       </p>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">價格</CardTitle>
-          <CardDescription>用量算在你的本月額度裡。</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="text-sm">
-            <span className="text-muted-foreground">價格（每 1M tokens）：</span>
-            {alloc?.price
-              ? <span className="font-mono">輸入 {price(alloc.price.input_per_1k)} / 輸出 {price(alloc.price.output_per_1k)}{alloc.price.cached_input_per_1k && ` / 快取輸入 ${price(alloc.price.cached_input_per_1k)}`}</span>
-              : <span className="text-muted-foreground">未定價</span>}
-            {alloc && (
-              <Link to={`/catalog/${alloc.resource_model}`} className="ml-2 text-xs text-primary hover:underline">
-                看模型詳情 →
-              </Link>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
       <AllocationUsageCharts allocationId={id} />
 
       {items.length > 0 && (
         <Card>
           <CardHeader className="pb-2"><CardTitle className="text-lg">逐筆呼叫（散點）</CardTitle></CardHeader>
-          <CardContent><PerCallScatter records={items} /></CardContent>
+          <CardContent><PerCallScatter records={items} share={share} /></CardContent>
         </Card>
       )}
 
@@ -230,7 +211,7 @@ export function AllocationDetailPage() {
                     <TableHead>狀態</TableHead>
                     <TableHead>結果</TableHead>
                     <TableHead className="text-right">總 tokens</TableHead>
-                    <TableHead className="text-right">花費</TableHead>
+                    <TableHead className="text-right">占額度</TableHead>
                     <TableHead className="text-right">請求 ID</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -241,8 +222,8 @@ export function AllocationDetailPage() {
                       <TableCell data-label="狀態">{c.status_code}</TableCell>
                       <TableCell className="text-xs" data-label="結果">{c.outcome}</TableCell>
                       <TableCell className="text-right tabular-nums" data-label="總 tokens">{c.total_tokens ?? "—"}</TableCell>
-                      <TableCell className="text-right text-xs tabular-nums" data-label="花費">
-                        {c.cost_usd != null ? format(Number(c.cost_usd), { fine: true }) : (c.unit && c.unit !== "token" ? `${c.quantity ?? "?"} ${c.unit}` : "—")}
+                      <TableCell className="text-right text-xs tabular-nums" data-label="占額度">
+                        {c.cost_usd != null && share ? share(Number(c.cost_usd)) : (c.unit && c.unit !== "token" ? `${c.quantity ?? "?"} ${c.unit}` : "—")}
                       </TableCell>
                       <TableCell className="text-right font-mono text-xs text-muted-foreground" data-label="請求 ID">
                         <span className="min-w-0 break-all">{c.request_id}</span>

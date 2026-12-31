@@ -18,7 +18,7 @@ const PAGE = { input_per_1k: "0", output_per_1k: "0", price_unit: "page", price_
 
 const ROLES = { configured: true, install_default: null, models: { "azure/luna": { role: "everyday" } } };
 
-function show(body: unknown, slugs: string[]) {
+function show(body: unknown, slugs: string[], showPrice = true) {
   vi.spyOn(globalThis, "fetch").mockImplementation(
     async (input) => new Response(JSON.stringify(String(input).includes("model-roles") ? ROLES : body), { status: 200, headers: { "Content-Type": "application/json" } }),
   );
@@ -26,7 +26,7 @@ function show(body: unknown, slugs: string[]) {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <EstimateBasis />
       {slugs.map((s) => (
-        <ModelCost key={s} slug={s} price={s === "azure/ocr" ? PAGE : s === "azure/none" ? null : TOKENS} />
+        <ModelCost showPrice={showPrice} key={s} slug={s} price={s === "azure/ocr" ? PAGE : s === "azure/none" ? null : TOKENS} />
       ))}
     </QueryClientProvider>,
   );
@@ -47,6 +47,15 @@ it("lists the original price in USD and TWD", async () => {
   expect(screen.getByText("US$0.25（NT$8）")).toBeInTheDocument();
   expect(screen.getByText("US$15（NT$480）")).toBeInTheDocument();
   expect(screen.getByText("每百萬 token")).toBeInTheDocument();
+});
+
+it("keeps the price one tap away, and out of the list", async () => {
+  const { unmount } = show(DATA, ["azure/day"]);
+  expect((await screen.findByText("查看原價")).closest("details")).not.toHaveAttribute("open");
+  unmount();
+  show(DATA, ["azure/day"], false);
+  expect(await screen.findByText("使用速率：每天約 2%")).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/\$/);
 });
 
 it("without a quota yet shows prices and says when the percentage appears", async () => {
