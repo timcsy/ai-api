@@ -78,7 +78,7 @@ def test_the_model_can_only_point_at_lines_and_groups_that_exist() -> None:
     lines, _ = w.match_roster("amy a\nbob b", PEOPLE)
     body = json.dumps({"groups": [{"group": "學生", "lines": [1, 1, 9]}, {"group": "家長", "lines": [2]}], "questions": []})
     out = w.read_roster(body, lines, GROUPS)
-    assert out["groups"] == [{"group_id": "g1", "name": "學生", "members": [{"id": "m0", "email": "amy@school.edu"}]}]
+    assert out["groups"] == [{"group_id": "g1", "name": "學生", "members": [{"id": "m0", "email": "amy@school.edu", "display_name": None}]}]
     assert out["unplaced"] == ["bob b"]
     assert "家長" in out["questions"][0]
 

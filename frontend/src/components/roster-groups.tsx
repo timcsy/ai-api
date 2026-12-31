@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { fullName } from "@/lib/person";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -18,7 +19,7 @@ import { ApiError, api } from "@/lib/api-client";
 import { GROUPS_KEY, useWriter } from "@/lib/groups";
 
 interface Suggestion {
-  groups: { group_id: string; name: string; members: { id: string; email: string }[] }[];
+  groups: { group_id: string; name: string; members: { id: string; email: string; display_name?: string | null }[] }[];
   unplaced: string[];
   unknown: string[];
   questions: string[];
@@ -99,7 +100,7 @@ export function RosterGroups({ onClose }: { onClose: () => void }) {
                     {g.name}（{g.members.length} 人）
                   </span>
                   <span className="block max-h-32 overflow-y-auto break-all text-muted-foreground">
-                    {g.members.map((m) => m.email).join("、")}
+                    {g.members.map(fullName).join("、")}
                   </span>
                 </span>
               </label>

@@ -106,7 +106,7 @@ describe("groups", () => {
   it("removing one person shows the effect on that person only", async () => {
     const calls = serve({ "GET /admin/groups/g1": detail, "GET /admin/groups/g1/impact": impact });
     const user = show("/admin/group/g1");
-    await user.click(await screen.findByRole("button", { name: "移出 a@x" }));
+    await user.click(await screen.findByRole("button", { name: "移出 A（a@x）" }));
     const box = await screen.findByRole("alertdialog");
     expect(await within(box).findByText(/1 個人能用的模型會改變/)).toBeInTheDocument();
     await user.click(within(box).getByRole("button", { name: "移出" }));
@@ -139,7 +139,7 @@ describe("join rules", () => {
     expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
     await user.click(await screen.findByRole("button", { name: "甲組" }));
     expect(await screen.findByText(/有 3 人符合，1 人已經在群組，1 人曾被手動移出/)).toBeInTheDocument();
-    expect(screen.getByText("s1@x")).toBeInTheDocument();
+    expect(screen.getByText("S（s1@x）")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: /立刻讓這 1 人加入/ }));
     await user.click(screen.getByRole("button", { name: "儲存" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

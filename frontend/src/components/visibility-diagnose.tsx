@@ -2,6 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
+import { byName, fullName } from "@/lib/person";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,6 +24,7 @@ interface VisibilityResult {
 interface AdminMember {
   id: string;
   email: string;
+  display_name?: string | null;
   status: string;
 }
 
@@ -80,8 +82,8 @@ export function VisibilityDiagnose({ modelSlug, memberId, compact = false }: Pro
               <Select value={selectedMember} onValueChange={setSelectedMember}>
                 <SelectTrigger><SelectValue placeholder="選成員" /></SelectTrigger>
                 <SelectContent>
-                  {members.data?.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>{m.email}</SelectItem>
+                  {[...(members.data ?? [])].sort(byName).map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{fullName(m)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

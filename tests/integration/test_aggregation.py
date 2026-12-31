@@ -106,6 +106,13 @@ async def test_group_by_member(
     assert items["alice@x.com"]["call_count"] == 5
     assert items["bob@x.com"]["total_tokens"] == 60
     assert items["bob@x.com"]["call_count"] == 3
+    assert items["bob@x.com"]["email"] == "bob@x.com"
+    csv = await app_client.get(
+        f"/admin/usage.csv?group_by=member&from={from_}&to={to}", headers=admin_headers
+    )
+    header, *rows = csv.text.splitlines()
+    assert header.endswith(",email")
+    assert any(row.endswith(",bob@x.com") for row in rows)
 
 
 @pytest.mark.integration

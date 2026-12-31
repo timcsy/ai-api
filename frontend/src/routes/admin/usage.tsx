@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { PersonName } from "@/components/person-name";
 import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { type RangePreset, type TimeRange } from "@/lib/time-range";
 interface UsageItem {
   group_key: string;
   display_name: string | null;
+  email?: string;
   total_tokens: number;
   prompt_tokens: number;
   completion_tokens: number;
@@ -224,7 +226,7 @@ export function AdminUsagePage() {
                         to={groupBy === "member" ? `/admin/member/${it.group_key}` : `/admin/model/${it.group_key}`}
                         className="block max-w-[240px] truncate hover:underline"
                       >
-                        {it.display_name ?? it.group_key}
+                        <ItemName it={it} />
                       </Link>
                     </TableCell>
                     <Numbers it={it} tokens={tokens} total={total} />
@@ -247,6 +249,9 @@ export function AdminUsagePage() {
     </div>
   );
 }
+
+const ItemName = ({ it }: { it: UsageItem }) =>
+  it.email ? <PersonName person={{ email: it.email, display_name: it.display_name }} /> : (it.display_name ?? it.group_key);
 
 const cachedShare = (it: UsageItem) =>
   it.prompt_tokens > 0 ? `${Math.round((it.cached_tokens / it.prompt_tokens) * 100)}%` : "—";
@@ -323,7 +328,7 @@ function GroupRow({ item, tokens, fromIso, toIso }: {
                   <tbody>
                     {[...drill.data.members].sort((a, b) => b.total_cost_usd - a.total_cost_usd).map((m) => (
                       <tr key={m.group_key} className="border-t border-border/50">
-                        <td className="py-1">{m.display_name ?? m.group_key}</td>
+                        <td className="py-1"><ItemName it={m} /></td>
                         <td className="py-1 text-right">{format(m.total_cost_usd)}</td>
                         <td className="py-1 text-right">{m.call_count} 次</td>
                       </tr>

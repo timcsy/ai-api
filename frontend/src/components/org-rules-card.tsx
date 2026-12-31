@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import * as React from "react";
 
+import { fullName } from "@/lib/person";
 import { MoveMember } from "@/components/move-member";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -154,7 +155,7 @@ export function OrgRulesCard({ orgs }: { orgs: Organization[] }) {
               {suggestions.data.map((s) => (
                 <li key={s.member_id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <span className="min-w-0 break-all">
-                    {s.email}：{names.get(s.from_org_id)} → {names.get(s.to_org_id)}
+                    {fullName(s)}：{names.get(s.from_org_id)} → {names.get(s.to_org_id)}
                   </span>
                   <Button size="sm" variant="outline" onClick={() => setMoving(s)}>
                     看改變
@@ -166,7 +167,7 @@ export function OrgRulesCard({ orgs }: { orgs: Organization[] }) {
         )}
         {moving && (
           <MoveMember
-            member={{ id: moving.member_id, email: moving.email }}
+            member={{ id: moving.member_id, email: moving.email, display_name: moving.display_name }}
             to={{ id: moving.to_org_id, name: names.get(moving.to_org_id) ?? "" }}
             onClose={() => setMoving(null)}
           />

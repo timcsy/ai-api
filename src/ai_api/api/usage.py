@@ -66,6 +66,8 @@ def _serialize_items(items: list[Any]) -> list[dict[str, Any]]:
             "total_cost_usd": float(it.total_cost_usd),
             "call_count": it.call_count,
         }
+        if it.email is not None:
+            d["email"] = it.email
         if it.is_service_allocation is not None:
             d["is_service_allocation"] = it.is_service_allocation
         out.append(d)
@@ -139,6 +141,8 @@ async def get_usage_csv(
         ]
         if group_by == "allocation":
             headers.append("is_service_allocation")
+        if group_by == "member":
+            headers.append("email")
         writer.writerow(headers)
         # UTF-8 BOM so Excel opens nicely
         yield "﻿" + buf.getvalue()
@@ -158,6 +162,8 @@ async def get_usage_csv(
             ]
             if group_by == "allocation":
                 row.append(it.is_service_allocation)
+            if group_by == "member":
+                row.append(it.email)
             writer.writerow(row)
             yield buf.getvalue()
             buf.seek(0)

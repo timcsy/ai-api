@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { fullName } from "@/lib/person";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,7 +29,7 @@ export function MoveMember({
   to,
   onClose,
 }: {
-  member: { id: string; email: string };
+  member: { id: string; email: string; display_name?: string | null };
   to: { id: string; name: string };
   onClose: () => void;
 }) {
@@ -67,7 +68,7 @@ export function MoveMember({
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="break-words">換到「{to.name}」？</DialogTitle>
-          <DialogDescription className="break-all">{member.email}</DialogDescription>
+          <DialogDescription className="break-all">{fullName(member)}</DialogDescription>
         </DialogHeader>
         <div aria-live="polite" className="space-y-2 text-sm">
           {changes.isLoading && <p>正在計算會有哪些改變…</p>}

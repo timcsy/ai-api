@@ -134,7 +134,7 @@ async def test_a_roster_needs_consent_and_stays_a_suggestion(world: World, monke
     r = await b.post("/admin/groups/suggest", json={**body, "consent": True})
     assert r.status_code == 200, r.text
     assert r.json() == {
-        "groups": [{"group_id": gid, "name": "一班", "members": [{"id": amy, "email": "amy"}]}],
+        "groups": [{"group_id": gid, "name": "一班", "members": [{"id": amy, "email": "amy", "display_name": "amy"}]}],
         "unplaced": [], "unknown": ["zoe 一班"], "questions": []}
     sent = json.dumps(model.sent[0]["messages"], ensure_ascii=False)
     assert "zoe" not in sent and "not-listed" not in sent

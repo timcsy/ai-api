@@ -43,7 +43,7 @@ export interface Overview {
   spending: {
     days: number;
     total_usd: number;
-    people: { id: string; name: string; cost_usd: number; percent: number; service: boolean }[];
+    people: { id: string; name: string; email: string | null; cost_usd: number; percent: number; service: boolean }[];
     people_count: number;
     people_rest_usd: number;
     models: { slug: string; name: string; cost_usd: number; percent: number }[];

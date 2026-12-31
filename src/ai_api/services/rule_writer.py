@@ -161,7 +161,7 @@ def read_roster(
             {
                 "group_id": groups[name],
                 "name": name,
-                "members": [{"id": m.id, "email": m.email} for m in people.values()],
+                "members": [{"id": m.id, "email": m.email, "display_name": m.display_name} for m in people.values()],
             }
             for name, people in chosen.items()
         ],

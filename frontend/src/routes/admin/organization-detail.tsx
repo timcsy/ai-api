@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { fullName, matchesPerson } from "@/lib/person";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -113,10 +114,7 @@ function OrganizationPage({ url, id, platform }: { url: string; id: string; plat
               {o.admins.map((a) => (
                 <li key={a.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <span className="min-w-0 break-all">
-                    {a.display_name || a.email}
-                    {a.display_name && a.display_name !== a.email && (
-                      <span className="text-muted-foreground">（{a.email}）</span>
-                    )}
+                    {fullName(a)}
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => setAsk({ remove: a })}>
                     取消管理
@@ -230,13 +228,12 @@ function PickAdmin({
     queryKey: [...ORGS_KEY, org ?? "mine", "people"],
     queryFn: () => api(org ? `/admin/members?org_id=${org}` : "/admin/members"),
   });
-  const wanted = term.trim().toLowerCase();
   const shown = (people.data ?? []).filter(
     (p) =>
       !already.has(p.id) &&
       !p.is_temporary &&
       p.status === "active" &&
-      `${p.email} ${p.display_name ?? ""}`.toLowerCase().includes(wanted),
+      matchesPerson(p, term),
   );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -245,15 +242,12 @@ function PickAdmin({
           <DialogTitle>指定管理者</DialogTitle>
           <DialogDescription>只能選這個組織的成員；暫時帳號不能當管理者。</DialogDescription>
         </DialogHeader>
-        <Input aria-label="搜尋成員" placeholder="搜尋帳號或名稱" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <Input aria-label="搜尋成員" placeholder="搜尋名稱或 email" value={term} onChange={(e) => setTerm(e.target.value)} />
         <ul className="max-h-64 divide-y overflow-y-auto rounded-md border">
           {shown.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 p-2 text-sm">
               <span className="min-w-0 break-all">
-                {p.email}
-                {p.display_name && p.display_name !== p.email && (
-                  <span className="text-muted-foreground">（{p.display_name}）</span>
-                )}
+                {fullName(p)}
               </span>
               <Button size="sm" variant="outline" onClick={() => onPick(p.id)}>
                 指定

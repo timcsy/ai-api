@@ -6,6 +6,8 @@ import { useForm } from "react-hook-form";
 import { MoreHorizontal } from "lucide-react";
 import { z } from "zod";
 
+import { PersonName } from "@/components/person-name";
+import { byName, fullName, matchesPerson } from "@/lib/person";
 import { GroupPicker } from "@/components/group-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -64,6 +66,7 @@ interface MemberGroup {
 interface AdminMember {
   id: string;
   email: string;
+  display_name?: string | null;
   provider: string;
   status: string;
   is_admin: boolean;
@@ -263,9 +266,8 @@ export function AdminMembersPage() {
   }, [query.data]);
 
   const filtered = React.useMemo(() => {
-    const term = search.trim().toLowerCase();
     return (query.data ?? []).filter((m) => {
-      if (term && !m.email.toLowerCase().includes(term)) return false;
+      if (!matchesPerson(m, search)) return false;
       if (statusF !== "all" && m.status !== statusF) return false;
       if (providerF !== "all" && m.provider !== providerF) return false;
       if (groupF !== "all" && !(m.groups ?? []).some((g) => g.id === groupF)) return false;
@@ -285,7 +287,7 @@ export function AdminMembersPage() {
     };
     const recent = (m: AdminMember) => (sort === "name" ? 0 : (of(m)?.recent_usd ?? 0));
     return [...filtered].sort(
-      (a, b) => value[sort](b) - value[sort](a) || recent(b) - recent(a) || a.email.localeCompare(b.email),
+      (a, b) => value[sort](b) - value[sort](a) || recent(b) - recent(a) || byName(a, b),
     );
   }, [filtered, sort, money.data]);
 
@@ -331,7 +333,7 @@ export function AdminMembersPage() {
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="搜尋帳號 / email"
+          placeholder="搜尋名稱或 email"
           className="h-9 w-full sm:w-56"
         />
         <Select value={statusF} onValueChange={setStatusF}>
@@ -462,14 +464,14 @@ export function AdminMembersPage() {
               <TableRow key={m.id} data-state={selected.has(m.id) ? "selected" : undefined}>
                 <TableCell data-label="選取">
                   <Checkbox
-                    aria-label={`選取 ${m.email}`}
+                    aria-label={`選取 ${fullName(m)}`}
                     checked={selected.has(m.id)}
                     onCheckedChange={() => toggleOne(m.id)}
                   />
                 </TableCell>
                 <TableCell className="font-medium" data-label="成員">
-                  <Link to={`/admin/member/${m.id}`} className="block max-w-[180px] truncate text-primary hover:underline">
-                    {m.email}
+                  <Link to={`/admin/member/${m.id}`} className="block max-w-[220px] text-primary hover:underline">
+                    <PersonName person={m} />
                   </Link>
                   {orgNames && m.org_id && (
                     <span className="block text-xs font-normal text-muted-foreground">{orgNames[m.org_id]}</span>
@@ -562,13 +564,13 @@ export function AdminMembersPage() {
               {confirm?.kind === "delete" ? (
                 <div className="space-y-2">
                   <p>
-                    將刪除成員 <strong>{confirm.member.email}</strong>，並一併撤回並移除其
+                    將刪除成員 <strong>{fullName(confirm.member)}</strong>，並一併撤回並移除其
                     <strong>所有金鑰</strong>。
                   </p>
                   <p>該成員正在使用的金鑰會<strong>立即失效</strong>；過往<strong>用量紀錄會保留</strong>供稽核。此操作無法復原。</p>
                 </div>
               ) : (
-                <span>{confirm && `${confirm.member.email}：${CONFIRM[confirm.kind]}`}</span>
+                <span>{confirm && `${fullName(confirm.member)}：${CONFIRM[confirm.kind]}`}</span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

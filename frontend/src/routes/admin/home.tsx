@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
+import { PersonName } from "@/components/person-name";
 import { Meter } from "@/components/quota-meter";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -273,8 +274,8 @@ function Where({ s }: { s: Overview["spending"] }) {
             cost: x.cost_usd,
             name: (
               <Link to={`/admin/member/${x.id}`} className="hover:underline">
-                {x.name}
-                {x.service && "（固定服務）"}
+                {x.email ? <PersonName person={{ email: x.email, display_name: x.name }} /> : x.name}
+                {x.service && <span className="text-xs text-muted-foreground">固定服務</span>}
               </Link>
             ),
           }))}

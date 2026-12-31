@@ -54,7 +54,7 @@ describe("<AdminMembersPage /> filter + batch ops", () => {
     expect(await screen.findByText("alice@x.com")).toBeInTheDocument();
     expect(screen.getByText("bob@x.com")).toBeInTheDocument();
 
-    await user.type(screen.getByPlaceholderText(/搜尋帳號/), "alice");
+    await user.type(screen.getByPlaceholderText(/搜尋名稱/), "alice");
     await waitFor(() => expect(screen.queryByText("bob@x.com")).not.toBeInTheDocument());
     expect(screen.getByText("alice@x.com")).toBeInTheDocument();
   });

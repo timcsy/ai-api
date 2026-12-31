@@ -2,6 +2,8 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { PersonName } from "@/components/person-name";
+import { fullName, matchesPerson } from "@/lib/person";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -226,8 +228,7 @@ export function AdminGroupDetailPage() {
           <Table className="responsive-table">
             <TableHeader>
               <TableRow>
-                <TableHead>帳號</TableHead>
-                <TableHead>名稱</TableHead>
+                <TableHead>成員</TableHead>
                 <TableHead>如何加入</TableHead>
                 <TableHead className="text-right">操作</TableHead>
               </TableRow>
@@ -235,14 +236,11 @@ export function AdminGroupDetailPage() {
             <TableBody>
               {g.members.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell data-label="帳號">
-                    <Link to={`/admin/member/${m.id}`} className="break-all text-primary hover:underline">
-                      {m.email}
+                  <TableCell data-label="成員">
+                    <Link to={`/admin/member/${m.id}`} className="block max-w-[260px] text-primary hover:underline">
+                      <PersonName person={m} />
                     </Link>
-                  </TableCell>
-                  <TableCell data-label="名稱">
-                    {m.display_name}
-                    {m.is_manager && <Badge className="ml-2">管理者</Badge>}
+                    {m.is_manager && <Badge className="mt-1">管理者</Badge>}
                   </TableCell>
                   <TableCell data-label="如何加入">{JOINED_BY[m.source] ?? m.source}</TableCell>
                   <TableCell data-label="操作" className="text-right">
@@ -250,12 +248,12 @@ export function AdminGroupDetailPage() {
                       variant="ghost"
                       size="sm"
                       disabled={manager.isPending}
-                      aria-label={`${m.is_manager ? "取消" : "設為"}管理者 ${m.email}`}
+                      aria-label={`${m.is_manager ? "取消" : "設為"}管理者 ${fullName(m)}`}
                       onClick={() => manager.mutate({ person: m, on: !m.is_manager })}
                     >
                       {m.is_manager ? "取消管理者" : "設為管理者"}
                     </Button>
-                    <Button variant="ghost" size="sm" aria-label={`移出 ${m.email}`} onClick={() => setLeaving(m)}>
+                    <Button variant="ghost" size="sm" aria-label={`移出 ${fullName(m)}`} onClick={() => setLeaving(m)}>
                       移出
                     </Button>
                   </TableCell>
@@ -288,7 +286,7 @@ export function AdminGroupDetailPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {leaving ? `把 ${leaving.email} 移出「${g.name}」？` : `刪除「${g.name}」？`}
+              {leaving ? `把 ${fullName(leaving)} 移出「${g.name}」？` : `刪除「${g.name}」？`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {leaving
@@ -330,7 +328,7 @@ function Effects({ loading, failed, people }: { loading: boolean; failed: boolea
       <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
         {people.map((p) => (
           <li key={p.member_id} className="break-all">
-            {p.email}
+            {fullName(p)}
             {p.loses.length > 0 && <>：不能再用 {p.loses.join("、")}</>}
             {p.gains.length > 0 && <>：變成可以用 {p.gains.join("、")}</>}
           </li>
@@ -528,12 +526,11 @@ function AddPeople({
       onClose();
     },
   });
-  const wanted = term.trim().toLowerCase();
   const shown = (people.data ?? []).filter(
     (p) =>
       !inside.has(p.id) &&
       p.status === "active" &&
-      `${p.email} ${p.display_name ?? ""}`.toLowerCase().includes(wanted),
+      matchesPerson(p, term),
   );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -542,7 +539,7 @@ function AddPeople({
           <DialogTitle>加入成員</DialogTitle>
           <DialogDescription>已經在群組裡的人不會列出來。</DialogDescription>
         </DialogHeader>
-        <Input aria-label="搜尋成員" placeholder="搜尋帳號或名稱" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <Input aria-label="搜尋成員" placeholder="搜尋名稱或 email" value={term} onChange={(e) => setTerm(e.target.value)} />
         <div className="max-h-64 overflow-y-auto rounded-md border">
           {shown.map((p) => (
             <label key={p.id} className="flex cursor-pointer items-center gap-2 p-2 text-sm hover:bg-muted">
@@ -556,10 +553,7 @@ function AddPeople({
                 }}
               />
               <span className="min-w-0 break-all">
-                {p.email}
-                {p.display_name && p.display_name !== p.email && (
-                  <span className="text-muted-foreground">（{p.display_name}）</span>
-                )}
+                {fullName(p)}
               </span>
             </label>
           ))}

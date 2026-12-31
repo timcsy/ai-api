@@ -36,6 +36,7 @@ class UsageItem:
     # Phase 11: Responses API token breakdown (subsets of prompt/completion).
     reasoning_tokens: int = 0
     cached_tokens: int = 0
+    email: str | None = None  # only when the item is a person
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,7 @@ async def aggregate_usage(
             UsageItem(
                 group_key=r[0],
                 display_name=r[2] or r[1],
+                email=r[1],
                 total_tokens=int(r[3] or 0),
                 prompt_tokens=int(r[4] or 0),
                 completion_tokens=int(r[5] or 0),
@@ -325,6 +327,7 @@ async def aggregate_usage_for_group_members(
         UsageItem(
             group_key=r[0],
             display_name=r[2] or r[1],
+            email=r[1],
             total_tokens=int(r[3] or 0),
             prompt_tokens=int(r[4] or 0),
             completion_tokens=int(r[5] or 0),

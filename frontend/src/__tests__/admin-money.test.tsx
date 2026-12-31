@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
@@ -26,7 +26,7 @@ const OVERVIEW = {
   refused_7d: { people: 4, calls: 9 },
   spending: {
     days: 30, total_usd: 100,
-    people: [{ id: "m1", name: "amy@x", cost_usd: 60, percent: 60, service: false }], people_count: 8, people_rest_usd: 40,
+    people: [{ id: "m1", name: "Amy Lin", email: "amy@x", cost_usd: 60, percent: 60, service: false }], people_count: 8, people_rest_usd: 40,
     models: [{ slug: "azure/terra", name: "Terra", cost_usd: 70, percent: 70 }], models_count: 3, models_rest_usd: 30,
     payers: { personal_usd: 85, group_usd: 10, service_usd: 5, removed_usd: 0 },
   },
@@ -146,4 +146,29 @@ it("usage leads with money; tokens only on request", async () => {
   expect(screen.queryByText("1,000")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "看 token 明細" }));
   expect(screen.getByText("1,000")).toBeInTheDocument();
+});
+
+it("home, usage and members name a person the same way, and either half can be searched", async () => {
+  const amy = { ...person("m1"), email: "amy@x", display_name: "Amy Lin" };
+  const answers = {
+    "GET /admin/overview": OVERVIEW,
+    "GET /admin/members": [amy, person("quiet")],
+    "GET /admin/members/money": MONEY,
+    "GET /admin/usage": { items: [{
+      group_key: "m1", display_name: "Amy Lin", email: "amy@x", prompt_tokens: 1, completion_tokens: 1, cached_tokens: 0,
+      reasoning_tokens: 0, total_tokens: 2, total_cost_usd: 1, call_count: 1,
+    }] },
+  };
+  for (const page of [<AdminHomePage />, <AdminUsagePage />, <AdminMembersPage />]) {
+    cleanup();
+    show(page, answers);
+    expect(await screen.findByRole("link", { name: "Amy Lin amy@x" })).toHaveAttribute("href", "/admin/member/m1");
+  }
+  const box = screen.getByPlaceholderText("搜尋名稱或 email");
+  for (const term of ["amy l", "amy@"]) {
+    await userEvent.clear(box);
+    await userEvent.type(box, term);
+    await waitFor(() => expect(screen.queryByText("quiet@x")).not.toBeInTheDocument());
+    expect(screen.getByText("Amy Lin")).toBeInTheDocument();
+  }
 });

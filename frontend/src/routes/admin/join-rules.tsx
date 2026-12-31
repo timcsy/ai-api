@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { fullName } from "@/lib/person";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -385,7 +386,7 @@ function PreviewResult({
           </label>
           <ul className="max-h-32 overflow-y-auto break-all text-muted-foreground">
             {data.members.map((m) => (
-              <li key={m.id}>{m.email}</li>
+              <li key={m.id}>{fullName(m)}</li>
             ))}
           </ul>
         </>

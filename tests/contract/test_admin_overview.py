@@ -117,6 +117,7 @@ async def test_money_not_tokens_decides_the_order_and_everything_adds_up(world: 
     s = (await world.overview())["spending"]
     assert s["total_usd"] == 12
     assert [p["name"] for p in s["people"]][:2] == ["bob@example.com", "ann@example.com"]
+    assert s["people"][0]["email"] == "bob@example.com"
     assert len(s["people"]) == 5
     assert s["people_count"] == 8
     assert sum(p["cost_usd"] for p in s["people"]) + s["people_rest_usd"] == pytest.approx(12)

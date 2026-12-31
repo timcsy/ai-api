@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { PersonName } from "@/components/person-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,7 @@ import { statusLabel } from "@/lib/status-label";
 interface AdminMember {
   id: string;
   email: string;
+  display_name?: string | null;
   provider: string;
   status: string;
   is_admin: boolean;
@@ -114,7 +116,7 @@ export function AdminMemberDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl"><h1>{member.email}</h1></CardTitle>
+          <CardTitle className="text-xl"><h1><PersonName person={member} /></h1></CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">

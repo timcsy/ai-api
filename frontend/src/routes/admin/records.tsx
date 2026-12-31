@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
+import { byName, fullName } from "@/lib/person";
 import { useMoney } from "@/contexts/money";
 import { PerCallScatter, type CallPoint } from "@/components/per-call-scatter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +23,7 @@ interface Rec extends CallPoint {
   completion_tokens?: number | null;
   error_message?: string | null;
 }
-interface AdminMember { id: string; email: string }
+interface AdminMember { id: string; email: string; display_name?: string | null }
 
 const fmtInt = new Intl.NumberFormat("zh-TW");
 
@@ -72,7 +73,7 @@ export function AdminRecordsPage() {
             <SelectTrigger className="mt-1"><SelectValue placeholder="全部" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部成員</SelectItem>
-              {members.data?.map((m) => <SelectItem key={m.id} value={m.id}>{m.email}</SelectItem>)}
+              {[...(members.data ?? [])].sort(byName).map((m) => <SelectItem key={m.id} value={m.id}>{fullName(m)}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

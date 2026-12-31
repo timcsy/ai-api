@@ -49,7 +49,7 @@ async def _spending(db: AsyncSession, by_person: dict[str | None, Spent]) -> dic
             per_model[slug] += cost
     who = sorted(((m, s) for m, s in by_person.items() if m), key=lambda x: -x[1].total)
     top = who[:TOP]
-    names = await _names(db, {m for m, _ in top})
+    who_is = await people.by_ids(db, {m for m, _ in top})
     known = {m.slug: m.display_name for m in await model_catalog.every(db)}
     models = sorted(per_model.items(), key=lambda x: -x[1])[:TOP]
     gone = by_person.get(None, Spent())
@@ -61,7 +61,8 @@ async def _spending(db: AsyncSession, by_person: dict[str | None, Spent]) -> dic
         "days": DAYS,
         "total_usd": float(total),
         "people": [
-            {"id": m, "name": names.get(m, "（已移除）"), "cost_usd": float(s.total),
+            {"id": m, "name": (p.display_name or p.email) if (p := who_is.get(m)) else "（已移除）",
+             "email": p.email if p else None, "cost_usd": float(s.total),
              "percent": _share(s.total, total), "service": s.service > s.personal + s.group}
             for m, s in top
         ],
