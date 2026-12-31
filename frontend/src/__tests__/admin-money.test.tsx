@@ -40,7 +40,7 @@ const person = (id: string) => ({
   created_at: "2026-01-01T00:00:00Z", groups: [],
 });
 const MONEY = {
-  enforced: true, starts_on: null, base_usd: 5,
+  base_usd: 5,
   members: { quiet: money({ percent: 95 }), heavy: money({ month_usd: 9, group_usd: 4, service_usd: 4 }) },
 };
 

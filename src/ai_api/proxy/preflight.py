@@ -30,12 +30,6 @@ from ai_api.services.provider_credentials import (
     ProviderUnavailableError,
     ResolvedCredential,
 )
-from ai_api.services.quota import (
-    current_month_cost,
-    current_month_usage,
-    is_over_cost_quota,
-    is_over_quota,
-)
 
 
 @dataclass
@@ -218,36 +212,7 @@ async def _check_entry(
             "allocation_paused", "allocation is paused", 403, allocation
         )
 
-    # Monthly token quota. Steps aside once the personal budget is enforced: limits
-    # belong to the person, not to each model (history/017).
-    if allocation.quota_tokens_per_month is not None and not await budget_gate.governs(
-        session, allocation
-    ):
-        usage = await current_month_usage(session, allocation.id)
-        if is_over_quota(allocation, usage):
-            return PreflightRejection(
-                "quota_exceeded",
-                f"模型 {canonical_model} 本月的額度已用完"
-                f"（{usage:,}／{allocation.quota_tokens_per_month:,} tokens），下個月恢復。{_SWITCH}",
-                403,
-                allocation,
-            )
-
-    # Monthly cost quota (Phase 33): cross-unit USD spend cap, governs every endpoint
-    # (token + non-token) via the cost common denominator. Independent of the token
-    # cap — either one trips. Unpriced calls accrue 0, so they aren't governed here.
-    if allocation.quota_cost_usd_per_month is not None:
-        spent = await current_month_cost(session, allocation.id)
-        if is_over_cost_quota(allocation, spent):
-            return PreflightRejection(
-                "cost_quota_exceeded",
-                f"模型 {canonical_model} 本月的花費上限已用完"
-                f"（${spent:.2f}／${allocation.quota_cost_usd_per_month:.2f}），下個月恢復。{_SWITCH}",
-                403,
-                allocation,
-            )
-
-    # Annual budget (spec 060). Off unless an admin switched it on.
+    # What this person may still use, all models together.
     budget_message = await budget_gate.check(session, allocation, canonical_model)
     if budget_message is not None:
         return PreflightRejection("budget_limited", budget_message, 403, allocation)

@@ -42,6 +42,7 @@ interface Config {
   topup_max_count: number;
   topup_pool_percent: number;
   member_daily_cap_usd: number | null;
+  fallback_quota_usd: number | null;
 }
 
 interface Overview {
@@ -89,6 +90,8 @@ interface BudgetResp {
   days: BudgetDay[];
   topups: { id: string; email: string; display_name: string | null; amount_usd: number; purpose: string; created_at: string }[];
   unpriced_models: string[];
+  /** Used while the field is blank. */
+  fallback_quota_usd: number;
 }
 
 const STATE: Record<State, { label: string; text: string; variant: "secondary" | "default" | "destructive" }> = {
@@ -158,7 +161,7 @@ function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; 
             {o.exhausted && <li>年度總額已經用完{enforce && "，目前所有模型都暫停"}。</li>}
             <li>
               本月每人的額度是 {format(o.quota_usd ?? 0)}，所有模型都算在內。
-              {enforce ? "" : "如果正式啟用，"}預計用完額度、其他模型會暫停的有 {o.would_affect} 人。
+              {enforce ? "" : "如果啟用年度預算，"}預計用完額度、其他模型會暫停的有 {o.would_affect} 人。
             </li>
             {o.planned_quota_usd !== null && o.quota_usd !== null && o.planned_quota_usd < o.quota_usd && (
               <li>
@@ -179,11 +182,11 @@ function OverviewCard({ o, preview, enforce }: { o: Overview; preview: boolean; 
 // Text fields stay text while typing; converted once on preview / save.
 const PLAIN = ["twd_per_usd", "reserve_percent", "borrow_percent", "topup_max_count", "topup_pool_percent"] as const;
 // Blank means "work it out from usage".
-const AUTO = ["member_daily_alert_usd", "advanced_allowance_usd", "topup_max_usd", "member_daily_cap_usd"] as const;
+const AUTO = ["member_daily_alert_usd", "advanced_allowance_usd", "topup_max_usd", "member_daily_cap_usd", "fallback_quota_usd"] as const;
 type TextKey = "total_amount" | (typeof PLAIN)[number] | (typeof AUTO)[number];
 type Form = Omit<Config, TextKey | "month_weights"> & Record<TextKey, string> & { month_weights: string[] };
 
-const text = (n: number | null) => (n === null ? "" : String(n));
+const text = (n: number | null | undefined) => (n == null ? "" : String(n));
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
 
 function toForm(c: Config): Form {
@@ -364,12 +367,16 @@ auto("member_daily_alert_usd", shown?.alert_threshold_usd, "還要達到本人�
             <div className="flex items-start gap-2">
               <Switch id="b-enforce" checked={form.enforce} onCheckedChange={(v) => set({ enforce: v })} />
               <div>
-                <Label htmlFor="b-enforce">正式啟用（開始限制用量）</Label>
+                <Label htmlFor="b-enforce">啟用年度預算</Label>
                 <p className="text-xs text-muted-foreground">
-                  關閉時只計算。開啟後約一分鐘生效，隨時可以關掉。額度用完後主力模型照常可用，只受年度總額與每日安全上限限制。
-                  給固定服務用的金鑰不受個人額度限制。關閉時會改回舊的規則：每人每個模型各有一個 token 上限，畫面上不再顯示。
+                  開啟：每人每月額度依年度總額計算。關閉或不在預算期間：每人每月用下面的固定上限。約一分鐘生效，隨時可以改。
+                  兩種都是所有模型一起算，用完後主力模型照常可用；給固定服務用的金鑰不受個人額度限制。
                 </p>
               </div>
+            </div>
+            <div className="sm:max-w-xs">
+              {field("fallback_quota_usd", "沒有年度預算時，每人每月上限（美元）", "text",
+                `空白＝US$${data.fallback_quota_usd}。`)}
             </div>
             {form.enforce && data.unpriced_models.length > 0 && (
               <p className="break-words text-sm text-amber-700">
@@ -424,7 +431,7 @@ export function AdminBudgetPage() {
         <p className="mt-2 text-sm text-muted-foreground">
           {q.data?.config?.enforce
             ? "已正式啟用：狀態每小時更新一次，年度用完到開始暫停最多差一小時。"
-            : "目前只計算與提醒，不會限制任何人。"}
+            : "目前沒有啟用年度預算，每人每月用固定上限。"}
           花費只包含經過這個系統的用量。
         </p>
       </div>

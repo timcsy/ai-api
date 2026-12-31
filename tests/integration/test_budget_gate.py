@@ -55,13 +55,36 @@ async def _quota(member_id: str) -> dict[str, Any]:
         return await budget_gate.quota(s, member_id)
 
 
-async def test_switched_off_never_limits(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
+async def test_without_an_annual_budget_each_person_has_a_fixed_quota(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
+    """Off, over or never set: the budget's own state is ignored, one person's limit is not."""
     ids = await _setup(app_client, admin_headers, make_member, **{**ON, "enforce": False})
-    await _calls(ids[f"{A}:azure/big"], "azure/big", [(NOW - timedelta(hours=1), 999)])
     await _day(state="saving", exhausted=True)
+    await _calls(ids[f"{A}:azure/big"], "azure/big", [(NOW - timedelta(hours=1), 29)])
     assert await _try(ids, A, "azure/big") is None
-    q = await _quota(ids[A])  # still shown, as a reminder only
-    assert (q["status"], q["enforced"], q["percent"], q["topup"]) == ("counting", False, 19980, None)
+    await _calls(ids[f"{A}:azure/day"], "azure/day", [(NOW - timedelta(hours=1), 1)])
+    msg = await _try(ids, A, "azure/big")
+    assert msg and "本月的額度已用完" in msg and "Day" in msg
+    assert await _try(ids, A, "azure/day") is None and await _try(ids, B, "azure/big") is None
+    q = await _quota(ids[A])
+    assert (q["status"], q["percent"], q["topup"]) == ("counting", 100, {"max_percent": 100, "left": 2})
+    await _topup(ids[A], 3)  # nothing is shared, so nobody else's pool can be empty
+    assert await _try(ids, A, "azure/big") is None
+
+    async def change(**values: Any) -> None:
+        async with get_sessionmaker()() as s:
+            await s.execute(update(BudgetConfig).values(**values))
+            await s.commit()
+        budget_gate.reset_cache()
+
+    await change(fallback_quota_usd=Decimal(10))
+    assert await _try(ids, A, "azure/big") is not None
+    await change(enforce=True, end_date=date(2026, 3, 19), fallback_quota_usd=None)  # over since yesterday
+    assert await _try(ids, A, "azure/big") is None
+    async with get_sessionmaker()() as s:
+        await s.execute(delete(BudgetConfig))
+        await s.commit()
+    budget_gate.reset_cache()
+    assert (await _quota(ids[A]))["percent"] == 90  # 30 of 30 + 3
 
 
 async def test_quota_counts_every_model_then_everyday_still_works(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
@@ -159,34 +182,22 @@ async def test_preflight_uses_it(app_client: AsyncClient, admin_headers: dict[st
     assert isinstance(await go(), PreflightSuccess)
 
 
-async def test_personal_budget_replaces_old_per_model_token_quota(
-    app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any
-) -> None:
-    """Limits belong to the person, not to each model: nobody should have to ask an
-    admin to raise one model's token quota. An explicit USD cap still applies."""
-    ids = await _setup(app_client, admin_headers, make_member, **ON)
+@pytest.mark.parametrize("enforce", [True, False])
+async def test_old_limits_per_model_no_longer_count(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any, enforce: bool) -> None:
+    """The numbers stay in the database; nothing reads them, for people or for services."""
+    ids = await _setup(app_client, admin_headers, make_member, **{**ON, "enforce": enforce})
     await _day()
     r = await app_client.post(
         "/admin/allocations", headers=admin_headers, json={"member_id": ids[B], "resource_model": "azure/big"})
     alloc_id, token = r.json()["id"], r.json()["token"]
-
-    async def go(enforce: bool, **values: Any) -> Any:
+    for service in (False, True):
         async with get_sessionmaker()() as s:
-            await s.execute(update(BudgetConfig).values(enforce=enforce))
-            await s.execute(update(Allocation).where(Allocation.id == alloc_id).values(**values))
+            await s.execute(update(Allocation).where(Allocation.id == alloc_id).values(
+                quota_tokens_per_month=0, quota_cost_usd_per_month=Decimal(0), is_service_allocation=service))
             await s.commit()
-        budget_gate.reset_cache()
         async with get_sessionmaker()() as s:
-            return await run_preflight(s, settings=get_settings(), token=token, requested_model="azure/big")
-
-    off = await go(False, quota_tokens_per_month=0)
-    assert isinstance(off, PreflightRejection) and off.code == "quota_exceeded"
-    assert "額度" in off.message and "/model" in off.message
-    assert isinstance(await go(True, quota_tokens_per_month=0), PreflightSuccess)
-    service = await go(True, is_service_allocation=True)  # exempt from the budget, so it keeps its quota
-    assert isinstance(service, PreflightRejection) and service.code == "quota_exceeded"
-    capped = await go(True, is_service_allocation=False, quota_cost_usd_per_month=Decimal(0))
-    assert isinstance(capped, PreflightRejection) and capped.code == "cost_quota_exceeded"
+            got = await run_preflight(s, settings=get_settings(), token=token, requested_model="azure/big")
+        assert isinstance(got, PreflightSuccess), got
 
 
 async def _month_quota(day: date) -> Decimal:
@@ -236,7 +247,7 @@ async def test_a_tiny_budget_still_gives_a_quota_above_zero(app_client: AsyncCli
 async def test_quota_status(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **ON)
     q = await _quota(ids[A])  # no hourly result this month yet: unknown, never a made-up number
-    assert (q["status"], q["percent"], q["starts_on"]) == ("not_started", None, None)
+    assert (q["status"], q["percent"]) == ("not_started", None)
     await _day(state="saving")
     q = await _quota(ids[A])
     assert (q["status"], q["percent"], q["topup"]) == ("saving", 0, None)
@@ -248,7 +259,7 @@ async def test_quota_status(app_client: AsyncClient, admin_headers: dict[str, st
     assert (await _quota(ids[A]))["percent"] == 120 and await _try(ids, A, "azure/big") is not None
     monkeypatch.setattr(spending, "utcnow", lambda: NOW - timedelta(days=30))
     q = await _quota(ids[A])
-    assert (q["status"], q["percent"], q["starts_on"]) == ("not_started", None, "2026-03-01")
+    assert (q["status"], q["percent"]) == ("counting", 20)  # before the budget starts: the fixed quota
 
 
 # --- top-ups ---
@@ -302,15 +313,6 @@ async def test_topup_pool_is_shared_and_safe_under_concurrency(app_client: Async
         assert len((await s.execute(select(BudgetTopup))).scalars().all()) == 1
 
 
-async def test_topup_needs_enforcement(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
-    ids = await _setup(app_client, admin_headers, make_member, **{**ON, "enforce": False})
-    await _day()
-    with pytest.raises(budget_gate.TopupUnavailableError):
-        await _topup(ids[A], 1)
-    async with get_sessionmaker()() as s:
-        assert (await spending.member_spending(s, ids[A]))["quota"]["topup"] is None
-
-
 async def test_admin_sees_topups_members_see_only_their_own(app_client: AsyncClient, admin_headers: dict[str, str], make_member: Any) -> None:
     ids = await _setup(app_client, admin_headers, make_member, **ON)
     await _day()
@@ -321,7 +323,7 @@ async def test_admin_sees_topups_members_see_only_their_own(app_client: AsyncCli
         mine = (await spending.member_spending(s, ids[A]))["quota"]
         other = (await spending.member_spending(s, ids[B]))["quota"]
     assert mine == {
-        "status": "counting", "percent": 0, "enforced": True, "resets_on": "2026-04-01", "starts_on": None,
+        "status": "counting", "percent": 0, "resets_on": "2026-04-01",
         "topup": {"max_percent": 100, "left": 1},
         "sources": [{"kind": "personal", "name": None, "percent": 0, "expires_on": "2026-04-01", "note": None}],
     }

@@ -19,7 +19,7 @@ BODY = {
     "start_date": "2026-01-01", "end_date": "2026-12-31", "month_weights": [100] * 12,
     "reserve_percent": 0, "borrow_percent": 0, "member_daily_alert_usd": None,
     "member_alerts_enabled": True,
-    "enforce": False, "advanced_allowance_usd": None, "topup_max_usd": None, "topup_max_count": 2,
+    "enforce": False, "fallback_quota_usd": None, "advanced_allowance_usd": None, "topup_max_usd": None, "topup_max_count": 2,
     "topup_pool_percent": 15, "member_daily_cap_usd": None,
 }
 

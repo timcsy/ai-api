@@ -184,7 +184,7 @@ describe("running a group", () => {
 describe("one percentage for every source", () => {
   const group = { kind: "group" as const, name: "寒假研習", percent: 40, expires_on: "2027-01-20T09:00:00Z", note: null };
   const personal = { kind: "personal" as const, name: null, percent: 10, expires_on: "2027-01-01", note: null };
-  const q: Quota = { status: "counting", percent: 20, enforced: true, resets_on: "2027-01-01", starts_on: null, topup: null };
+  const q: Quota = { status: "counting", percent: 20, resets_on: "2027-01-01", topup: null };
   const bar = (over: Partial<Quota>) =>
     render(
       <QueryClientProvider client={new QueryClient()}>

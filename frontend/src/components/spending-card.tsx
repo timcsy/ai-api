@@ -23,7 +23,7 @@ interface Spending {
 }
 
 /** Spec 059: today's spending is far above this member's usual. Shown only today. */
-function UnusualSpending({ alert, limited }: { alert: NonNullable<Spending["alert"]>; limited: boolean }) {
+function UnusualSpending({ alert }: { alert: NonNullable<Spending["alert"]> }) {
   const m = alert.suggested_model;
   const why: Record<string, string> = {
     expensive_model:
@@ -40,7 +40,7 @@ function UnusualSpending({ alert, limited }: { alert: NonNullable<Spending["aler
   return (
     <Alert>
       <AlertDescription className="space-y-1">
-        <p className="font-medium">{fast ? "今天有一段時間用得很快。" : "今天用得比平常多。"}{!limited && "你仍可照常使用。"}</p>
+        <p className="font-medium">{fast ? "今天有一段時間用得很快。" : "今天用得比平常多。"}</p>
         <ul className="list-disc space-y-1 pl-5">
           {lines.map((l) => (
             <li key={l}>{l}</li>
@@ -68,7 +68,7 @@ export function SpendingCard() {
         <CardDescription>只有你和管理員看得到</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {s.alert && <UnusualSpending alert={s.alert} limited={s.quota.enforced} />}
+        {s.alert && <UnusualSpending alert={s.alert} />}
         {s.slowed && (
           <Alert>
             <AlertDescription>

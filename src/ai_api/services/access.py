@@ -217,12 +217,8 @@ class AccessService:
             status=AllocationStatus.active,
             created_at=datetime.now(UTC),
             created_by="first-use",
-            # A temporary account is limited by its groups' money, and must not take a
-            # part of the monthly token pool: no quota, and left out of rebalancing.
-            quota_tokens_per_month=None if member.is_temporary else model.self_service_default_quota,
             origin=AllocationOrigin.self_service,
             is_service_allocation=False,
-            quota_locked=member.is_temporary,
         )
         self._s.add(entry)
         await self._s.flush()

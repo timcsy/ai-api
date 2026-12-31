@@ -138,7 +138,6 @@ def _to_dict(m: ModelCatalog, price: dict[str, str] | None = None) -> dict[str, 
         "denied_groups": list(m.denied_groups or []),
         "org_ids": list(m.org_ids or []),
         "self_service_enabled": m.self_service_enabled,
-        "self_service_default_quota": m.self_service_default_quota,
         "litellm_sync": m.litellm_sync,  # Phase 23 provenance or null
         "provider_credential_id": m.provider_credential_id,  # pinned resource or null
         "role": m.role,  # everyday | advanced | null (not classified)

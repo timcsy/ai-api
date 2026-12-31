@@ -57,9 +57,11 @@ async def test_no_usage_is_zero_not_error(app_client: AsyncClient, admin_headers
     assert b == {
         "today_usd": 0.0, "month_usd": 0.0, "month_start": "2026-03-01T00:00:00+08:00",
         "has_unpriced": False, "models": [], "alert": None, "slowed": False, "twd_per_usd": None,
-        "quota": {"status": "not_started", "percent": None, "enforced": False,
-                  "resets_on": "2026-04-01", "starts_on": None, "topup": None, "sources": []},
-        "quota_usd": None, "outlook": None,
+        "quota": {"status": "counting", "percent": 0, "resets_on": "2026-04-01",
+                  "topup": {"max_percent": 100, "left": 2},
+                  "sources": [{"kind": "personal", "name": None, "percent": 0,
+                               "expires_on": "2026-04-01", "note": None}]},
+        "quota_usd": 30, "outlook": None,
     }
 
 

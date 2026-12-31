@@ -73,8 +73,6 @@ services/members.py CredentialAllocation
 services/members.py SpendingAlert
 services/model_access.py Member
 services/oauth.py Allocation
-services/quota.py Allocation
-services/quota.py CallRecord
 services/records.py Allocation
 services/records.py Credential
 services/records.py Member

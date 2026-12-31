@@ -166,8 +166,6 @@ async def money(db: AsyncSession) -> dict[str, Any]:
             "last_used_at": pricing._aware(r.last_used_at).isoformat() if r.last_used_at else None,
         }
     return {
-        "enforced": quotas.enforced,
-        "starts_on": quotas.starts_on.isoformat() if quotas.starts_on else None,
         "base_usd": float(quotas.base) if quotas.base else None,
         "members": out,
     }

@@ -9,7 +9,7 @@ beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-
 afterEach(() => vi.restoreAllMocks());
 
 const BASE: Quota = {
-  status: "counting", percent: 38, enforced: true, resets_on: "2027-02-01", starts_on: null,
+  status: "counting", percent: 38, resets_on: "2027-02-01",
   topup: { max_percent: 50, left: 2 },
 };
 const show = (q: Partial<Quota>, outlook: Outlook | null = null) =>
@@ -51,22 +51,11 @@ it("says today rather than zero days", () => {
   expect(screen.getByText(/大約 01\/01（今天）用完/)).toBeInTheDocument();
 });
 
-it("says it is only a reminder while limits are off, even above 100%", () => {
-  show({ enforced: false, percent: 130, topup: null });
-  expect(screen.getByText("0%")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
-  expect(screen.getByText(/目前只提醒，不會停用/)).toBeInTheDocument();
-  expect(screen.queryByRole("button")).toBeNull();
-});
-
-it("says when it starts instead of a made-up percentage or an amount", () => {
-  const { unmount } = show({ status: "not_started", percent: null, enforced: false, starts_on: "2027-01-01", topup: null });
+it("says when it is not worked out yet instead of a made-up percentage or an amount", () => {
+  show({ status: "not_started", percent: null, topup: null });
   expect(document.body.textContent).not.toMatch(/\$/);
-  expect(screen.getByText(/2027 年 1 月 1 日開始/)).toBeInTheDocument();
+  expect(screen.getByText(/還在計算/)).toBeInTheDocument();
   expect(screen.queryByRole("progressbar")).toBeNull();
-  unmount();
-  show({ status: "not_started", percent: null, enforced: false, topup: null });
-  expect(screen.getByText(/額度還沒開始計算/)).toBeInTheDocument();
 });
 
 it("explains why other models are paused", () => {

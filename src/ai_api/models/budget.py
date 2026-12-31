@@ -49,6 +49,8 @@ class BudgetConfig(Base):
     topup_max_count: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     topup_pool_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
     member_daily_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    # Per person and month while no budget is in force. NULL → the built-in amount.
+    fallback_quota_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
 
     __table_args__ = (CheckConstraint("id = 1", name="ck_budget_config_singleton"),)
 

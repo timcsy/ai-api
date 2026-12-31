@@ -73,6 +73,7 @@ class ModelCatalog(Base):
 
     # Phase 6: self-service allocation
     self_service_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Unused, like Allocation.quota_tokens_per_month.
     self_service_default_quota: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     # Phase 23: LiteLLM registry provenance — {base_model_key, imported_version,

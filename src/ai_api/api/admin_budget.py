@@ -36,6 +36,7 @@ class BudgetIn(BaseModel):
     topup_max_count: int = Field(default=2, ge=0, le=20)
     topup_pool_percent: int = Field(default=15, ge=0, le=100)
     member_daily_cap_usd: float | None = Field(default=None, gt=0, lt=1e6)
+    fallback_quota_usd: float | None = Field(default=None, gt=0, lt=1e6)
 
     @model_validator(mode="after")
     def _check(self) -> BudgetIn:
@@ -85,6 +86,7 @@ async def _full(db: AsyncSession) -> dict[str, Any]:
         "overview": await budget.overview(db, cfg) if cfg else None,
         "days": await budget.recent_days(db),
         "topups": await budget_gate.month_topups(db),
+        "fallback_quota_usd": float(budget_gate.FALLBACK_QUOTA),
         "unpriced_models": await budget_gate.unpriced_models(db),
     }
 
@@ -138,4 +140,5 @@ async def delete_budget(db: AsyncSession = Depends(get_db_session)) -> Response:
         await db.delete(cfg)
         await _audit(db, {"removed": True})
         await db.commit()
+        budget_gate.reset_cache()
     return Response(status_code=204)

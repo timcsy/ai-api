@@ -41,7 +41,7 @@ async def _model(w: World, *, default: bool = True) -> None:
         "suggested_price": {"input_per_1k": "0.001", "output_per_1k": "0.01"}})
     assert r.status_code == 201, r.text
     r = await w.c.patch("/admin/catalog/models/azure/day/self-service", headers=w.admin,
-                        json={"enabled": True, "default_quota": 100000})
+                        json={"enabled": True})
     assert r.status_code == 200, r.text
     if default:
         r = await w.c.patch("/admin/catalog/models/azure/day/role", headers=w.admin,

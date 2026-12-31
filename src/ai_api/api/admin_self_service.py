@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import get_db_session, require_admin_token
@@ -24,17 +24,12 @@ def _err(code: str, message: str) -> dict[str, Any]:
 
 class SelfServiceUpdate(BaseModel):
     enabled: bool
-    # Stored in a BIGINT column; cap well below BIGINT max so a pathological value
-    # 422s cleanly instead of erroring at the DB. 1e15 tokens is effectively unlimited.
-    # Only counts while the budget is not enforced; left out → unchanged (spec 071).
-    default_quota: int | None = Field(default=None, gt=0, le=1_000_000_000_000_000)
 
 
 def _config(m: ModelCatalog) -> dict[str, Any]:
     return {
         "slug": m.slug,
         "self_service_enabled": m.self_service_enabled,
-        "self_service_default_quota": m.self_service_default_quota,
     }
 
 
@@ -47,13 +42,7 @@ async def patch_self_service(
     m = await session.get(ModelCatalog, slug)
     if m is None:
         raise HTTPException(status_code=404, detail=_err("not_found", "model not found"))
-    if payload.enabled:
-        m.self_service_enabled = True
-        if payload.default_quota is not None:
-            m.self_service_default_quota = payload.default_quota
-    else:
-        m.self_service_enabled = False
-        # keep the stored quota so re-enabling pre-fills; not required
+    m.self_service_enabled = payload.enabled
     await session.flush()
     await audit_record(
         session,

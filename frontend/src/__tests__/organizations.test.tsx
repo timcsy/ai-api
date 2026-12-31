@@ -38,7 +38,7 @@ function show(path: string, me: object, orgs: object[], replies: Record<string, 
   const calls: Call[] = [];
   const all: Record<string, unknown> = {
     "GET /me": me, "GET /me/exchange-rate": { twd_per_usd: 32 }, "GET /admin/organizations": orgs,
-    "GET /admin/members/money": { enforced: false, starts_on: null, base_usd: null, members: {} },
+    "GET /admin/members/money": { base_usd: null, members: {} },
     "GET /admin/members/p1/money": { models: [], sources: [], extras: [], exceptions: [] }, "GET /admin/members/p2/money": { models: [], sources: [], extras: [], exceptions: [] },
     "GET /admin/members": PEOPLE, "GET /admin/groups": GROUPS, "GET /admin/catalog/models": [], ...replies,
   };

@@ -21,21 +21,17 @@ def _month_day(iso: str) -> str:
     return f"{int(iso[5:7])} 月 {int(iso[8:10])} 日"
 
 
-def _money(usd: float, rate: float | None) -> str:
-    return f"NT${usd * rate:,.0f}" if rate else f"US${usd:,.2f}"
-
-
 def _headline(s: dict[str, Any]) -> str:
     q = s["quota"]
     if q["percent"] is None:
-        return f"本月花費約 {_money(s['month_usd'], s['twd_per_usd'])}"
-    return f"本月已用 {q['percent']}%"
+        return "本月額度計算中"
+    return f"本月已用 {q['percent']}%"  # the bar under it, in programs already installed, fills up
 
 
 def _detail(q: dict[str, Any]) -> str:
     status, resets = q["status"], _month_day(q["resets_on"])
     if status == "not_started":
-        return f"每月額度從 {_month_day(q['starts_on'])}開始計算。" if q["starts_on"] else "目前沒有限制。"
+        return "最晚一小時內會顯示還剩幾 %。"
     if status == "exhausted":
         return "年度預算已用完，所有模型都暫停。請向管理員詢問何時恢復。"
     if status == "saving":
@@ -48,9 +44,8 @@ def _detail(q: dict[str, Any]) -> str:
         return "所有模型都已停止。需要繼續使用請找主辦人。"
     sources = q["sources"]
     if sources and all(x["kind"] == "group" for x in sources):
-        return "用完後所有模型都會停止。" if q["enforced"] else "目前只提醒，不會停用任何模型。"
-    after = "用完後主力模型照常可用。" if q["enforced"] else "目前只提醒，不會停用任何模型。"
-    return f"{resets}重新計算。{after}"
+        return "用完後所有模型都會停止。"
+    return f"{resets}重新計算。用完後主力模型照常可用。"
 
 
 def notices(s: dict[str, Any], expires_at: datetime | None, now: datetime) -> list[dict[str, str]]:

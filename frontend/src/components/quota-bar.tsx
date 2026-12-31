@@ -11,9 +11,7 @@ import { cn } from "@/lib/utils";
 export interface Quota {
   status: "not_started" | "counting" | "saving" | "exhausted" | "stopped" | "org_saving" | "org_stopped";
   percent: number | null;
-  enforced: boolean;
   resets_on: string;
-  starts_on: string | null;
   topup: { max_percent: number; left: number } | null;
   /** In the order they are used. */
   sources?: QuotaSource[];
@@ -48,9 +46,8 @@ function dayAhead(iso: string): string {
   const days = Math.round((Date.parse(iso) - Date.parse(today)) / 86_400_000);
   return `${iso.slice(5, 7)}/${iso.slice(8, 10)}（${days <= 0 ? "今天" : `${days} 日後`}）`;
 }
-const fullDate = (iso: string) => `${iso.slice(0, 4)} 年 ${monthDay(iso)}`;
 
-const onlyGroups = (q: Quota) => !!q.sources?.length && q.enforced && q.sources.every((s) => s.kind === "group");
+const onlyGroups = (q: Quota) => !!q.sources?.length && q.sources.every((s) => s.kind === "group");
 
 function afterwards(q: Quota): string {
   if (q.status === "exhausted") return "年度預算已用完，所有模型都暫停。請向管理員詢問何時恢復。";
@@ -61,7 +58,6 @@ function afterwards(q: Quota): string {
   if (q.status === "org_saving") return "你所屬組織的年度額度已用完，目前只能使用主力模型。";
   if (q.status === "stopped") return "所有模型都已停止。需要繼續使用請找主辦人。";
   if (onlyGroups(q)) return "用完後所有模型都會停止。";
-  if (!q.enforced) return "目前只提醒，不會停用任何模型。";
   return "用完後主力模型照常可用，其他模型可以自己加額，或等下個月。";
 }
 
@@ -89,9 +85,7 @@ export function QuotaBar({ quota: q, outlook }: { quota: Quota; outlook?: Outloo
   if (q.percent === null) {
     return (
       <p className="text-sm text-muted-foreground">
-        {q.starts_on
-          ? `每月額度從 ${fullDate(q.starts_on)}開始計算，之後這裡會顯示還剩幾 %。`
-          : "每月額度還沒開始計算，目前沒有限制。"}
+        本月額度還在計算，最晚一小時內會顯示還剩幾 %。
       </p>
     );
   }
@@ -99,7 +93,7 @@ export function QuotaBar({ quota: q, outlook }: { quota: Quota; outlook?: Outloo
   const sources = q.sources ?? [];
   const monthly = sources.length === 0 ? q.status !== "stopped" : sources.some((s) => s.kind === "personal");
   const nearly = q.percent >= NEARLY || !!outlook?.runs_out_on;
-  const explain = nearly || q.status !== "counting" || !q.enforced || onlyGroups(q);
+  const explain = nearly || q.status !== "counting" || onlyGroups(q);
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">

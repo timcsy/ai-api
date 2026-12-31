@@ -22,7 +22,7 @@ const BODY = {
   month_usd: 6.13,
   month_start: "2026-12-01T00:00:00+08:00",
   twd_per_usd: 32,
-  quota: { status: "counting", percent: 38, enforced: false, resets_on: "2027-01-01", starts_on: null, topup: null },
+  quota: { status: "counting", percent: 38, resets_on: "2027-01-01", topup: null },
   has_unpriced: false,
   models: [
     { model: "azure/big", display_name: "Big", cost_usd: 5, percent: 82, call_count: 40 },

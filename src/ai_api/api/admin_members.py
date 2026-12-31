@@ -1,7 +1,6 @@
 """Admin member management endpoints."""
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -72,8 +71,6 @@ class BulkGroupsRequest(BaseModel):
 class BulkAllocateRequest(BaseModel):
     member_ids: list[str]
     resource_model: str
-    quota_tokens_per_month: int | None = None
-    quota_cost_usd_per_month: Decimal | None = None
 
 
 def _member_admin(m: Member) -> dict[str, Any]:
@@ -527,8 +524,6 @@ async def bulk_allocate(
                 await AllocationService(s).create(
                     member_id=mid,
                     resource_model=payload.resource_model,
-                    quota_tokens_per_month=payload.quota_tokens_per_month,
-                    quota_cost_usd_per_month=payload.quota_cost_usd_per_month,
                     created_by=acting,
                 )
                 await s.commit()

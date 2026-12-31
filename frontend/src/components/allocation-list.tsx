@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { ApiError, api } from "@/lib/api-client";
 import { statusLabel } from "@/lib/status-label";
@@ -22,8 +21,6 @@ interface Allocation {
   status: string;
   created_at: string;
   revoked_at: string | null;
-  quota_cost_usd_per_month?: string | null;
-  cost_used_this_month?: string | null;
 }
 
 /**
@@ -104,20 +101,6 @@ export function AllocationList() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
-                  {a.status === "active" && a.quota_cost_usd_per_month != null && (() => {
-                    const used = Number(a.cost_used_this_month ?? 0);
-                    const cap = Number(a.quota_cost_usd_per_month);
-                    const near = cap > 0 && used / cap >= 0.8;
-                    return (
-                      <div className="space-y-1">
-                        <div className={near ? "text-destructive" : "text-foreground"}>
-                          本月已用這個模型上限的 {cap > 0 ? Math.round((used / cap) * 100) : 0}%
-                          {near && "（接近上限）"}
-                        </div>
-                        <Progress value={cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0} />
-                      </div>
-                    );
-                  })()}
                   <div>建立於 {new Date(a.created_at).toLocaleString("zh-TW")}</div>
                 </CardContent>
               </Card>

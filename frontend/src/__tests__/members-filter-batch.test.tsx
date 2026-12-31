@@ -25,7 +25,7 @@ function mockFetch(handler?: (url: string, init?: RequestInit) => Response | und
     const method = (init?.method ?? "GET").toUpperCase();
     const custom = handler?.(url, init);
     if (custom) return custom;
-    if (url.endsWith("/admin/members/money")) return json(200, { enforced: false, starts_on: null, base_usd: null, members: {} });
+    if (url.endsWith("/admin/members/money")) return json(200, { base_usd: null, members: {} });
     if (url.endsWith("/admin/members") && method === "GET") return json(200, MEMBERS);
     if (url.endsWith("/admin/groups")) return json(200, [{ id: "g3", name: "三年級", active: true, member_count: 0 }]);
     return json(200, {});

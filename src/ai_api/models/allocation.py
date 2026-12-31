@@ -56,13 +56,8 @@ class Allocation(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Phase 3a
-    # BigInteger: monthly token quotas can legitimately exceed INT4's ~2.1e9
-    # (e.g. a 10e9 self-service default). Postgres INT4 would overflow → 500.
+    # Unused since limits belong to the person only (history/022); kept, not read.
     quota_tokens_per_month: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    # Phase 33 (046): per-allocation monthly SPEND cap (USD). NULL ⇒ no cost cap.
-    # Governs all endpoints via the cost (USD) common denominator — token + non-token
-    # (page/image/second/minute/character). Independent hard cap.
     quota_cost_usd_per_month: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)
     is_service_allocation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Phase 3c

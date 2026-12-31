@@ -66,8 +66,6 @@ export interface MemberMoney {
 }
 
 export interface MembersMoney {
-  enforced: boolean;
-  starts_on: string | null;
   base_usd: number | null;
   members: Record<string, MemberMoney>;
 }

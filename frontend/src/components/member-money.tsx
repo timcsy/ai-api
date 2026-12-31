@@ -138,18 +138,16 @@ export function MemberMoneyCard({ memberId }: { memberId: string }) {
                 個人額度用了 {m.percent}%：{format(m.personal_usd)}／{format(m.quota_usd)}
               </span>
               <span className="text-muted-foreground">
-                {!all.enforced
-                  ? "目前只計算，不會擋人"
-                  : (m.percent ?? 0) >= 100
-                    ? "已用完，只能用主力模型"
-                    : `剩 ${format(m.quota_usd - m.personal_usd)}`}
+                {(m.percent ?? 0) >= 100
+                  ? "已用完，只能用主力模型"
+                  : `剩 ${format(m.quota_usd - m.personal_usd)}`}
               </span>
             </div>
             <Meter percent={m.percent ?? 0} label="個人額度已用" />
           </div>
         ) : (
           <p className="text-muted-foreground">
-            {all.starts_on ? `個人額度從 ${all.starts_on} 開始計算。` : "這個人沒有個人額度。"}
+            這個人沒有個人額度。
             本月已花 {format(m?.month_usd ?? 0)}。
           </p>
         )}

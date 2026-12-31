@@ -86,8 +86,6 @@ def _outcome_for_code(code: str) -> CallOutcome:
         "provider_not_allowed": CallOutcome.rejected_provider,
         "allocation_quarantined": CallOutcome.rejected_quarantined,
         "allocation_paused": CallOutcome.rejected_paused,
-        "quota_exceeded": CallOutcome.rejected_quota_exceeded,
-        "cost_quota_exceeded": CallOutcome.rejected_cost_quota_exceeded,
         "budget_limited": CallOutcome.rejected_budget,
         "too_fast": CallOutcome.rejected_too_fast,
         "model_forbidden": CallOutcome.rejected_model_forbidden,

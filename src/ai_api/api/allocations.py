@@ -1,7 +1,6 @@
 """Allocation admin endpoints."""
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -46,8 +45,6 @@ def _to_out(a: Any, display_name: str | None = None) -> AllocationOut:
         created_by=a.created_by,
         note=a.note,
         token_prefix=_repr_token_prefix(a),
-        quota_tokens_per_month=a.quota_tokens_per_month,
-        quota_cost_usd_per_month=a.quota_cost_usd_per_month,
         is_service_allocation=a.is_service_allocation,
     )
 
@@ -68,7 +65,6 @@ async def create_allocation(
             subject=payload.subject,
             resource_model=payload.resource_model,
             note=payload.note,
-            quota_cost_usd_per_month=payload.quota_cost_usd_per_month,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -206,13 +202,11 @@ async def patch_allocation(
     session: AsyncSession = Depends(get_db_session),
 ) -> AllocationOut:
     """Update mutable allocation fields. Accepts:
-    - quota_tokens_per_month (int | null) — null = unlimited
-    - quota_cost_usd_per_month (number | null) — null = no cost cap (Phase 33)
     - is_service_allocation (bool)
     - note (str)
     """
 
-    allowed = {"quota_tokens_per_month", "quota_cost_usd_per_month", "is_service_allocation", "note"}
+    allowed = {"is_service_allocation", "note"}
     unknown = set(payload.keys()) - allowed
     if unknown:
         raise HTTPException(
@@ -226,38 +220,6 @@ async def patch_allocation(
             status_code=404,
             detail={"error": {"code": "not_found", "message": "allocation not found"}},
         )
-    if "quota_tokens_per_month" in payload:
-        v = payload["quota_tokens_per_month"]
-        if v is not None and (not isinstance(v, int) or v < 0):
-            raise HTTPException(
-                status_code=400,
-                detail={"error": {"code": "bad_request", "message": "quota_tokens_per_month must be int >= 0 or null"}},
-            )
-        allocation.quota_tokens_per_month = v
-    if "quota_cost_usd_per_month" in payload:
-        cv = payload["quota_cost_usd_per_month"]
-        if cv is not None:
-            try:
-                cv = Decimal(str(cv))
-            except (ArithmeticError, ValueError, TypeError):
-                cv = Decimal(-1)
-            if cv < 0:
-                raise HTTPException(
-                    status_code=400,
-                    detail={"error": {"code": "bad_request",
-                                      "message": "quota_cost_usd_per_month must be a number >= 0 or null"}},
-                )
-        allocation.quota_cost_usd_per_month = cv
-        # FR-008: cost-cap changes are audited (the only quota change with an audit
-        # event; token-cap edits historically have none).
-        await audit.record(
-            session,
-            event_type=AuditEventType.allocation_cost_quota_updated,
-            actor_type=ActorType.admin,
-            target_type="allocation",
-            target_id=allocation.id,
-            details={"quota_cost_usd_per_month": str(cv) if cv is not None else None},
-        )
     if "is_service_allocation" in payload:
         allocation.is_service_allocation = bool(payload["is_service_allocation"])
     if "note" in payload:
@@ -269,12 +231,6 @@ async def patch_allocation(
 class BulkAllocationActionRequest(BaseModel):
     allocation_ids: list[str]
     action: str  # pause | resume | revoke | unquarantine
-
-
-class BulkAllocationQuotaRequest(BaseModel):
-    allocation_ids: list[str]
-    quota_tokens_per_month: int | None = None
-    quota_cost_usd_per_month: Decimal | None = None
 
 
 @router.post("/allocations/bulk-action")
@@ -340,66 +296,6 @@ async def bulk_allocation_action(payload: BulkAllocationActionRequest) -> dict[s
             reason = "internal"
         results.append({"allocation_id": aid, "status": "failed", "reason": reason})
         failed += 1
-    return {"changed": changed, "failed": failed, "results": results}
-
-
-@router.post("/allocations/bulk-quota")
-async def bulk_allocation_quota(payload: BulkAllocationQuotaRequest) -> dict[str, Any]:
-    """Batch-set monthly quota (tokens and/or USD cost cap) across allocations.
-    Pass a value to set it; omit a field to leave it unchanged on each item."""
-    if not payload.allocation_ids:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "bad_request", "message": "allocation_ids must not be empty"}},
-        )
-    fields = payload.model_dump(exclude_unset=True)
-    set_tokens = "quota_tokens_per_month" in fields
-    set_cost = "quota_cost_usd_per_month" in fields
-    if not set_tokens and not set_cost:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "bad_request",
-                              "message": "provide quota_tokens_per_month and/or quota_cost_usd_per_month"}},
-        )
-    if set_tokens and payload.quota_tokens_per_month is not None and payload.quota_tokens_per_month < 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "bad_request", "message": "quota_tokens_per_month must be >= 0 or null"}},
-        )
-    if set_cost and payload.quota_cost_usd_per_month is not None and payload.quota_cost_usd_per_month < 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": {"code": "bad_request", "message": "quota_cost_usd_per_month must be >= 0 or null"}},
-        )
-    from ai_api.db import get_sessionmaker
-
-    sm = get_sessionmaker()
-    results: list[dict[str, Any]] = []
-    changed = failed = 0
-    for aid in payload.allocation_ids:
-        try:
-            async with sm() as s:
-                a = await AllocationService(s).get(aid)
-                if a is None:
-                    results.append({"allocation_id": aid, "status": "failed", "reason": "not_found"})
-                    failed += 1
-                    continue
-                if set_tokens:
-                    a.quota_tokens_per_month = payload.quota_tokens_per_month
-                if set_cost:
-                    a.quota_cost_usd_per_month = payload.quota_cost_usd_per_month
-                    await audit.record(
-                        s, event_type=AuditEventType.allocation_cost_quota_updated,
-                        actor_type=ActorType.admin, target_type="allocation", target_id=a.id,
-                        details={"quota_cost_usd_per_month":
-                                 str(payload.quota_cost_usd_per_month) if payload.quota_cost_usd_per_month is not None else None},
-                    )
-                await s.commit()
-            results.append({"allocation_id": aid, "status": "changed", "reason": None})
-            changed += 1
-        except Exception:
-            results.append({"allocation_id": aid, "status": "failed", "reason": "internal"})
-            failed += 1
     return {"changed": changed, "failed": failed, "results": results}
 
 

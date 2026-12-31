@@ -209,18 +209,17 @@ async def test_an_admin_gives_more_and_takes_it_back(world: World) -> None:
     assert (await world.person("ann"))["quota_usd"] == 10
 
 
-async def test_extra_needs_a_running_quota(world: World) -> None:
+async def test_before_the_budget_starts_the_fixed_quota_counts(world: World) -> None:
     async with get_sessionmaker()() as s:
         cfg = await s.get(BudgetConfig, 1)
         assert cfg is not None
         cfg.start_date = date.today() + timedelta(days=10)
         await s.commit()
-    r = await world.c.post(f"/admin/members/{world.of['ann']['member_id']}/extra",
-                           headers=world.h, json={"amount_usd": 10, "note": ""})
-    assert r.status_code == 409
+    ann = world.of["ann"]["member_id"]
+    r = await world.c.post(f"/admin/members/{ann}/extra", headers=world.h, json={"amount_usd": 10, "note": ""})
+    assert r.status_code < 300, r.text
     money = await world.get("/admin/members/money")
-    assert money["starts_on"]
-    assert money["members"].get(world.of["ann"]["member_id"], {}).get("percent") is None
+    assert (money["base_usd"], money["members"][ann]["quota_usd"]) == (30, 40)
 
 
 async def test_a_model_opens_only_after_it_answered(world: World) -> None:

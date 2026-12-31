@@ -83,8 +83,8 @@ async def test_no_key_or_an_old_one(app_client: AsyncClient, admin_headers: dict
 
 
 def _spending(**over: Any) -> dict[str, Any]:
-    quota = {"status": "counting", "percent": 10, "enforced": True, "resets_on": "2027-01-01",
-             "starts_on": None, "sources": [], **over.pop("quota", {})}
+    quota = {"status": "counting", "percent": 10, "resets_on": "2027-01-01",
+             "sources": [], **over.pop("quota", {})}
     return {"month_start": "2026-12-01T00:00:00+08:00", "month_usd": 1.0, "twd_per_usd": 32.0,
             "slowed": False, "alert": None, "quota": quota, **over}
 

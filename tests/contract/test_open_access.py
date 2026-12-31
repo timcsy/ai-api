@@ -116,15 +116,6 @@ async def test_existing_key_reaches_an_open_model_it_was_never_given(app_client:
     assert sorted(a.resource_model for a in rows) == [A, B]
 
 
-async def test_first_use_gets_the_same_quota_as_claiming_did(app_client: AsyncClient) -> None:
-    await _seed(quota_b=500)
-    _m, token, _ = await _member_key(A)
-    assert (await _call(app_client, token, B)).status_code == 200  # 600 tokens used
-    r = await _call(app_client, token, B)
-    assert r.status_code == 403
-    assert r.json()["error"]["code"] == "quota_exceeded"
-
-
 @pytest.mark.parametrize("seed", [{"open_b": False}, {"groups_b": ["staff"]}])
 async def test_model_not_open_to_the_member_stays_hidden(app_client: AsyncClient, seed: dict[str, Any]) -> None:
     await _seed(**seed)

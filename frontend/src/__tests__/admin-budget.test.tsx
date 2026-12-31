@@ -9,7 +9,7 @@ const SUGGESTED = {
   total_amount: null, currency: "TWD", twd_per_usd: 32, start_date: "2026-01-01", end_date: "2026-12-31",
   month_weights: [100, 60, 100, 100, 100, 100, 50, 50, 100, 100, 100, 100],
   reserve_percent: 10, borrow_percent: 20, member_daily_alert_usd: null, member_alerts_enabled: true,
-  enforce: false, advanced_allowance_usd: null, topup_max_usd: null, topup_max_count: 2, topup_pool_percent: 15, member_daily_cap_usd: null,
+  enforce: false, advanced_allowance_usd: null, topup_max_usd: null, topup_max_count: 2, topup_pool_percent: 15, member_daily_cap_usd: null, fallback_quota_usd: null,
 };
 const OVERVIEW = {
   phase: "active", state: "tight", total_usd: 1200, spent_usd: 300, reserve_usd: 120, month_allotment_usd: 100,
@@ -22,7 +22,7 @@ let current: unknown;
 
 beforeEach(() => {
   sent = [];
-  current = { config: null, suggested: SUGGESTED, overview: null, days: [], topups: [], unpriced_models: [] };
+  current = { config: null, suggested: SUGGESTED, overview: null, days: [], topups: [], fallback_quota_usd: 30, unpriced_models: [] };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -31,7 +31,7 @@ beforeEach(() => {
       sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : {} });
       body = url.endsWith("/preview")
         ? OVERVIEW
-        : { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], unpriced_models: [] };
+        : { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], fallback_quota_usd: 30, unpriced_models: [] };
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
   });
@@ -53,7 +53,7 @@ it("unset: only three fields to fill, no state shown", async () => {
   expect(screen.getByLabelText("開始日")).toHaveValue("2026-01-01");
   expect(screen.queryByText("偏緊")).toBeNull();
   expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
-  expect(screen.getByText(/不會限制任何人/)).toBeInTheDocument();
+  expect(screen.getByText(/每人每月用固定上限/)).toBeInTheDocument();
 });
 
 it("preview shows the result without saving", async () => {
@@ -90,7 +90,7 @@ it("saves, then shows state, forecast and how many would be affected", async () 
 
 it("explains missing setup and too little data", async () => {
   current = {
-    config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [], topups: [], unpriced_models: [],
+    config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [], topups: [], fallback_quota_usd: 30, unpriced_models: [],
     overview: { ...OVERVIEW, state: "ample", month_forecast_usd: null, runs_out_on: null, enough_data: false, everyday_configured: false, unpriced_calls: 4 },
   };
   show();
@@ -104,15 +104,15 @@ it("turning it on is explicit, warns about unpriced models, and shows top-ups", 
   current = {
     config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [], overview: OVERVIEW,
     topups: [{ id: "t1", email: "w@x.com", display_name: "王老師", amount_usd: 4, purpose: "科展資料分析", created_at: "2026-03-01T00:00:00Z" }],
-    unpriced_models: ["azure/new-model"],
+    fallback_quota_usd: 30, unpriced_models: ["azure/new-model"],
   };
   show();
-  const sw = await screen.findByRole("switch", { name: /正式啟用/ });
+  const sw = await screen.findByRole("switch", { name: /啟用年度預算/ });
   expect(sw).not.toBeChecked();
   expect(screen.getByText("科展資料分析")).toBeInTheDocument();
   expect(screen.queryByText(/azure\/new-model/)).toBeNull();
   fireEvent.click(sw);
-  expect(screen.getByText(/關閉時會改回舊的規則/)).toBeInTheDocument();
+  expect(screen.getByText(/關閉或不在預算期間/)).toBeInTheDocument();
   expect(screen.getByText(/azure\/new-model/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "儲存" }));
   await waitFor(() => expect(sent).toHaveLength(1));
@@ -120,7 +120,7 @@ it("turning it on is explicit, warns about unpriced models, and shows top-ups", 
 });
 
 it("says a lower quota waits for next month", async () => {
-  current = { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], unpriced_models: [] };
+  current = { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], fallback_quota_usd: 30, unpriced_models: [] };
   show();
   expect(await screen.findByText(/本月每人的額度是 US\$12\.00/)).toBeInTheDocument();
   expect(screen.getByText(/應該是 US\$8\.00.*下個月 1 日/)).toBeInTheDocument();
@@ -129,10 +129,18 @@ it("says a lower quota waits for next month", async () => {
 it("asks for no amount or dates when the suppliers have them", async () => {
   current = {
     config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [],
-    unpriced_models: [], total_from_suppliers: true, period_from_suppliers: true,
+    fallback_quota_usd: 30, unpriced_models: [], total_from_suppliers: true, period_from_suppliers: true,
   };
   show();
   expect(await screen.findByText(/總額與起訖日來自/)).toBeInTheDocument();
   for (const name of ["年度總額", "幣別", "開始日", "結束日"]) expect(screen.queryByLabelText(name)).toBeNull();
   expect(screen.getByRole("button", { name: "儲存" })).toBeEnabled();
+});
+
+it("without an annual budget there is one fixed limit per person, never per model", async () => {
+  current = { config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [], fallback_quota_usd: 30, unpriced_models: [] };
+  show();
+  expect(await screen.findByLabelText("沒有年度預算時，每人每月上限（美元）")).toBeInTheDocument();
+  expect(screen.getByText("空白＝US$30。")).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/每個模型各有/);
 });

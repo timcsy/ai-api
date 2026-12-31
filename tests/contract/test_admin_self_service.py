@@ -27,31 +27,16 @@ async def _seed_model(slug: str = "azure/ss-model") -> None:
 
 
 @pytest.mark.asyncio
-async def test_enable_with_quota(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
+async def test_enable(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
     await _seed_model()
     r = await app_client.patch(
         "/admin/catalog/models/azure/ss-model/self-service",
         headers=admin_headers,
-        json={"enabled": True, "default_quota": 50000},
+        json={"enabled": True},
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["self_service_enabled"] is True
-    assert body["self_service_default_quota"] == 50000
-
-
-@pytest.mark.asyncio
-async def test_enable_without_quota_keeps_the_stored_one(
-    app_client: AsyncClient, admin_headers: dict[str, str]
-) -> None:
-    await _seed_model("azure/ss-noquota")
-    url = "/admin/catalog/models/azure/ss-noquota/self-service"
-    await app_client.patch(url, headers=admin_headers, json={"enabled": True, "default_quota": 700})
-    r = await app_client.patch(url, headers=admin_headers, json={"enabled": True})
-    assert r.status_code == 200
-    assert r.json()["self_service_default_quota"] == 700
-    r = await app_client.patch(url, headers=admin_headers, json={"enabled": True, "default_quota": 0})
-    assert r.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -59,7 +44,7 @@ async def test_disable(app_client: AsyncClient, admin_headers: dict[str, str]) -
     await _seed_model("azure/ss-disable")
     await app_client.patch(
         "/admin/catalog/models/azure/ss-disable/self-service",
-        headers=admin_headers, json={"enabled": True, "default_quota": 100},
+        headers=admin_headers, json={"enabled": True},
     )
     r = await app_client.patch(
         "/admin/catalog/models/azure/ss-disable/self-service",

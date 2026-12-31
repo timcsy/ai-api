@@ -128,8 +128,7 @@ async def test_bulk_allocate_grants_then_skips(app_client: AsyncClient, admin_he
     b = await _new_member(app_client, admin_headers, "al-b@x.com")
     r = await app_client.post(
         "/admin/members/bulk-allocate", headers=admin_headers,
-        json={"member_ids": [a, b], "resource_model": "azure/gpt-4o-mini",
-              "quota_tokens_per_month": 1000000},
+        json={"member_ids": [a, b], "resource_model": "azure/gpt-4o-mini"},
     )
     assert r.status_code == 200, r.text
     assert r.json()["granted"] == 2 and r.json()["skipped"] == 0

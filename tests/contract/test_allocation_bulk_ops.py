@@ -94,35 +94,9 @@ async def test_bulk_action_invalid_action(app_client: AsyncClient, admin_headers
 
 
 @pytest.mark.asyncio
-async def test_bulk_quota_sets_tokens(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
-    m = await _member(app_client, admin_headers, "bq-1@x.com")
-    a1 = await _alloc(app_client, admin_headers, m, "azure/gpt-4o-mini")
-    a2 = await _alloc(app_client, admin_headers, m, "azure/gpt-4o")
-    r = await app_client.post(
-        "/admin/allocations/bulk-quota", headers=admin_headers,
-        json={"allocation_ids": [a1, a2], "quota_tokens_per_month": 5_000_000},
-    )
-    assert r.status_code == 200, r.text
-    assert r.json()["changed"] == 2
-    rows = {a["id"]: a for a in (await app_client.get("/admin/allocations", headers=admin_headers)).json()}
-    assert rows[a1]["quota_tokens_per_month"] == 5_000_000
-    assert rows[a2]["quota_tokens_per_month"] == 5_000_000
-
-
-@pytest.mark.asyncio
-async def test_bulk_quota_requires_a_field(app_client: AsyncClient, admin_headers: dict[str, str]) -> None:
-    r = await app_client.post(
-        "/admin/allocations/bulk-quota", headers=admin_headers,
-        json={"allocation_ids": ["x"]},
-    )
-    assert r.status_code == 400
-
-
-@pytest.mark.asyncio
 async def test_bulk_allocation_endpoints_require_admin(app_client: AsyncClient) -> None:
     for path, body in (
         ("bulk-action", {"allocation_ids": ["x"], "action": "pause"}),
-        ("bulk-quota", {"allocation_ids": ["x"], "quota_tokens_per_month": 1}),
     ):
         r = await app_client.post(f"/admin/allocations/{path}", json=body)
         assert r.status_code in (401, 403), f"{path}: {r.status_code}"

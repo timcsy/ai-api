@@ -317,11 +317,9 @@ export function AdminMembersPage() {
 
       {money.data && (
         <p className="text-sm text-muted-foreground">
-          {money.data.starts_on
-            ? `個人額度從 ${money.data.starts_on} 開始計算。`
-            : money.data.base_usd === null
-              ? "還沒有設定年度預算，所以沒有個人額度。"
-              : `每人每月額度 ${format(money.data.base_usd)}，所有模型合計。${money.data.enforced ? "用完後仍可用主力模型。" : "目前只計算，不會擋人。"}`}{" "}
+          {money.data.base_usd === null
+            ? "本月額度還在計算，最晚一小時內會顯示。"
+            : `每人每月額度 ${format(money.data.base_usd)}，所有模型合計，用完後仍可用主力模型。`}{" "}
           <Link to="/admin/observability/budget" className="underline">
             額度設定
           </Link>

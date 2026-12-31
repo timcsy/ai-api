@@ -78,7 +78,7 @@ async def test_or_everything_stops(http: Client) -> None:
         assert msg and "組織" in msg
         assert await _try(ids, B, model) is None
     q = await _quota(ids[A])
-    assert (q["status"], q["percent"], q["enforced"]) == ("org_stopped", 100, True)
+    assert (q["status"], q["percent"]) == ("org_stopped", 100)
 
 
 @pytest.mark.parametrize("when", ["everyday", "stop"])
@@ -136,7 +136,7 @@ async def test_a_monthly_quota_of_their_own(http: Client) -> None:
     assert (r.status_code, r.json()["member_quota_usd"]) == (200, 2)
     await _spend(ids, A, 1)
     q = await _quota(ids[A])
-    assert (q["percent"], q["enforced"], q["topup"]) == (50, True, {"max_percent": 100, "left": 2})
+    assert (q["percent"], q["topup"]) == (50, {"max_percent": 100, "left": 2})
     await _spend(ids, A, 1)
     assert await _try(ids, A, "azure/big")
     assert await _try(ids, A, "azure/day") is None
