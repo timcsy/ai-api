@@ -230,6 +230,7 @@ type lookout struct {
 	grace time.Duration // for an installation that has not ended although Codex is there
 	slow  time.Duration // then ask Windows whether Codex only has to be registered
 	limit time.Duration
+	tidy  time.Duration // for deleting the installer afterwards
 }
 
 var (

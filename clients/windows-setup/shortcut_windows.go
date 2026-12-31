@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -216,10 +218,47 @@ func comApartment() func() {
 	return func() { _, _, _ = ole32.NewProc("CoUninitialize").Call() }
 }
 
+const shortcutOnly = "--shortcut"
+
+func init() {
+	if len(os.Args) == 5 && os.Args[1] == shortcutOnly {
+		if err := writeShortcut(os.Args[2], os.Args[3], os.Args[4]); err != nil {
+			fmt.Fprint(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+}
+
+// makeShortcut has a second copy of this program do it. The shell does this work,
+// with whatever has been added to it, and on one computer it never came back: a
+// copy can be ended.
 func makeShortcut(path, target, arguments string) error {
 	if path == "" {
 		return errors.New("找不到資料夾")
 	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := hidden(self, shortcutOnly, path, target, arguments)
+	var said bytes.Buffer
+	cmd.Stderr, cmd.WaitDelay = &said, time.Second
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	late := time.AfterFunc(10*time.Second, func() { _ = cmd.Process.Kill() })
+	defer late.Stop()
+	if err := cmd.Wait(); err != nil {
+		if exists(path) {
+			return nil // an earlier one, or it was written after all
+		}
+		return fmt.Errorf("%w %s", err, firstLine(said.Bytes()))
+	}
+	return nil
+}
+
+func writeShortcut(path, target, arguments string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer comApartment()()

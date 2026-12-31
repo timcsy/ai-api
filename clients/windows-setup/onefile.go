@@ -229,14 +229,32 @@ func (s *Setup) Cleanup(on bool) {
 	}
 }
 
-// discard deletes the installer if that is wanted, and says so.
+// discard deletes the installer if that is wanted, and says so. Codex is there by
+// now, so nothing in here may keep the person waiting.
 func (s *Setup) discard() string {
+	said := make(chan string, 1)
+	go func() { said <- s.tidy() }()
+	select {
+	case message := <-said:
+		return message
+	case <-time.After(s.lookout.tidy):
+		s.note("deleting takes too long, going on")
+		return ""
+	}
+}
+
+func (s *Setup) tidy() string {
 	s.mu.Lock()
 	wanted := s.state.Cleanup != nil && *s.state.Cleanup
 	s.state.Cleanup = nil
 	s.mu.Unlock()
 	files := s.deletable()
-	if !wanted || len(files) == 0 || s.desk.Install() != nil { // without a shortcut there is no way back here
+	if !wanted || len(files) == 0 {
+		return ""
+	}
+	s.note("making the shortcuts")
+	if err := s.desk.Install(); err != nil { // without one there is no way back here
+		s.note("no shortcuts: %v", err)
 		return ""
 	}
 	s.note("deleting %d files", len(files))

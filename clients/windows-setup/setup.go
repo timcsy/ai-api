@@ -121,7 +121,7 @@ func NewSetup(base, home, data string, desk Desktop) *Setup {
 		now:      time.Now,
 		tries:    5,
 		goAhead:  make(chan struct{}, 1),
-		lookout:  lookout{every: 2 * time.Second, grace: time.Minute, slow: 2 * time.Minute, limit: 20 * time.Minute},
+		lookout:  lookout{every: 2 * time.Second, grace: time.Minute, slow: 2 * time.Minute, limit: 20 * time.Minute, tidy: 30 * time.Second},
 		state:    State{Step: "ready"},
 	}
 }

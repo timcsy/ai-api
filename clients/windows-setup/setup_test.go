@@ -120,6 +120,7 @@ type fakeDesktop struct {
 	version, provisioned string // of Codex, for this person and for the computer
 	refuse               error
 	unsigned, noShortcut bool
+	shortcut             func() // before it is made
 	elevated             int
 	installing           func()
 	opened               string
@@ -171,6 +172,9 @@ func (d *fakeDesktop) OpenCodex() error       { d.reopened++; return nil }
 func (d *fakeDesktop) OpenURL(u string) error { d.opened = u; return nil }
 func (d *fakeDesktop) Installed() bool        { d.mu.Lock(); defer d.mu.Unlock(); return d.installed }
 func (d *fakeDesktop) Install() error {
+	if d.shortcut != nil {
+		d.shortcut()
+	}
 	if d.noShortcut {
 		return errors.New("no")
 	}
@@ -200,7 +204,7 @@ func newTestSetup(t *testing.T, base string) (*Setup, *fakeDesktop) {
 	d := &fakeDesktop{}
 	s := NewSetup(base, filepath.Join(t.TempDir(), "codex home"), filepath.Join(t.TempDir(), "data"), d)
 	s.pollEvery, s.tries = time.Millisecond, 1
-	s.lookout = lookout{every: time.Millisecond, grace: 20 * time.Millisecond, slow: 50 * time.Millisecond, limit: 300 * time.Millisecond}
+	s.lookout = lookout{every: time.Millisecond, grace: 20 * time.Millisecond, slow: 50 * time.Millisecond, limit: 300 * time.Millisecond, tidy: 5 * time.Second}
 	return s, d
 }
 

@@ -648,3 +648,22 @@ func TestThePersonCanGoOnWhenWindowsDoesNotAnswer(t *testing.T) {
 		t.Error(r)
 	}
 }
+
+// As seen on a real computer: Codex was there, and making the shortcut hung.
+func TestAHangingShortcutDoesNotKeepAnyoneWaiting(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	s.lookout.tidy = 50 * time.Millisecond
+	newOfficial(t, s, "26.2.0.0")
+	dir := beside(t, s, "ChatGPT-x64.msix", codexMsix(t, "26.2.0.0"))
+	forever := make(chan struct{})
+	defer close(forever)
+	d.shortcut = func() { <-forever }
+	d.noShortcut = true // once it is let go
+	s.Begin()
+	if st := finish(t, s); st.Step != "done" || st.Codex.Installed != "26.2.0.0" {
+		t.Fatalf("%+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ChatGPT-x64.msix")); err != nil {
+		t.Error("deleted without a way back")
+	}
+}
