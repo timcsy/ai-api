@@ -145,7 +145,7 @@ function EditDialog({ s, close }: { s: Supplier; close: () => void }) {
             <Switch id="s-enabled" checked={f.enabled} onCheckedChange={(enabled) => set({ enabled })} />
             <div>
               <Label htmlFor="s-enabled">啟用</Label>
-              <p className="text-xs text-muted-foreground">啟用後金額會加進年度總額，模型也可以切換過來。</p>
+              <p className="text-xs text-muted-foreground">啟用後金額與起訖日會算進年度預算，模型也可以切換過來。</p>
             </div>
           </div>
           <div className="space-y-3 rounded-md border p-3">
@@ -340,6 +340,42 @@ function SupplierCard({ s }: { s: Supplier }) {
   );
 }
 
+/** The annual budget is what the enabled suppliers were paid, nothing else. */
+function Total({ all }: { all: Supplier[] }) {
+  const { format } = useMoney();
+  const enabled = all.filter((s) => s.enabled);
+  const counted = enabled.filter((s) => s.amount_usd !== null);
+  const missing = enabled.filter((s) => s.amount_usd === null);
+  const starts = counted.flatMap((s) => s.start_date ?? []).sort();
+  const ends = counted.flatMap((s) => s.end_date ?? []).sort();
+  return (
+    <Card>
+      <CardContent className="space-y-1 pt-6">
+        <div className="text-sm text-muted-foreground">年度預算</div>
+        <div className="text-2xl font-bold tabular-nums">
+          {counted.length > 0 ? format(counted.reduce((n, s) => n + s.amount_usd!, 0)) : "還沒有填金額"}
+        </div>
+        {counted.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            由 {counted.map((s) => s.name).join("＋")} 的金額加總
+            {starts.length > 0 && ends.length > 0 && `，${starts[0]} 到 ${ends[ends.length - 1]}`}
+            。怎麼分給每個人，到
+            <Link to="/admin/observability/budget" className="mx-1 underline">
+              額度
+            </Link>
+            設定。
+          </p>
+        )}
+        {missing.length > 0 && (
+          <p className="text-sm text-amber-700">
+            {missing.map((s) => s.name).join("、")} 已啟用但沒填金額，沒有算進年度預算。
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Suppliers() {
   const q = useSuppliers();
   const [name, setName] = React.useState("");
@@ -350,7 +386,7 @@ export function Suppliers() {
         <div>
           <h1 className="text-2xl font-bold">供應商</h1>
           <p className="text-sm text-muted-foreground">
-            這裡管向誰買、有哪些模型。對外的模型要接到哪一家，到
+            這裡管向誰買、花多少錢、有哪些模型。對外的模型要接到哪一家，到
             <Link to="/admin/model" className="mx-1 underline">
               模型
             </Link>
@@ -363,6 +399,7 @@ export function Suppliers() {
         </div>
       </div>
       {q.error && <p className="text-sm text-destructive">{q.error.message}</p>}
+      {Array.isArray(q.data) && q.data.length > 0 && <Total all={q.data} />}
       {Array.isArray(q.data) && q.data.map((s) => <SupplierCard key={s.id} s={s} />)}
       <form
         className="flex flex-wrap items-end gap-2"

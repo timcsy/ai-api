@@ -204,6 +204,42 @@ async def test_the_annual_total_is_the_sum_of_the_enabled(world: World) -> None:
     assert r.json()["config"]["total_amount"] == 1300
 
 
+async def test_the_period_is_the_suppliers_too(world: World) -> None:
+    w = world
+
+    async def period() -> tuple[str, str]:
+        c = (await _get(w.c, w.h, "/admin/budget"))["config"]
+        return c["start_date"], c["end_date"]
+
+    before = await period()
+    await w.set_supplier(w.azure, amount=1000, currency="TWD", enabled=True)
+    assert await period() == before  # no dates given: the budget keeps its own
+    await w.set_supplier(w.azure, start_date="2027-02-01", end_date="2027-12-31")
+    await w.set_supplier(w.points, amount=10, enabled=False, start_date="2026-01-01", end_date="2028-01-31")
+    assert await period() == ("2027-02-01", "2027-12-31")
+    await w.set_supplier(w.points, enabled=True, start_date="2027-01-01", end_date="2027-06-30")
+    assert await period() == ("2027-01-01", "2027-12-31")
+    # Dates typed on the budget page do not overrule them.
+    b = await _get(w.c, w.h, "/admin/budget")
+    r = await w.c.put("/admin/budget", headers=w.h, json={**b["config"], "start_date": "2027-03-01"})
+    assert r.json()["config"]["start_date"] == "2027-01-01"
+    assert r.json()["period_from_suppliers"] is True
+    # Longer than a budget can be: leave it as it was.
+    await w.set_supplier(w.points, end_date="2031-06-30")
+    assert await period() == ("2027-01-01", "2027-12-31")
+
+
+async def test_suppliers_are_enough_to_start_a_budget(world: World) -> None:
+    w = world
+    await w.c.delete("/admin/budget", headers=w.h)
+    await w.set_supplier(
+        w.azure, amount=1000, currency="TWD", enabled=True, start_date="2027-02-01", end_date="2027-12-31"
+    )
+    b = await _get(w.c, w.h, "/admin/budget")
+    assert b["config"] is None and b["total_from_suppliers"] is True
+    assert (b["suggested"]["total_amount"], b["suggested"]["start_date"]) == (1000, "2027-02-01")
+
+
 async def test_what_is_left_of_each(world: World) -> None:
     w = world
     today = datetime.now(UTC).date()

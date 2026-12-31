@@ -30,14 +30,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   },
   {
     label: "模型",
-    pages: [
-      { to: "/admin/model", label: "模型" },
-      { to: "/admin/providers", label: "供應商" },
-    ],
+    pages: [{ to: "/admin/model", label: "模型" }],
   },
   {
     label: "預算",
-    pages: [{ to: "/admin/observability/budget", label: "預算與額度" }],
+    pages: [
+      { to: "/admin/providers", label: "供應商" },
+      { to: "/admin/observability/budget", label: "額度" },
+    ],
   },
   {
     label: "設定",

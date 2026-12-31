@@ -262,6 +262,22 @@ def _usd(v: Decimal | None) -> float | None:
     return None if v is None else round(float(v), 2)
 
 
+def usable_period(start: date, end: date) -> bool:
+    """A month to two years."""
+    return 28 <= (end - start).days + 1 <= 731
+
+
+def follow(cfg: BudgetConfig, amount: Decimal | None, days: tuple[date, date] | None) -> bool:
+    """How much and how long is decided where it is bought; None keeps the budget's
+    own. True → something changed."""
+    before = (Decimal(str(cfg.total_amount)), cfg.start_date, cfg.end_date)
+    if amount:
+        cfg.total_amount = amount
+    if days:
+        cfg.start_date, cfg.end_date = days
+    return before != (Decimal(str(cfg.total_amount)), cfg.start_date, cfg.end_date)
+
+
 def total_usd(cfg: BudgetConfig) -> Decimal:
     amount = Decimal(str(cfg.total_amount))
     return amount if cfg.currency == "USD" else amount / Decimal(str(cfg.twd_per_usd))

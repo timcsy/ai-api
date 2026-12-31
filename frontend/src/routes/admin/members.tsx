@@ -321,7 +321,7 @@ export function AdminMembersPage() {
               ? "還沒有設定年度預算，所以沒有個人額度。"
               : `每人每月額度 ${format(money.data.base_usd)}，所有模型合計。${money.data.enforced ? "用完後仍可用主力模型。" : "目前只計算，不會擋人。"}`}{" "}
           <Link to="/admin/observability/budget" className="underline">
-            預算與額度
+            額度設定
           </Link>
         </p>
       )}

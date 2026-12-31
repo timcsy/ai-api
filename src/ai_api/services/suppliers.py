@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
@@ -87,12 +87,23 @@ async def total(db: AsyncSession, currency: str, rate: Decimal) -> Decimal | Non
     return (usd if currency == "USD" else usd * rate).quantize(Decimal("0.01"))
 
 
+async def period(db: AsyncSession) -> tuple[date, date] | None:
+    """From the first to the last day of what the total adds up; None → the budget
+    keeps its own dates, because none are given or they make no usable period."""
+    counted = (Supplier.enabled, Supplier.amount.is_not(None))
+    start = await db.scalar(select(func.min(Supplier.start_date)).where(*counted))
+    end = await db.scalar(select(func.max(Supplier.end_date)).where(*counted))
+    if start is None or end is None or not budget.usable_period(start, end):
+        return None
+    return start, end
+
+
 async def _changed(db: AsyncSession) -> None:
-    """The annual total follows, and so do the limits in force."""
+    """The annual budget follows, and so do the limits in force."""
     cfg = await budget.get_config(db)
-    amount = await total(db, cfg.currency, cfg.twd_per_usd) if cfg is not None else None
-    if cfg is not None and amount and Decimal(str(cfg.total_amount)) != amount:
-        cfg.total_amount = amount
+    if cfg is not None and budget.follow(
+        cfg, await total(db, cfg.currency, cfg.twd_per_usd), await period(db)
+    ):
         await db.commit()
         await budget.record_day(db, cfg)
     await db.commit()

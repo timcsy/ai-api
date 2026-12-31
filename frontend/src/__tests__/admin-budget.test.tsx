@@ -125,3 +125,14 @@ it("says a lower quota waits for next month", async () => {
   expect(await screen.findByText(/本月每人的額度是 US\$12\.00/)).toBeInTheDocument();
   expect(screen.getByText(/應該是 US\$8\.00.*下個月 1 日/)).toBeInTheDocument();
 });
+
+it("asks for no amount or dates when the suppliers have them", async () => {
+  current = {
+    config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, overview: OVERVIEW, days: [], topups: [],
+    unpriced_models: [], total_from_suppliers: true, period_from_suppliers: true,
+  };
+  show();
+  expect(await screen.findByText(/總額與起訖日來自/)).toBeInTheDocument();
+  for (const name of ["年度總額", "幣別", "開始日", "結束日"]) expect(screen.queryByLabelText(name)).toBeNull();
+  expect(screen.getByRole("button", { name: "儲存" })).toBeEnabled();
+});

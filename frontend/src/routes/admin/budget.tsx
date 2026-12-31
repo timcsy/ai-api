@@ -82,6 +82,7 @@ interface BudgetResp {
   config: Config | null;
   /** The suppliers' amounts add up to it, so it is not typed here. */
   total_from_suppliers?: boolean;
+  period_from_suppliers?: boolean;
   suggested: Config;
   overview: Overview | null;
   days: BudgetDay[];
@@ -270,40 +271,46 @@ function BudgetForm({ data }: { data: BudgetResp }) {
       {shown && <OverviewCard o={shown} preview={preview !== null} enforce={form.enforce} />}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">預算設定</CardTitle>
-          <CardDescription>只需要填總額與起訖日，其他都有建議值。</CardDescription>
+          <CardTitle className="text-base">怎麼分給每個人</CardTitle>
+          <CardDescription>
+            {data.total_from_suppliers ? (
+              <>
+                總額{data.period_from_suppliers && "與起訖日"}來自
+                <Link to="/admin/providers" className="mx-1 underline">
+                  供應商
+                </Link>
+                ，要改請到那裡。這裡的設定都有建議值，可以不改。
+              </>
+            ) : (
+              "只需要填總額與起訖日，其他都有建議值。"
+            )}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {data.total_from_suppliers ? (
-              <div className="space-y-1">
-                <Label htmlFor="b-total_amount">年度總額</Label>
-                <Input id="b-total_amount" value={form.total_amount} readOnly className="bg-muted" />
-                <p className="text-xs text-muted-foreground">
-                  由
-                  <Link to="/admin/providers" className="mx-1 underline">
-                    供應商
-                  </Link>
-                  的金額加總。
-                </p>
-              </div>
-            ) : (
-              field("total_amount", "年度總額")
+          <div className="grid gap-4 empty:hidden sm:grid-cols-2 lg:grid-cols-4">
+            {!data.total_from_suppliers && (
+              <>
+                {field("total_amount", "年度總額")}
+                <div className="space-y-1">
+                  <Label htmlFor="b-currency">幣別</Label>
+                  <select
+                    id="b-currency"
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={form.currency}
+                    onChange={(e) => set({ currency: e.target.value as Config["currency"] })}
+                  >
+                    <option value="TWD">台幣</option>
+                    <option value="USD">美元</option>
+                  </select>
+                </div>
+              </>
             )}
-            <div className="space-y-1">
-              <Label htmlFor="b-currency">幣別</Label>
-              <select
-                id="b-currency"
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={form.currency}
-                onChange={(e) => set({ currency: e.target.value as Config["currency"] })}
-              >
-                <option value="TWD">台幣</option>
-                <option value="USD">美元</option>
-              </select>
-            </div>
-            {field("start_date", "開始日", "date")}
-            {field("end_date", "結束日", "date")}
+            {!data.period_from_suppliers && (
+              <>
+                {field("start_date", "開始日", "date")}
+                {field("end_date", "結束日", "date")}
+              </>
+            )}
           </div>
           <details className="rounded-md border p-3">
             <summary className="cursor-pointer text-sm font-medium">進階設定（可以不改）</summary>
@@ -412,7 +419,7 @@ export function AdminBudgetPage() {
   return (
     <div className="container mx-auto space-y-6 py-8">
       <div>
-        <h1 className="text-3xl font-bold">預算與額度</h1>
+        <h1 className="text-3xl font-bold">額度</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {q.data?.config?.enforce
             ? "已正式啟用：狀態每小時更新一次，年度用完到開始暫停最多差一小時。"

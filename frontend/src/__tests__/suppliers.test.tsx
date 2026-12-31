@@ -162,3 +162,18 @@ it("opens a supplier's model under our own name, only after it answered", async 
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(sent[1]!.body).toEqual({ supplier_model_id: "m2", display_name: "Spare", acknowledge_billable: false });
 });
+
+it("the annual budget is the enabled suppliers' amounts, and says who is left out", async () => {
+  const other = (id: string, more: object) => ({ ...SUPPLIER, credentials: [], id, ...more });
+  show(<Suppliers />, {
+    "GET /admin/suppliers": [[
+      SUPPLIER,
+      other("s2", { name: "NMKING", amount_usd: 5, start_date: null, end_date: "2028-01-31" }),
+      other("s3", { name: "Later", amount_usd: 99, enabled: false }),
+      other("s4", { name: "Blank", amount: null, amount_usd: null }),
+    ]],
+  });
+  expect(await screen.findByText("US$15.00")).toBeInTheDocument();
+  expect(screen.getByText(/Azure＋NMKING 的金額加總，2027-01-01 到 2028-01-31/)).toBeInTheDocument();
+  expect(screen.getByText(/Blank 已啟用但沒填金額/)).toBeInTheDocument();
+});

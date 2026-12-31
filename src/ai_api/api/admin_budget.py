@@ -39,8 +39,7 @@ class BudgetIn(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> BudgetIn:
-        days = (self.end_date - self.start_date).days + 1
-        if not 28 <= days <= 731:
+        if not budget.usable_period(self.start_date, self.end_date):
             raise ValueError("期間須為一個月到兩年")
         if not any(self.month_weights):
             raise ValueError("至少要有一個月的比重大於 0")
@@ -53,10 +52,8 @@ def _apply(cfg: BudgetConfig, body: BudgetIn) -> BudgetConfig:
     return cfg
 
 
-async def _follow_suppliers(db: AsyncSession, cfg: BudgetConfig) -> BudgetConfig:
-    """Their amounts add up to the total; the number typed here only counts without them."""
-    if (amount := await suppliers.total(db, cfg.currency, cfg.twd_per_usd)) is not None:
-        cfg.total_amount = amount
+async def _from_suppliers(db: AsyncSession, cfg: BudgetConfig) -> BudgetConfig:
+    budget.follow(cfg, await suppliers.total(db, cfg.currency, cfg.twd_per_usd), await suppliers.period(db))
     return cfg
 
 
@@ -70,15 +67,21 @@ def _config_out(cfg: BudgetConfig) -> dict[str, Any]:
 async def _full(db: AsyncSession) -> dict[str, Any]:
     cfg = await budget.get_config(db)
     year = spending.local_day_start(spending.utcnow()).year
+    suggested = {**budget.SUGGESTED, "total_amount": None, "start_date": date(year, 1, 1), "end_date": date(year, 12, 31)}
+    bought = await suppliers.total(
+        db, cfg.currency if cfg else suggested["currency"],
+        Decimal(str(cfg.twd_per_usd if cfg else suggested["twd_per_usd"])),
+    )
+    days = await suppliers.period(db)
+    if bought:
+        suggested["total_amount"] = float(bought)
+    if days:
+        suggested["start_date"], suggested["end_date"] = days
     return {
         "config": _config_out(cfg) if cfg else None,
-        "total_from_suppliers": bool(cfg and await suppliers.total(db, cfg.currency, cfg.twd_per_usd) is not None),
-        "suggested": {
-            **budget.SUGGESTED,
-            "total_amount": None,
-            "start_date": date(year, 1, 1),
-            "end_date": date(year, 12, 31),
-        },
+        "total_from_suppliers": bought is not None,
+        "period_from_suppliers": days is not None,
+        "suggested": suggested,
         "overview": await budget.overview(db, cfg) if cfg else None,
         "days": await budget.recent_days(db),
         "topups": await budget_gate.month_topups(db),
@@ -107,7 +110,7 @@ async def preview_budget(
     body: BudgetIn, db: AsyncSession = Depends(get_db_session)
 ) -> dict[str, Any]:
     """The overview these settings would give. Nothing is saved."""
-    return await budget.overview(db, await _follow_suppliers(db, _apply(BudgetConfig(), body)))
+    return await budget.overview(db, await _from_suppliers(db, _apply(BudgetConfig(), body)))
 
 
 @router.put("/budget")
@@ -115,7 +118,7 @@ async def put_budget(body: BudgetIn, db: AsyncSession = Depends(get_db_session))
     cfg = await budget.get_config(db)
     if cfg is None:
         cfg = BudgetConfig(id=1)
-    await _follow_suppliers(db, _apply(cfg, body))
+    await _from_suppliers(db, _apply(cfg, body))
     cfg.updated_at = spending.utcnow()
     cfg.updated_by = "admin"
     db.add(cfg)

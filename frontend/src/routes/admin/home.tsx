@@ -133,7 +133,9 @@ function Money({ o }: { o: Overview }) {
         )}
         {!b && (
           <Button asChild size="sm">
-            <Link to="/admin/observability/budget">設定年度預算</Link>
+            <Link to={o.suppliers.some((s) => s.amount_usd !== null) ? "/admin/observability/budget" : "/admin/providers"}>
+              設定年度預算
+            </Link>
           </Button>
         )}
       </CardContent>
