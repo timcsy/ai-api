@@ -232,7 +232,20 @@ type lookout struct {
 	limit time.Duration
 }
 
-var errAppeared = errors.New("a new Codex is there")
+var (
+	errAppeared = errors.New("a new Codex is there")
+	errGoAhead  = errors.New("the person says that Codex is there")
+)
+
+// GoAhead stops waiting for Windows.
+func (s *Setup) GoAhead() {
+	if s.State().Step == "installing" {
+		select {
+		case s.goAhead <- struct{}{}:
+		default:
+		}
+	}
+}
 
 // lookFor ends the returned context as soon as there is a newer Codex than before.
 func (s *Setup) lookFor(ctx context.Context, before string) (_ context.Context, stop func()) {
@@ -257,7 +270,12 @@ func (s *Setup) lookFor(ctx context.Context, before string) (_ context.Context, 
 // install does not rely on being told the end: the question of Windows may stay
 // unseen, an installer may hang, and someone may install Codex another way.
 func (s *Setup) install(ctx context.Context, path, license string) error {
+	select {
+	case <-s.goAhead: // of an earlier time
+	default:
+	}
 	told := make(chan error, 1)
+	s.note("installing %s", filepath.Base(path))
 	go func() { told <- s.desk.InstallCodex(path, license) }()
 	appeared, slow, limit := ctx.Done(), time.NewTicker(s.lookout.slow), time.After(s.lookout.limit)
 	defer slow.Stop()
@@ -265,18 +283,22 @@ func (s *Setup) install(ctx context.Context, path, license string) error {
 	for {
 		select {
 		case err := <-told:
+			s.note("the installer ended: %v", err)
 			if err != nil {
 				return err
 			}
 			return s.desk.RegisterCodex()
 		case <-appeared:
+			s.note("%v", context.Cause(ctx))
 			if appeared = nil; context.Cause(ctx) == errAppeared {
 				grace = time.After(s.lookout.grace)
 			}
 		case <-grace:
 			return nil
 		case <-slow.C:
-			_ = s.desk.RegisterCodex()
+			s.note("still waiting; %s; registered: %v", strings.TrimSpace(s.desk.Report()), s.desk.RegisterCodex())
+		case <-s.goAhead:
+			return errGoAhead
 		case <-limit:
 			return errors.New("Windows 一直沒有回報安裝結果。請重新開機，再打開小幫手試一次。")
 		}
@@ -289,6 +311,12 @@ func (s *Setup) getCodex(ctx context.Context) (message string, reopen bool, err 
 	ctx, stop := s.lookFor(ctx, before)
 	defer stop()
 	message, reopen, err = s.bringCodex(ctx, before)
+	if errors.Is(err, errGoAhead) {
+		s.mu.Lock()
+		s.state.Cleanup = nil // the installer may still be reading the files
+		s.mu.Unlock()
+		return "", reopen, nil
+	}
 	if err != nil && context.Cause(ctx) == errAppeared {
 		_ = os.RemoveAll(filepath.Join(s.data, "download"))
 		return "Codex 已經裝好。", reopen, nil

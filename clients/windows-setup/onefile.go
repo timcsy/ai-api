@@ -239,6 +239,7 @@ func (s *Setup) discard() string {
 	if !wanted || len(files) == 0 || s.desk.Install() != nil { // without a shortcut there is no way back here
 		return ""
 	}
+	s.note("deleting %d files", len(files))
 	for range 10 { // the program that was opened may still be ending
 		files = slices.DeleteFunc(files, func(path string) bool {
 			err := os.Remove(path)

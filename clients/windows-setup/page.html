@@ -141,6 +141,17 @@
   // Windows does not say how far it is, and we do not pretend to know.
   const moving = () => [el("div", { className: "bar", role: "progressbar" }, el("div", { className: "moving" })), el("p", { id: "elapsed", className: "small", ariaHidden: "true" })];
   let since = { step: "", at: 0 };
+  const late = (s) => s.step === "installing" && since.step === s.step && Date.now() - since.at > 45000;
+  const report = () => {
+    const b = button("複製診斷資訊", async () => {
+      try {
+        await navigator.clipboard.writeText(await (await fetch("report")).text());
+        b.textContent = "已複製，可以貼給協助你的人";
+      } catch { b.textContent = "沒有複製成功"; }
+      b.disabled = false;
+    }, "link");
+    return b;
+  };
   function tick(s) {
     if (since.step !== s.step) since = { step: s.step, at: Date.now() };
     const { done, total } = s.codex;
@@ -175,7 +186,9 @@
       case "downloading": return [title("正在從 OpenAI 下載 Codex…"), ...measured(),
         el("div", { className: "row" }, button("停止", () => send("stop")), p("再按一次會從停下的地方繼續。", "small"))];
       case "verifying": return [title("正在檢查安裝檔…"), ...moving(), p("確認它是 OpenAI 的原始檔案，沒有被改過。")];
-      case "installing": return [title("正在安裝 Codex…"), ...moving(), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘，裝好後這裡會自動繼續。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small")];
+      case "installing": return [title("正在安裝 Codex…"), ...moving(), p("Windows 詢問「是否允許變更」時，請按「是」。"), p("大約一分鐘，裝好後這裡會自動繼續。沒看到詢問視窗時，請看工作列有沒有閃爍的圖示。", "small"),
+        ...(late(s) ? [p("比平常久。開始功能表裡已經有 Codex 的話，可以直接繼續。"),
+          el("div", { className: "row" }, button("Codex 已經裝好，繼續", () => send("go-ahead"), "go"), report())] : [])];
       case "waiting": return [title("登入本平台"),
         p("在瀏覽器登入並按「授權」，這裡會自動繼續。"),
         p("登入頁顯示的代碼應該是：", "small"), p(s.code, "code"),
@@ -322,7 +335,7 @@
         doing(s, "重新整理外掛商店", "store", {}, "")] : []),
       ...(s.installed || s.autostart ? [el("div", { className: "row" }, button("解除安裝小幫手…", () => { signOut = null; send("ask-uninstall"); }))] : []),
       p("關掉視窗後，小幫手會留在右下角。要完全結束，在圖示上按右鍵，選「結束」。", "small"),
-      ...(s.codex.installed ? [p(`Codex 版本 ${s.codex.installed}`, "small")] : []))];
+      el("div", { className: "row" }, p([`小幫手版本 ${s.version}`, ...(s.codex.installed ? [`Codex 版本 ${s.codex.installed}`] : [])].join("，"), "small"), report()))];
   }
 
   // Redraw a part only when what it shows has changed, so that nothing jumps
@@ -348,7 +361,7 @@
       if (visible) draw(id, key, parts(s), force);
     };
     put("notes", !only, [s.step, s.message, s.newer, s.account, s.installed, s.running, s.codex.installed, s.codex.latest, s.codex.behind, error, s.own_use, s.own_saved, known], notes);
-    put("now", doingNow.length > 0, [s.step, s.message, s.code, s.running, s.account, s.codex.installed, s.codex.pack, s.cleanup, s.stages, s.stage, s.step === "ask_remove" && [s.usage?.computer, known]], () => [...stages(s), ...doingNow, ...cleanup(s)]);
+    put("now", doingNow.length > 0, [s.step, s.message, s.code, s.running, s.account, s.codex.installed, s.codex.pack, s.cleanup, s.stages, s.stage, late(s), s.step === "ask_remove" && [s.usage?.computer, known]], () => [...stages(s), ...doingNow, ...cleanup(s)]);
     put("account", !only && s.account !== "none", [s.running, s.account, s.usage?.name, known, s.codex.installed], account);
     put("own", !only && s.account === "own", [s.own_use, known, s.autostart], ownNumbers);
     put("use", !only && known, [s.usage, s.usage_at, s.usage_error, s.account, s.running, s.autostart], numbers);

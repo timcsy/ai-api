@@ -273,6 +273,29 @@ func TestRealPackage(t *testing.T) {
 		t.Fatalf("install: %+v", st)
 	}
 
+	t.Log(d.Report())
+
+	// Once more on a computer that has it already, also while it runs.
+	msix2, license2 := msix, license
+	for _, runs := range []bool{false, true} {
+		if runs {
+			if err := d.OpenCodex(); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(15 * time.Second)
+		}
+		if got := runningVersion(); runs != (got == st.Codex.Installed) {
+			t.Errorf("running %v: %q", runs, got)
+		}
+		begun = time.Now()
+		code := installForAll([]string{msix2, license2})
+		t.Logf("again, running %v: %d in %s; now %s", runs, code, time.Since(begun).Round(time.Second), d.CodexVersion())
+		if code != 0 {
+			t.Errorf("again: %d", code)
+		}
+	}
+	_, _ = d.CloseCodex()
+
 	for round := range 2 {
 		if err := d.OpenCodex(); err != nil {
 			t.Fatal(err)

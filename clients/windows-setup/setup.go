@@ -42,10 +42,12 @@ type Desktop interface {
 	Autostart() bool
 	SetAutostart(on bool) error
 	Notify(title, text string)
+	Report() string // what else may explain a problem: Windows, installers that run
 }
 
 // State is all the page ever sees. It never holds a key.
 type State struct {
+	Version    int             `json:"version"` // of this program
 	Step       string          `json:"step"`
 	Message    string          `json:"message"`
 	Link       string          `json:"link,omitempty"`
@@ -86,6 +88,7 @@ type Setup struct {
 	now              func() time.Time
 	tries            int // of a download that is cut off
 	lookout          lookout
+	goAhead          chan struct{} // the person says that Codex is there
 
 	mu           sync.Mutex
 	state        State // Step, Message, Link, Code, Usage*, Newer; the rest is looked up
@@ -117,6 +120,7 @@ func NewSetup(base, home, data string, desk Desktop) *Setup {
 		files:    &http.Client{},
 		now:      time.Now,
 		tries:    5,
+		goAhead:  make(chan struct{}, 1),
 		lookout:  lookout{every: 2 * time.Second, grace: time.Minute, slow: 2 * time.Minute, limit: 20 * time.Minute},
 		state:    State{Step: "ready"},
 	}
@@ -126,6 +130,7 @@ func (s *Setup) State() State {
 	s.mu.Lock()
 	st := s.state
 	s.mu.Unlock()
+	st.Version = number(version)
 	st.Running = s.desk.CodexRunning()
 	st.Account = s.account()
 	st.OwnSaved = len(s.ownFiles()) > 0
@@ -201,6 +206,9 @@ func (s *Setup) run(work func(context.Context) (string, error)) {
 		message, err := work(ctx)
 		s.stages()
 		var then next
+		if !errors.As(err, &then) { // not after uninstalling: nothing of us stays
+			s.note("over: %q %v", message, err)
+		}
 		switch {
 		case errors.Is(err, errStopped):
 			s.set("ready", "")

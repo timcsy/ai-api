@@ -53,7 +53,7 @@ func (d *windowsDesktop) CodexVersion() string {
 	family := uintptr(unsafe.Pointer(utf16(codexFamily)))
 	_, _, _ = ask.Call(family, uintptr(unsafe.Pointer(&count)), 0, uintptr(unsafe.Pointer(&length)), 0)
 	if count == 0 || length == 0 {
-		return ""
+		return runningVersion()
 	}
 	names, text := make([]*uint16, count), make([]uint16, length)
 	if r, _, _ := ask.Call(uintptr(unsafe.Pointer(utf16(codexFamily))), uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&names[0])),
@@ -67,6 +67,40 @@ func (d *windowsDesktop) CodexVersion() string {
 		}
 	}
 	return newest
+}
+
+// runningVersion believes a Codex that runs, whatever Windows' list says.
+func runningVersion() string {
+	for _, p := range codexProcesses() {
+		if _, name, ok := strings.Cut(strings.ToLower(p.path), codexPackage); ok && p.app {
+			v, _, _ := strings.Cut(name, "_")
+			return v
+		}
+	}
+	return ""
+}
+
+// Report names the installers that run now, of whoever they are.
+func (d *windowsDesktop) Report() string {
+	major, minor, build := uint32(0), uint32(0), uint32(0)
+	syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetNtVersionNumbers").Call(uintptr(unsafe.Pointer(&major)), uintptr(unsafe.Pointer(&minor)), uintptr(unsafe.Pointer(&build)))
+	said := fmt.Sprintf("Windows %d.%d.%d %s, processes:", major, minor, build&0xFFFF, d.Machine())
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return said
+	}
+	defer syscall.CloseHandle(snap)
+	var p syscall.ProcessEntry32
+	p.Size = uint32(unsafe.Sizeof(p))
+	for err = syscall.Process32First(snap, &p); err == nil; err = syscall.Process32Next(snap, &p) {
+		name := strings.ToLower(syscall.UTF16ToString(p.ExeFile[:]))
+		for _, known := range []string{"dism", "codex", "chatgpt", "appinstaller", "consent", "tiworker", "msiexec", "powershell"} {
+			if strings.HasPrefix(name, known) {
+				said += fmt.Sprintf(" %s(%d<%d)", name, p.ProcessID, p.ParentProcessID)
+			}
+		}
+	}
+	return said
 }
 
 // syscallText keeps the zeros between several names.

@@ -166,6 +166,7 @@ func (d *fakeDesktop) CloseCodex() (bool, error) {
 	d.closed++
 	return true, nil
 }
+func (d *fakeDesktop) Report() string         { return "Windows 1" }
 func (d *fakeDesktop) OpenCodex() error       { d.reopened++; return nil }
 func (d *fakeDesktop) OpenURL(u string) error { d.opened = u; return nil }
 func (d *fakeDesktop) Installed() bool        { d.mu.Lock(); defer d.mu.Unlock(); return d.installed }

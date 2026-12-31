@@ -31,6 +31,7 @@ func (t *terminal) CodexVersion() string           { return "" }
 func (t *terminal) RegisterCodex() error           { return errors.ErrUnsupported }
 func (t *terminal) Signed(string) error            { return errors.ErrUnsupported }
 func (t *terminal) InstallCodex(_, _ string) error { return errors.ErrUnsupported }
+func (t *terminal) Report() string                 { return "" }
 func (t *terminal) Notify(title, text string)      { fmt.Println("!", title, text) }
 
 func run(base, home string) {

@@ -14,6 +14,7 @@ const usage = {
   detail: "1 月 1 日重新計算。", slowed: false, models: [{ name: "模型 X", percent: 100 }],
 };
 const base = {
+  version: 15,
   step: "ready", message: "", running: false, account: "platform", own_saved: true, usage, usage_error: "",
   usage_at: Date.now() / 1000, own_use: null, installed: false, autostart: false, newer: "", cleanup: null, stages: null, stage: 0,
   codex: { installed: "26.1.0.0", latest: "26.1.0.0", behind: false, pack: null, done: 0, total: 0 },
@@ -87,6 +88,19 @@ describe("Codex helper window", () => {
     const own = open({ account: "own" });
     await own.ready("自己的帳號");
     expect(own.labels().join()).not.toContain("外掛商店");
+  });
+
+  it("lets the person go on when Windows does not say that it is done", async () => {
+    const page = open({ account: "none", usage: null, step: "installing" }, () => ({ step: "done", message: "" }));
+    await page.ready("正在安裝 Codex…");
+    expect(page.labels()).not.toContain("Codex 已經裝好，繼續");
+    const w = dom!.window as unknown as { Date: DateConstructor };
+    const real = w.Date.now;
+    w.Date.now = () => real() + 60_000;
+    await vi.waitFor(() => expect(page.labels()).toContain("Codex 已經裝好，繼續"), { timeout: 4000 });
+    page.press("Codex 已經裝好，繼續");
+    await page.ready("要用哪個帳號開始？");
+    expect(page.sent).toEqual([{ action: "go-ahead" }]);
   });
 
   it("asks a first-time user only to sign in", async () => {

@@ -31,6 +31,10 @@ func serve(s *Setup) (string, error) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(page)
 	})
+	mux.HandleFunc("GET "+root+"report", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte(s.Report()))
+	})
 	mux.HandleFunc("GET "+root+"state", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(s.State())
 	})
@@ -53,6 +57,7 @@ func serve(s *Setup) (string, error) {
 		"codex":         func(input) error { return s.desk.OpenCodex() },
 		"get-codex":     func(in input) error { s.GetCodex(in.Close); return nil },
 		"store":         func(in input) error { s.Store(in.Close); return nil },
+		"go-ahead":      func(input) error { s.GoAhead(); return nil },
 		"continue":      func(in input) error { s.Continue(in.On); return nil },
 		"cleanup":       func(in input) error { s.Cleanup(in.On); return nil },
 		"own":           func(input) error { s.UseOwn(); return nil },

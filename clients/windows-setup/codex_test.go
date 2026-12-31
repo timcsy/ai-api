@@ -623,3 +623,28 @@ func TestNoticesCodexWithoutBeingTold(t *testing.T) {
 		}
 	})
 }
+
+func TestThePersonCanGoOnWhenWindowsDoesNotAnswer(t *testing.T) {
+	s, d := newTestSetup(t, "http://127.0.0.1:1")
+	s.lookout.limit = time.Minute
+	dir := beside(t, s, "ChatGPT-x64.msix", codexMsix(t, "26.2.0.0"))
+	newOfficial(t, s, "26.2.0.0")
+	forever := make(chan struct{})
+	defer close(forever)
+	d.installing = func() { <-forever }
+	s.GoAhead() // nothing to go on with yet
+	s.GetCodex(false)
+	for s.State().Step != "installing" {
+		time.Sleep(time.Millisecond)
+	}
+	s.GoAhead()
+	if st := finish(t, s); st.Step != "done" || st.Cleanup != nil {
+		t.Fatalf("%+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ChatGPT-x64.msix")); err != nil {
+		t.Error("deleted while it may be in use")
+	}
+	if r := s.Report(); !strings.Contains(r, "installing ChatGPT-x64.msix") || !strings.Contains(r, "over:") || !strings.Contains(r, "Windows 1") {
+		t.Error(r)
+	}
+}
