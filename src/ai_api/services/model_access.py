@@ -22,6 +22,12 @@ from ai_api.models import (
 from ai_api.services.groups import GroupService
 
 
+def has_key(model: Any, active: set[str]) -> bool:
+    """`active`: kinds of provider with a working key, and those keys themselves. A model
+    may run on another kind of provider than its name says (spec 070)."""
+    return model.provider in active or getattr(model, "provider_credential_id", None) in active
+
+
 def open_to_org(model: Any, org_id: str) -> bool:
     return not model.org_ids or org_id in model.org_ids
 
@@ -42,7 +48,7 @@ def evaluate_visibility(
         return sorted(names.get(i, i) for i in ids)
 
     chain: list[dict[str, Any]] = []
-    has_cred = model.provider in active_providers
+    has_cred = has_key(model, active_providers)
     chain.append({"check": "credential_gate", "pass": has_cred, "provider": model.provider})
     if not has_cred:
         return {"visible": False, "reason_chain": chain}
@@ -84,10 +90,13 @@ class ModelAccessService:
         return await GroupService(self._s).ids_of(member_id)
 
     async def get_providers_with_active_credentials(self) -> set[str]:
-        stmt = select(ProviderCredential.provider).where(
-            ProviderCredential.status == ProviderCredentialStatus.active
-        ).distinct()
-        return set((await self._s.execute(stmt)).scalars().all())
+        """See `has_key`."""
+        rows = await self._s.execute(
+            select(ProviderCredential.provider, ProviderCredential.id).where(
+                ProviderCredential.status == ProviderCredentialStatus.active
+            )
+        )
+        return {x for row in rows for x in row}
 
     async def visible_to_member(
         self, member: Member, models: list[ModelCatalog]
@@ -98,7 +107,7 @@ class ModelAccessService:
         return [
             m
             for m in models
-            if m.provider in active_providers
+            if has_key(m, active_providers)
             and open_to_org(m, member.org_id)
             and access_policy_allows(m, groups)
         ]
@@ -106,7 +115,7 @@ class ModelAccessService:
     async def is_accessible(self, member: Member, model: ModelCatalog) -> bool:
         """Proxy-time defensive check for a single model."""
         active = await self.get_providers_with_active_credentials()
-        if model.provider not in active or not open_to_org(model, member.org_id):
+        if not has_key(model, active) or not open_to_org(model, member.org_id):
             return False
         return access_policy_allows(model, await self.get_member_groups(member.id))
 

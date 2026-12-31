@@ -46,6 +46,7 @@ def _to_summary(m: ModelCatalog, price: dict[str, str] | None = None) -> dict[st
         "official_doc_url": m.official_doc_url,
         "status": m.status,
         "price": price,  # current per-1K {input_per_1k, output_per_1k} or null
+        "price_changed_at": m.price_changed_at.isoformat() if m.price_changed_at else None,
     }
 
 

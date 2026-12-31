@@ -154,5 +154,5 @@ def test_every_table_says_whose_it_is() -> None:
         "platform": {"auto_register_rules", "budget_config", "budget_days",
                      "email_whitelist", "notification_config", "notification_dedup_bucket",
                      "notification_record", "oauth_config", "oidc_states", "password_attempts",
-                     "provider_credentials", "stored_responses"},
+                     "provider_credentials", "stored_responses", "supplier_models", "suppliers"},
     }

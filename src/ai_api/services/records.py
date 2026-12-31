@@ -41,6 +41,7 @@ class RecordsService:
         error_message: str | None = None,
         cost_usd: Decimal | None = None,
         credential_id: str | None = None,
+        supplier_id: str | None = None,
     ) -> CallRecord:
         member_id, org_id, source = await self._owner(credential_id, allocation_id)
         allowance_id = None
@@ -68,6 +69,7 @@ class RecordsService:
             org_id=org_id,
             member_id=member_id,
             credential_id=credential_id,
+            supplier_id=supplier_id,
             allowance_source="group" if allowance_id else source,
             allowance_id=allowance_id,
         )

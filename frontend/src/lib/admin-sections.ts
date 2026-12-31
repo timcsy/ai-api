@@ -33,6 +33,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: "模型",
     pages: [
       { to: "/admin/model", label: "模型" },
+      { to: "/admin/model/sources", label: "切換供應商" },
       { to: "/admin/model/prices", label: "定價" },
       { to: "/admin/providers", label: "供應商" },
     ],

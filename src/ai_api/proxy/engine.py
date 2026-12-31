@@ -35,7 +35,6 @@ from ai_api.proxy.auth import parse_bearer_token
 from ai_api.proxy.endpoint_spec import EndpointSpec, InputShape, OutputShape
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.proxy.router import _error_payload, _outcome_for_code, classify_upstream_exc
-from ai_api.services.pricing import lookup_price_for_call
 from ai_api.services.records import RecordsService
 
 logger = logging.getLogger(__name__)
@@ -121,7 +120,6 @@ async def run_endpoint(
         allocation = result.allocation
         return await record_and_respond(result.code, result.message, result.http_status)
     allocation = result.allocation
-    provider = result.provider
     resolved = result.resolved
     # Record the catalog name, not the short one a client may have sent: limits and
     # reports look calls up by it.
@@ -146,9 +144,7 @@ async def run_endpoint(
         body_bytes = b""
 
     # 6. Meter + bill (point-in-time price)
-    price = await lookup_price_for_call(
-        session, provider=provider, model=requested_model.split("/", 1)[-1], call_time=started_at
-    )
+    price = await result.billing.price(session, started_at)
     metering = spec.meter.measure(fields, payload, price)
 
     # 7. Record the successful call (in-handler, non-streaming → client still connected)
@@ -162,6 +158,7 @@ async def run_endpoint(
         status_code=200,
         outcome=CallOutcome.success,
         cost_usd=metering.cost,
+        supplier_id=result.billing.supplier_id,
         **metering.record_kwargs,
     )
 

@@ -24,6 +24,7 @@ from ai_api.services import budget_gate, pace
 from ai_api.services.access import AccessService
 from ai_api.services.allocations import AllocationService
 from ai_api.services.model_access import ModelAccessService
+from ai_api.services.pricing import Billing, billing_for
 from ai_api.services.provider_credentials import (
     ProviderCredentialService,
     ProviderUnavailableError,
@@ -40,13 +41,14 @@ from ai_api.services.quota import (
 @dataclass
 class PreflightSuccess:
     allocation: Allocation
-    provider: str
+    provider: str  # the kind of API the call goes to; may differ from the name's prefix
     resolved: ResolvedCredential
     upstream_model: str
     # The allocation's canonical (provider-prefixed) slug, e.g. `azure/gpt-5.4`.
     # Downstream catalog/capability checks key off this, not the raw request
     # string (which may be a bare Codex slug aliased into scope).
     canonical_model: str
+    billing: Billing
     credential_id: str | None = None
 
 
@@ -78,27 +80,52 @@ async def _resolve_credential(
     raise ProviderUnavailableError(provider)
 
 
-async def resolve_credential_for_model(
-    session: AsyncSession, model_row: Any, provider: str, settings: Any
-) -> ResolvedCredential:
-    """Resolve the credential a catalog model should use, honouring its pin.
+@dataclass(frozen=True)
+class Route:
+    """Where a catalogue model's calls go now, and whose price they have."""
 
-    If the model row pins a specific credential (`provider_credential_id`), route
-    there (the resource that hosts its deployment); otherwise round-robin across
-    the provider's active credentials (with Azure env fallback). Raises
-    ProviderUnavailableError when a pin is set but unusable (disabled/deleted/
-    different provider) or no credential is available — so the admin test paths
-    surface the same routing as the live proxy instead of round-robining onto a
-    resource that lacks the deployment (→ 404 DeploymentNotFound).
+    resolved: ResolvedCredential
+    upstream_model: str
+    billing: Billing
+
+
+async def route_via(session: AsyncSession, source_id: str) -> Route | None:
+    """To one supplier's model; None when there is none with this id. Raises
+    ProviderUnavailableError when its key is switched off."""
+    found = await ProviderCredentialService(session).resolve_source(source_id)
+    if found is None:
+        return None
+    resolved, upstream_model = found
+    if resolved is None:
+        raise ProviderUnavailableError(parse_provider(upstream_model)[0])
+    return Route(resolved, upstream_model, await billing_for(session, resolved.supplier_id, upstream_model))
+
+
+async def route_for_model(
+    session: AsyncSession, model_row: ModelCatalog | None, slug: str, settings: Any
+) -> Route:
+    """The supplier's model behind a catalogue name (spec 070).
+
+    A model that names none takes turns over the active keys of its own kind of
+    provider. Raises ProviderUnavailableError when nothing usable is left, so a
+    switched-off key shows instead of quietly sending calls where the model is not.
     """
+    if model_row is not None and model_row.supplier_model_id:
+        route = await route_via(session, model_row.supplier_model_id)
+        if route is not None:
+            return route
+    provider, _ = parse_provider(slug)
     service = ProviderCredentialService(session)
-    pinned_id = getattr(model_row, "provider_credential_id", None) if model_row else None
-    if pinned_id:
-        resolved = await service.resolve_active_by_id(pinned_id)
-        if resolved is None or resolved.provider != provider:
+    pinned = model_row.provider_credential_id if model_row is not None else None
+    if pinned:
+        found = await service.resolve_active_by_id(pinned)
+        if found is None or found.provider != provider:
             raise ProviderUnavailableError(provider)
-        return resolved
-    return await _resolve_credential(service, provider, settings)
+    else:
+        found = await _resolve_credential(service, provider, settings)
+    # litellm needs a provider prefix to route.
+    upstream_model = slug if "/" in slug else f"{provider}/{slug}"
+    return Route(found, upstream_model, await billing_for(session, found.supplier_id, upstream_model))
 
 
 _SWITCH = "可以先在 Codex 用 /model 換別的模型；需要提高請聯絡管理員。"
@@ -257,45 +284,24 @@ async def _check_entry(
                 allocation,
             )
 
-    # Resolve provider credential. A catalog model may PIN itself to ONE specific
-    # credential (the Azure resource that actually hosts its deployment); routing
-    # there avoids the round-robin landing on a resource that lacks the deployment
-    # (→ 404 DeploymentNotFound). NULL pin ⇒ round-robin across the provider's
-    # active credentials (the pre-existing behaviour, with Azure env fallback).
-    cred_service = ProviderCredentialService(session)
-    pinned_id = model_row.provider_credential_id if model_row is not None else None
-    if pinned_id:
-        resolved_opt = await cred_service.resolve_active_by_id(pinned_id)
-        if resolved_opt is None or resolved_opt.provider != provider:
-            return PreflightRejection(
-                "provider_unavailable",
-                f"model '{canonical_model}' is pinned to a provider credential that "
-                f"is not usable (disabled, deleted, or a different provider); an "
-                f"admin must re-pin the model or re-enable that credential",
-                503,
-                allocation,
-            )
-        resolved = resolved_opt
-    else:
-        try:
-            resolved = await _resolve_credential(cred_service, provider, settings)
-        except ProviderUnavailableError:
-            return PreflightRejection(
-                "provider_unavailable",
-                f"no active credential for provider '{provider}'",
-                503,
-                allocation,
-            )
-
-    # litellm needs a provider prefix to route; un-prefixed catalog slugs get the
-    # resolved provider prepended (preserves the pre-alias behavior).
-    upstream_model = (
-        canonical_model if "/" in canonical_model else f"{provider}/{canonical_model}"
-    )
+    try:
+        route = await route_for_model(session, model_row, canonical_model, settings)
+    except ProviderUnavailableError:
+        pinned = model_row is not None and model_row.provider_credential_id
+        return PreflightRejection(
+            "provider_unavailable",
+            f"model '{canonical_model}' is pinned to a provider credential that is not usable; "
+            "an admin must choose another supplier for it or re-enable that credential"
+            if pinned
+            else f"no active credential for provider '{provider}'",
+            503,
+            allocation,
+        )
     return PreflightSuccess(
         allocation=allocation,
-        provider=provider,
-        resolved=resolved,
-        upstream_model=upstream_model,
+        provider=route.resolved.provider,
+        resolved=route.resolved,
+        upstream_model=route.upstream_model,
         canonical_model=canonical_model,
+        billing=route.billing,
     )

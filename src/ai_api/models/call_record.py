@@ -82,6 +82,8 @@ class CallRecord(Base):
     org_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     member_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     credential_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
+    # Who was paid for it (spec 070).
+    supplier_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     allowance_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # The group that paid, when the source is "group" (spec 063).
     allowance_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
@@ -91,5 +93,6 @@ class CallRecord(Base):
         Index("idx_callrecord_outcome_time", "outcome", "started_at"),
         Index("idx_callrecord_member_time", "member_id", "started_at"),
         Index("idx_callrecord_org_time", "org_id", "started_at"),
+        Index("idx_callrecord_supplier_time", "supplier_id", "started_at"),
         Index("idx_callrecord_allowance", "allowance_id", "member_id"),
     )

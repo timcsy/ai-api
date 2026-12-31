@@ -1,6 +1,8 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { Link } from "react-router-dom";
+
 import { useMoney } from "@/contexts/money";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -78,6 +80,8 @@ interface BudgetDay {
 
 interface BudgetResp {
   config: Config | null;
+  /** The suppliers' amounts add up to it, so it is not typed here. */
+  total_from_suppliers?: boolean;
   suggested: Config;
   overview: Overview | null;
   days: BudgetDay[];
@@ -271,7 +275,21 @@ function BudgetForm({ data }: { data: BudgetResp }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {field("total_amount", "年度總額")}
+            {data.total_from_suppliers ? (
+              <div className="space-y-1">
+                <Label htmlFor="b-total_amount">年度總額</Label>
+                <Input id="b-total_amount" value={form.total_amount} readOnly className="bg-muted" />
+                <p className="text-xs text-muted-foreground">
+                  由
+                  <Link to="/admin/providers" className="mx-1 underline">
+                    供應商
+                  </Link>
+                  的金額加總。
+                </p>
+              </div>
+            ) : (
+              field("total_amount", "年度總額")
+            )}
             <div className="space-y-1">
               <Label htmlFor="b-currency">幣別</Label>
               <select

@@ -507,3 +507,25 @@ async def spent_from_group_by_member(db: AsyncSession, group_id: str) -> dict[st
         .group_by(CallRecord.member_id)
     )
     return {m: Decimal(str(c or 0)) for m, c in rows}
+
+
+async def spent_at_supplier(
+    db: AsyncSession, supplier_id: str, since: datetime | None, until: datetime
+) -> tuple[Decimal, datetime | None]:
+    """(what its models cost, the first call counted)."""
+    stmt = select(func.sum(CallRecord.cost_usd), func.min(CallRecord.started_at)).where(
+        CallRecord.supplier_id == supplier_id, CallRecord.started_at <= until
+    )
+    if since is not None:
+        stmt = stmt.where(CallRecord.started_at >= since)
+    cost, first = (await db.execute(stmt)).one()
+    return Decimal(str(cost or 0)), first
+
+
+async def spent_by_model(db: AsyncSession, since: datetime) -> dict[str, float]:
+    rows = await db.execute(
+        select(CallRecord.model, func.sum(CallRecord.cost_usd))
+        .where(CallRecord.started_at >= since, CallRecord.model.is_not(None))
+        .group_by(CallRecord.model)
+    )
+    return {str(model): float(cost or 0) for model, cost in rows}

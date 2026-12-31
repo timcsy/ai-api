@@ -86,6 +86,14 @@ class ModelCatalog(Base):
     # when multiple Azure resources host different deployments. NULL ⇒ round-robin.
     provider_credential_id: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
 
+    # Spec 070: the supplier's model behind this name; written only by
+    # `suppliers.set_source`, together with the pin above. NULL → as described above.
+    supplier_model_id: Mapped[str | None] = mapped_column(String(26), nullable=True, default=None)
+    # When another supplier last changed what this model costs.
+    price_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+
     # Spec 058: "everyday" | "advanced" | NULL (not classified ⇒ advanced). Interpreted
     # only by services.model_roles.
     role: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)

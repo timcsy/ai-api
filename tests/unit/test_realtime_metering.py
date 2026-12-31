@@ -54,9 +54,11 @@ def test_seconds_round_up() -> None:
 def _sess(rate: int = 24000) -> RealtimeSession:
     from datetime import UTC, datetime
 
+    from ai_api.services.pricing import Billing
+
     return RealtimeSession(
         allocation_id="a", subject="s", resource_model="azure/gpt-realtime-whisper",
-        upstream_model="azure/gpt-realtime-whisper", provider="azure",
+        upstream_model="azure/gpt-realtime-whisper", billing=Billing("azure", "gpt-realtime-whisper"),
         request_id="r", started_at=datetime.now(UTC), sample_rate=rate,
     )
 

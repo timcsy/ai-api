@@ -36,6 +36,7 @@ class ProviderCredential(Base):
         nullable=False,
         default=ProviderCredentialStatus.active,
     )
+    supplier_id: Mapped[str | None] = mapped_column(String(26), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { KeySupplier, Suppliers } from "@/components/suppliers";
 import { useToast } from "@/components/ui/use-toast";
 import { ApiError, api } from "@/lib/api-client";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -48,6 +49,7 @@ interface ProviderCredential {
   label: string;
   fingerprint: string;
   base_url: string | null;
+  supplier_id?: string | null;
   status: "active" | "disabled";
   last_used_at: string | null;
   created_at: string;
@@ -135,7 +137,7 @@ export function AdminProvidersPage() {
           ? `⚠ ${cred.warning.message}（既有：${cred.warning.existing_label ?? "?"}）`
           : undefined,
       });
-      queryClient.invalidateQueries({ queryKey: ["admin", "providers"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
     onError: (e) => toast({ title: "建立失敗", description: e.message, variant: "destructive" }),
   });
@@ -154,7 +156,7 @@ export function AdminProvidersPage() {
         api_key: cred.api_key!,
         fingerprint: cred.fingerprint,
       });
-      queryClient.invalidateQueries({ queryKey: ["admin", "providers"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
     onError: (e) => toast({ title: "重新填寫失敗", description: e.message, variant: "destructive" }),
   });
@@ -165,7 +167,7 @@ export function AdminProvidersPage() {
     onSuccess: () => {
       setDisableConfirmFor(null);
       toast({ title: "已停用" });
-      queryClient.invalidateQueries({ queryKey: ["admin", "providers"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
     onError: (e) => toast({ title: "停用失敗", description: e.message, variant: "destructive" }),
   });
@@ -197,7 +199,7 @@ export function AdminProvidersPage() {
           variant: "destructive",
         });
       }
-      queryClient.invalidateQueries({ queryKey: ["admin", "providers"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
     onError: (e) =>
       toast({ title: "測試失敗", description: e.message, variant: "destructive" }),
@@ -205,8 +207,12 @@ export function AdminProvidersPage() {
 
   return (
     <div className="container mx-auto py-8 max-w-6xl space-y-6">
+      <Suppliers />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">供應商憑證</h1>
+        <div>
+          <h2 className="text-xl font-semibold">金鑰</h2>
+          <p className="text-sm text-muted-foreground">新增的金鑰會自成一個供應商，之後可以在這裡移到別的底下。</p>
+        </div>
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
             <Switch
@@ -223,8 +229,9 @@ export function AdminProvidersPage() {
       <Table className="responsive-table">
         <TableHeader>
           <TableRow>
-            <TableHead>供應商</TableHead>
+            <TableHead>類型</TableHead>
             <TableHead>標記</TableHead>
+            <TableHead>供應商</TableHead>
             <TableHead>指紋</TableHead>
             <TableHead>狀態</TableHead>
             <TableHead>最後使用</TableHead>
@@ -235,12 +242,12 @@ export function AdminProvidersPage() {
         <TableBody>
           {query.isLoading && (
             <TableRow>
-              <TableCell colSpan={7} className="text-muted-foreground">載入中…</TableCell>
+              <TableCell colSpan={8} className="text-muted-foreground">載入中…</TableCell>
             </TableRow>
           )}
           {visibleRows.length === 0 && !query.isLoading && (
             <TableRow>
-              <TableCell colSpan={7} className="text-muted-foreground">
+              <TableCell colSpan={8} className="text-muted-foreground">
                 {query.data && query.data.length > 0
                   ? "目前無使用中的憑證；勾「含已停用」可看已停用。"
                   : "尚未加入任何供應商憑證；按「新增」開始。"}
@@ -249,8 +256,11 @@ export function AdminProvidersPage() {
           )}
           {visibleRows.map((c) => (
             <TableRow key={c.id}>
-              <TableCell data-label="供應商">{c.provider}</TableCell>
+              <TableCell data-label="類型">{c.provider}</TableCell>
               <TableCell data-label="標記">{c.label}</TableCell>
+              <TableCell data-label="供應商">
+                <KeySupplier credentialId={c.id} supplierId={c.supplier_id} />
+              </TableCell>
               <TableCell className="font-mono text-xs" data-label="指紋"><span className="block max-w-[140px] truncate">{c.fingerprint}</span></TableCell>
               <TableCell data-label="狀態">
                 {c.status === "active" ? (

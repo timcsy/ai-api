@@ -33,7 +33,7 @@ from ai_api.services import habits, model_roles, org_budget, people, pricing, sp
 # Shown in the form until an admin changes them. Weights: winter and summer breaks.
 SUGGESTED: dict[str, Any] = {
     "currency": "TWD",
-    "twd_per_usd": 32.0,
+    "twd_per_usd": float(pricing.DEFAULT_TWD_PER_USD),
     "month_weights": [100, 60, 100, 100, 100, 100, 50, 50, 100, 100, 100, 100],
     "reserve_percent": 10,
     "borrow_percent": 20,
@@ -435,9 +435,10 @@ async def record_day(
 
 async def run_check(db: AsyncSession) -> str:
     """Hourly job: record the day, then alert members who spend unusually much."""
-    from ai_api.services import spending_alerts
+    from ai_api.services import spending_alerts, suppliers
 
     await spending_alerts.alert_organizations(db)
+    await suppliers.alert(db)
     cfg = await get_config(db)
     if cfg is None:
         return "not configured"

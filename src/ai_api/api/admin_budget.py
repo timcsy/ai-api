@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.auth import audit
 from ai_api.models import ActorType, AuditEventType, BudgetConfig
-from ai_api.services import budget, budget_gate, spending
+from ai_api.services import budget, budget_gate, spending, suppliers
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
@@ -53,6 +53,13 @@ def _apply(cfg: BudgetConfig, body: BudgetIn) -> BudgetConfig:
     return cfg
 
 
+async def _follow_suppliers(db: AsyncSession, cfg: BudgetConfig) -> BudgetConfig:
+    """Their amounts add up to the total; the number typed here only counts without them."""
+    if (amount := await suppliers.total(db, cfg.currency, cfg.twd_per_usd)) is not None:
+        cfg.total_amount = amount
+    return cfg
+
+
 def _config_out(cfg: BudgetConfig) -> dict[str, Any]:
     return {
         name: float(v) if isinstance(v := getattr(cfg, name), Decimal) else v
@@ -65,6 +72,7 @@ async def _full(db: AsyncSession) -> dict[str, Any]:
     year = spending.local_day_start(spending.utcnow()).year
     return {
         "config": _config_out(cfg) if cfg else None,
+        "total_from_suppliers": bool(cfg and await suppliers.total(db, cfg.currency, cfg.twd_per_usd) is not None),
         "suggested": {
             **budget.SUGGESTED,
             "total_amount": None,
@@ -99,7 +107,7 @@ async def preview_budget(
     body: BudgetIn, db: AsyncSession = Depends(get_db_session)
 ) -> dict[str, Any]:
     """The overview these settings would give. Nothing is saved."""
-    return await budget.overview(db, _apply(BudgetConfig(), body))
+    return await budget.overview(db, await _follow_suppliers(db, _apply(BudgetConfig(), body)))
 
 
 @router.put("/budget")
@@ -107,7 +115,7 @@ async def put_budget(body: BudgetIn, db: AsyncSession = Depends(get_db_session))
     cfg = await budget.get_config(db)
     if cfg is None:
         cfg = BudgetConfig(id=1)
-    _apply(cfg, body)
+    await _follow_suppliers(db, _apply(cfg, body))
     cfg.updated_at = spending.utcnow()
     cfg.updated_by = "admin"
     db.add(cfg)

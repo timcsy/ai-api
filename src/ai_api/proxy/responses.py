@@ -30,7 +30,7 @@ from ai_api.proxy.detached import run_detached
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.proxy.router import _error_payload, _outcome_for_code, classify_upstream_exc
 from ai_api.services import responses_support
-from ai_api.services.pricing import billable, calculate_cost, lookup_price_for_call
+from ai_api.services.pricing import Billing, billable, calculate_cost
 from ai_api.services.records import RecordsService
 from ai_api.services.stored_responses import StoredResponseService
 
@@ -246,7 +246,7 @@ async def _persist_responses_call(
     subject: str | None,
     credential_id: str | None,
     model: str,
-    model_key: str,
+    billing: Billing,
     provider: str,
     started_at: datetime,
     usage: Any,
@@ -260,9 +260,7 @@ async def _persist_responses_call(
     already closed by the time a StreamingResponse body runs.
     """
     mapped = _map_usage(usage)
-    price = await lookup_price_for_call(
-        session, provider=provider, model=model_key, call_time=started_at
-    )
+    price = await billing.price(session, started_at)
     reported = _as_dict(usage)
     reported = {**reported, "input_tokens_details": _as_dict(reported.get("input_tokens_details"))}
     cost: Decimal | None = calculate_cost(price=price, **billable(reported))
@@ -281,6 +279,7 @@ async def _persist_responses_call(
         reasoning_tokens=mapped["reasoning_tokens"],
         cached_tokens=mapped["cached_tokens"],
         cost_usd=cost,
+        supplier_id=billing.supplier_id,
     )
     if want_store and upstream_response_id is not None:
         await StoredResponseService(session).store(
@@ -397,7 +396,7 @@ async def proxy_responses(
     api_base = resolved.base_url
     api_version = (resolved.extra_config or {}).get("api_version")
 
-    model_key = requested_model.split("/", 1)[-1]
+    billing = result.billing
     # Plain values captured for the streaming generator (must not touch the
     # request-scoped `session`/ORM objects after the handler returns).
     alloc_id = allocation.id
@@ -441,7 +440,7 @@ async def proxy_responses(
                         subject=alloc_subject,
                         credential_id=credential_id,
                         model=requested_model,
-                        model_key=model_key,
+                        billing=billing,
                         provider=provider,
                         started_at=started_at,
                         usage=usage,
@@ -599,7 +598,7 @@ async def proxy_responses(
         subject=alloc_subject,
         credential_id=credential_id,
         model=requested_model,
-        model_key=model_key,
+        billing=billing,
         provider=provider,
         started_at=started_at,
         usage=payload.get("usage"),

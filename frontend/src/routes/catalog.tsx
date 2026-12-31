@@ -35,6 +35,7 @@ interface Model {
   tags: string[];
   status: string;
   price: CatalogPrice | null;
+  price_changed_at?: string | null;
 }
 
 interface Facets {
@@ -246,7 +247,7 @@ export function CatalogPage() {
                     </div>
                   )}
                   <div className="mt-3">
-                    <ModelCost slug={m.slug} price={m.price} />
+                    <ModelCost slug={m.slug} price={m.price} changedAt={m.price_changed_at} />
                   </div>
                 </CardContent>
               </Card>

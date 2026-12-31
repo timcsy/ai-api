@@ -38,6 +38,7 @@ DEFAULT_NOTIFY_EVENT_TYPES: frozenset[str] = frozenset({
     AuditEventType.budget_state_changed.value,
     AuditEventType.org_budget_alert.value,
     AuditEventType.members_slowed.value,
+    AuditEventType.supplier_alert.value,
 })
 
 

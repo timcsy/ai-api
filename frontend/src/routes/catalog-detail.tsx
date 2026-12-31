@@ -38,6 +38,7 @@ interface ModelDetail {
   deprecation_note: string | null;
   example_request: { curl?: string; body?: unknown; [k: string]: unknown };
   price: CatalogPrice | null;
+  price_changed_at?: string | null;
 }
 
 export function CatalogDetailPage() {
@@ -147,7 +148,7 @@ export function CatalogDetailPage() {
           <CardTitle className="text-lg">花費</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <ModelCost slug={m.slug} price={m.price} />
+          <ModelCost slug={m.slug} price={m.price} changedAt={m.price_changed_at} />
           {estimates?.models?.[m.slug] && <EstimateBasis />}
         </CardContent>
       </Card>

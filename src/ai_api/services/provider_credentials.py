@@ -12,7 +12,14 @@ from ulid import ULID
 
 from ai_api.auth.audit import record as audit_record
 from ai_api.db import get_sessionmaker
-from ai_api.models import ActorType, AuditEventType, ProviderCredential, ProviderCredentialStatus
+from ai_api.models import (
+    ActorType,
+    AuditEventType,
+    ProviderCredential,
+    ProviderCredentialStatus,
+    Supplier,
+    SupplierModel,
+)
 from ai_api.services.crypto import decrypt_str, encrypt_str
 
 
@@ -46,6 +53,7 @@ class ResolvedCredential:
     api_key: str
     base_url: str | None
     extra_config: dict[str, Any] | None
+    supplier_id: str | None = None
 
 
 def _fingerprint(plain: str) -> str:
@@ -91,6 +99,14 @@ class ProviderCredentialService:
             return None
         return await self._resolve_and_touch(cred)
 
+    async def resolve_source(self, source_id: str) -> tuple[ResolvedCredential | None, str] | None:
+        """(its key, what the model is called there); the key is None when switched off.
+        None → there is no such supplier's model."""
+        source = await self._s.get(SupplierModel, source_id)
+        if source is None:
+            return None
+        return await self.resolve_active_by_id(source.provider_credential_id), source.upstream_model
+
     async def _resolve_and_touch(self, cred: ProviderCredential) -> ResolvedCredential:
         first_use = cred.last_used_at is None
         # Build the resolved credential from the row as read. We deliberately do
@@ -103,6 +119,7 @@ class ProviderCredentialService:
             api_key=decrypt_str(cred.enc_key),
             base_url=cred.base_url,
             extra_config=cred.extra_config,
+            supplier_id=cred.supplier_id,
         )
         cred_id, cred_provider, cred_label = cred.id, cred.provider, cred.label
 
@@ -139,6 +156,7 @@ class ProviderCredentialService:
         base_url: str | None = None,
         extra_config: dict[str, Any] | None = None,
         created_by: str | None = None,
+        supplier_id: str | None = None,
     ) -> ProviderCredential:
         """Create a new credential. Plaintext is encrypted; caller may keep `api_key` for
         one-time display before discarding."""
@@ -154,6 +172,8 @@ class ProviderCredentialService:
             raise DuplicateLabelError(
                 f"credential with provider={provider!r} label={label!r} already exists"
             )
+        if supplier_id is None:
+            supplier_id = await self._own_supplier(label)
         cred = ProviderCredential(
             id=str(ULID()),
             provider=provider,
@@ -162,6 +182,7 @@ class ProviderCredentialService:
             fingerprint=_fingerprint(api_key),
             base_url=base_url,
             extra_config=extra_config,
+            supplier_id=supplier_id,
             status=ProviderCredentialStatus.active,
             created_at=datetime.now(UTC),
             created_by=created_by or self.BOOTSTRAP_ADMIN,
@@ -178,6 +199,15 @@ class ProviderCredentialService:
             details={"provider": provider, "label": label, "fingerprint": cred.fingerprint},
         )
         return cred
+
+    async def _own_supplier(self, name: str) -> str:
+        taken = await self._s.scalar(select(Supplier.id).where(Supplier.name == name))
+        now, new = datetime.now(UTC), str(ULID())
+        self._s.add(Supplier(
+            id=new, name=f"{name[:50]} ({new[-6:]})" if taken else name, currency="TWD",
+            enabled=True, created_at=now, updated_at=now,
+        ))
+        return new
 
     async def list(
         self,

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -13,7 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
 from ai_api.auth.audit import record as audit_record
-from ai_api.models import ActorType, AuditEventType, ModelCatalog, PriceList
+from ai_api.models import (
+    ActorType,
+    AuditEventType,
+    ModelCatalog,
+    PriceList,
+    ProviderCredential,
+    ProviderCredentialStatus,
+    Supplier,
+    SupplierModel,
+)
+from ai_api.org_scope import whole_platform
 from ai_api.services import litellm_registry
 
 
@@ -59,6 +69,62 @@ async def lookup_price_for_call(
         price_per_unit=row.price_per_unit_usd,
         surcharge=row.surcharge,
     )
+
+
+DEFAULT_TWD_PER_USD = Decimal(32)  # until an admin sets the rate
+
+
+async def twd_per_usd(db: AsyncSession) -> Decimal:
+    from ai_api.services import budget_gate  # which needs prices itself
+
+    rate = await budget_gate.twd_per_usd(db)
+    return DEFAULT_TWD_PER_USD if rate is None else Decimal(str(rate))
+
+
+def supplier_factor(supplier: Supplier | None, rate: Decimal) -> Decimal | None:
+    """What a supplier charges for a public dollar; None → its price is not complete."""
+    if supplier is None or supplier.points_per_usd is None:
+        return Decimal(1)
+    if supplier.twd_per_point is None:
+        return None
+    return Decimal(supplier.points_per_usd) * Decimal(supplier.twd_per_point) / rate
+
+
+def _times(price: Decimal, factor: Decimal) -> Decimal:
+    return price if factor == 1 else price * factor
+
+
+@dataclass(frozen=True)
+class Billing:
+    """Whose price a call has and who is paid: that of the model it really went to."""
+
+    provider: str
+    model: str
+    factor: Decimal | None = Decimal(1)
+    supplier_id: str | None = None
+
+    async def price(self, db: AsyncSession, call_time: datetime) -> Price | None:
+        listed = await lookup_price_for_call(
+            db, provider=self.provider, model=self.model, call_time=call_time
+        )
+        if listed is None or self.factor is None:
+            return None
+        cached, unit = listed.cached_input_per_1k, listed.price_per_unit
+        return replace(
+            listed,
+            input_per_1k=_times(listed.input_per_1k, self.factor),
+            output_per_1k=_times(listed.output_per_1k, self.factor),
+            cached_input_per_1k=None if cached is None else _times(cached, self.factor),
+            price_per_unit=None if unit is None else _times(unit, self.factor),
+        )
+
+
+async def billing_for(db: AsyncSession, supplier_id: str | None, upstream_model: str) -> Billing:
+    supplier = await db.get(Supplier, supplier_id) if supplier_id else None
+    points = supplier is not None and supplier.points_per_usd is not None
+    rate = await twd_per_usd(db) if points else DEFAULT_TWD_PER_USD
+    provider, _, model = upstream_model.partition("/")
+    return Billing(provider, model, supplier_factor(supplier, rate), supplier_id)
 
 
 def billable(usage: dict[str, Any]) -> dict[str, int | None]:
@@ -224,11 +290,60 @@ async def list_catalog_prices(db: AsyncSession, now: datetime) -> list[dict[str,
     return rows
 
 
-async def current_price_map(
-    db: AsyncSession, now: datetime
-) -> dict[tuple[str, str], dict[str, str]]:
-    """(provider, model_key) → current {input_per_1k, output_per_1k} for catalog
-    display. model_key is the prefix-stripped billing key."""
+PriceMap = dict[tuple[str, str], dict[str, str]]
+_PRICES = ("input_per_1k", "output_per_1k", "cached_input_per_1k", "price_per_unit")
+
+
+def scaled(price: dict[str, str] | None, factor: Decimal | None) -> dict[str, str] | None:
+    """A public price as a supplier charges it."""
+    if price is None or factor is None:
+        return None
+    if factor == 1:
+        return price
+    return {
+        k: f"{(Decimal(v) * factor).normalize():f}" if k in _PRICES else v for k, v in price.items()
+    }
+
+
+async def current_price_map(db: AsyncSession, now: datetime) -> PriceMap:
+    """(provider, model_key) of each catalogue model → what it costs us now: the price
+    of the supplier's model behind it. model_key is the prefix-stripped billing key."""
+    prices = await listed_price_map(db, now)
+    with whole_platform():  # shows prices, never whose they are
+        rows = (
+            await db.execute(
+                select(ModelCatalog.slug, ModelCatalog.provider, SupplierModel.upstream_model, Supplier)
+                .join(SupplierModel, SupplierModel.id == ModelCatalog.supplier_model_id)
+                .join(ProviderCredential, ProviderCredential.id == SupplierModel.provider_credential_id)
+                .outerjoin(Supplier, Supplier.id == ProviderCredential.supplier_id)
+            )
+        ).all()
+        # A model that names none takes any working key of its own kind.
+        any_key = (
+            await db.execute(
+                select(ProviderCredential.provider, Supplier)
+                .join(Supplier, Supplier.id == ProviderCredential.supplier_id)
+                .where(ProviderCredential.status == ProviderCredentialStatus.active)
+                .order_by(ProviderCredential.created_at.desc())
+            )
+        ).tuples().all()
+        rate = await twd_per_usd(db)
+    first = {provider: supplier_factor(s, rate) for provider, s in any_key}
+    out = {
+        key: p for key, listed in prices.items() if (p := scaled(listed, first.get(key[0], Decimal(1))))
+    }
+    for slug, provider, upstream_model, supplier in rows:
+        at, _, name = upstream_model.partition("/")
+        price = scaled(prices.get((at, name)), supplier_factor(supplier, rate))
+        if price is None:
+            out.pop((provider, _model_key(slug)), None)
+        else:
+            out[(provider, _model_key(slug))] = price
+    return out
+
+
+async def listed_price_map(db: AsyncSession, now: datetime) -> PriceMap:
+    """The public prices in force, by kind of provider and model."""
     all_prices = (await db.execute(select(PriceList))).scalars().all()
     by_key: dict[tuple[str, str], list[PriceList]] = {}
     for p in all_prices:

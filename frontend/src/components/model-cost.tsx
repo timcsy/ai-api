@@ -1,8 +1,19 @@
 import { priceTable, usageRate, useEstimates, type CatalogPrice } from "@/lib/estimates";
 import { useModelRoles } from "@/lib/model-roles";
 
+const NOTICE_DAYS = 30;
+const recent = (at?: string | null) => !!at && Date.now() - Date.parse(at) < NOTICE_DAYS * 86_400_000;
+
 /** The model's price in both currencies, and how fast I would use up my quota on it. */
-export function ModelCost({ slug, price }: { slug: string; price: CatalogPrice | null }) {
+export function ModelCost({
+  slug,
+  price,
+  changedAt,
+}: {
+  slug: string;
+  price: CatalogPrice | null;
+  changedAt?: string | null;
+}) {
   const data = useEstimates();
   const { configured, roleOf } = useModelRoles();
   const e = data?.models?.[slug];
@@ -30,6 +41,11 @@ export function ModelCost({ slug, price }: { slug: string; price: CatalogPrice |
         </dl>
       ) : (
         <div className="text-muted-foreground">還沒有定價</div>
+      )}
+      {table && recent(changedAt) && (
+        <div className="text-xs text-muted-foreground">
+          價格於 {new Date(changedAt!).toLocaleDateString("zh-TW", { month: "long", day: "numeric" })} 調整
+        </div>
       )}
     </div>
   );

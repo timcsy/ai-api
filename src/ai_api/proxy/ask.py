@@ -21,7 +21,7 @@ from ai_api.org_scope import whole_platform
 from ai_api.proxy import upstream
 from ai_api.proxy.preflight import PreflightRejection, preflight_for_member
 from ai_api.services import model_roles
-from ai_api.services.pricing import billable, calculate_cost, lookup_price_for_call
+from ai_api.services.pricing import billable, calculate_cost
 from ai_api.services.records import RecordsService
 
 T = TypeVar("T")
@@ -92,12 +92,7 @@ async def _call(session: AsyncSession, ready: Any, messages: list[dict[str, str]
     )
     body = answer if isinstance(answer, dict) else answer.model_dump()
     usage = body.get("usage") or {}
-    price = await lookup_price_for_call(
-        session,
-        provider=ready.provider,
-        model=ready.canonical_model.split("/", 1)[-1],
-        call_time=started,
-    )
+    price = await ready.billing.price(session, started)
     tokens = billable(usage)
     await RecordsService(session).record_call(
         request_id=str(ULID()),
@@ -109,6 +104,7 @@ async def _call(session: AsyncSession, ready: Any, messages: list[dict[str, str]
         outcome=CallOutcome.success,
         total_tokens=usage.get("total_tokens"),
         cost_usd=calculate_cost(price=price, **tokens),
+        supplier_id=ready.billing.supplier_id,
         prompt_tokens=tokens["prompt_tokens"],
         completion_tokens=tokens["completion_tokens"],
         cached_tokens=tokens["cached_tokens"],

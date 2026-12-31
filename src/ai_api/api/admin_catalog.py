@@ -17,7 +17,7 @@ from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.auth.audit import record as audit_record
 from ai_api.config import get_settings
 from ai_api.models import ActorType, AuditEventType, DefaultAccess, ModelCatalog
-from ai_api.services import litellm_registry, pricing, responses_support
+from ai_api.services import litellm_registry, pricing, responses_support, suppliers
 from ai_api.services import model_kind as _mk
 from ai_api.services.groups import GroupService
 
@@ -144,6 +144,7 @@ def _to_dict(m: ModelCatalog, price: dict[str, str] | None = None) -> dict[str, 
         "role": m.role,  # everyday | advanced | null (not classified)
         "is_install_default": m.is_install_default,
         "price": price,  # current per-1K {input_per_1k, output_per_1k} or null
+        "price_changed_at": m.price_changed_at.isoformat() if m.price_changed_at else None,
         "created_at": m.created_at.isoformat(),
         "updated_at": m.updated_at.isoformat(),
     }
@@ -164,22 +165,20 @@ async def admin_list_models(
     from ai_api.models import (
         Allocation,
         Member,
-        ProviderCredential,
-        ProviderCredentialStatus,
     )
-    from ai_api.services.model_access import access_policy_allows, open_to_org
+    from ai_api.services.model_access import (
+        ModelAccessService,
+        access_policy_allows,
+        has_key,
+        open_to_org,
+    )
 
     rows = list((await session.execute(
         select(ModelCatalog).order_by(ModelCatalog.slug)
     )).scalars().all())
 
     # Which providers currently have an active credential?
-    active_providers_q = await session.execute(
-        select(ProviderCredential.provider)
-        .where(ProviderCredential.status == ProviderCredentialStatus.active)
-        .distinct()
-    )
-    active_providers = set(active_providers_q.scalars().all())
+    active_providers = await ModelAccessService(session).get_providers_with_active_credentials()
 
     # All active members + their tag sets (small N for org-internal).
     members_q = await session.execute(
@@ -199,7 +198,7 @@ async def admin_list_models(
     price_map = await pricing.current_price_map(session, datetime.now(UTC))
     out: list[dict[str, Any]] = []
     for m in rows:
-        provider_has_cred = m.provider in active_providers
+        provider_has_cred = has_key(m, active_providers)
         if not provider_has_cred:
             visible = 0
         else:
@@ -239,22 +238,21 @@ async def admin_preview_access(
 
     from ai_api.models import (
         Member,
-        ProviderCredential,
-        ProviderCredentialStatus,
     )
-    from ai_api.services.model_access import access_policy_allows, open_to_org
+    from ai_api.services.model_access import (
+        ModelAccessService,
+        access_policy_allows,
+        has_key,
+        open_to_org,
+    )
 
     m = await session.get(ModelCatalog, slug)
     if m is None:
         raise HTTPException(status_code=404, detail=_err("not_found", "model not found"))
 
-    has_cred_q = await session.execute(
-        select(ProviderCredential).where(
-            ProviderCredential.provider == m.provider,
-            ProviderCredential.status == ProviderCredentialStatus.active,
-        ).limit(1)
+    provider_has_cred = has_key(
+        m, await ModelAccessService(session).get_providers_with_active_credentials()
     )
-    provider_has_cred = has_cred_q.scalar_one_or_none() is not None
 
     members_q = await session.execute(
         select(Member).where(Member.usable_now())
@@ -423,8 +421,12 @@ async def admin_update_model(
     # Validate a pin before applying it: the credential must exist, be active, and
     # belong to THIS model's provider (pinning azure/gpt-x to an openai credential
     # would never route correctly). null clears the pin (back to round-robin).
-    pin = fields_set.get("provider_credential_id")
-    if "provider_credential_id" in fields_set and pin is not None:
+    # Unchanged: the model may meanwhile run on another kind of provider (spec 070).
+    if fields_set.get("provider_credential_id", "") == m.provider_credential_id:
+        fields_set.pop("provider_credential_id")
+    repin = "provider_credential_id" in fields_set
+    pin, cred = fields_set.pop("provider_credential_id", None), None
+    if pin is not None:
         from ai_api.models import ProviderCredentialStatus
         from ai_api.services.provider_credentials import ProviderCredentialService
 
@@ -462,6 +464,8 @@ async def admin_update_model(
             sources[field] = "manual"
         sync["field_sources"] = sources
         m.litellm_sync = sync
+    if repin:
+        await suppliers.pin(session, m, cred)
     if changed:
         m.updated_at = datetime.now(UTC)
         await session.flush()
@@ -526,7 +530,7 @@ async def admin_litellm_check(
                  "source": sources.get(field, "manual"), "changed": cur != new}
             )
         cur_price = pricing.price_for_slug(
-            await pricing.current_price_map(session, datetime.now(UTC)), m.provider, slug
+            await pricing.listed_price_map(session, datetime.now(UTC)), m.provider, slug
         )
         diffs += _price_diffs(cur_price, litellm_registry.price_from_entry(entry))
     return {
@@ -648,7 +652,7 @@ async def admin_test_responses(
 
     from ai_api.proxy import upstream
     from ai_api.proxy.allowlist import parse_provider
-    from ai_api.proxy.preflight import resolve_credential_for_model
+    from ai_api.proxy.preflight import route_for_model
     from ai_api.services.provider_credentials import ProviderUnavailableError
 
     m = await session.get(ModelCatalog, slug)
@@ -660,7 +664,7 @@ async def admin_test_responses(
     try:
         # Honour the model's credential pin (same routing as the live proxy), so a
         # pinned model isn't round-robined onto a resource that lacks its deployment.
-        resolved = await resolve_credential_for_model(session, m, provider, settings)
+        route = await route_for_model(session, m, slug, settings)
     except ProviderUnavailableError:
         return {
             "ok": False,
@@ -670,7 +674,7 @@ async def admin_test_responses(
             "support": responses_support.get_support(m.capabilities),
         }
 
-    upstream_model = slug if "/" in slug else f"{provider}/{slug}"
+    resolved, upstream_model = route.resolved, route.upstream_model
     extra = resolved.extra_config or {}
     started = time.perf_counter()
     try:
@@ -761,7 +765,7 @@ async def admin_test_model(
     import time
 
     from ai_api.proxy.allowlist import parse_provider
-    from ai_api.proxy.preflight import resolve_credential_for_model
+    from ai_api.proxy.preflight import route_for_model
     from ai_api.services.model_kind import model_kind
     from ai_api.services.model_test import RECIPES
     from ai_api.services.provider_credentials import ProviderUnavailableError
@@ -799,7 +803,7 @@ async def admin_test_model(
     provider, _ = parse_provider(slug)
     try:
         # Honour the model's credential pin (same routing as the live proxy).
-        resolved = await resolve_credential_for_model(session, m, provider, get_settings())
+        route = await route_for_model(session, m, slug, get_settings())
     except ProviderUnavailableError:
         await _audit(False, error_type="provider_unavailable")
         return {
@@ -808,7 +812,7 @@ async def admin_test_model(
             "message": f"no active credential for provider '{provider}'",
         }
 
-    upstream_model = slug if "/" in slug else f"{provider}/{slug}"
+    resolved, upstream_model = route.resolved, route.upstream_model
     extra = resolved.extra_config or {}
     common: dict[str, Any] = {
         "model": upstream_model,

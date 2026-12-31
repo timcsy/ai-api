@@ -31,6 +31,8 @@ from typing import Any, Protocol
 from fastapi import APIRouter, WebSocket
 from sqlalchemy import select
 
+from ai_api.services.pricing import Billing
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -84,7 +86,7 @@ class RealtimeSession:
     subject: str | None
     resource_model: str
     upstream_model: str
-    provider: str
+    billing: Billing
     request_id: str
     started_at: datetime
     audio_bytes: int = 0
@@ -392,18 +394,13 @@ async def _bill_session(sess: RealtimeSession) -> None:
     Any close path reaches here (FR-004). Uses a fresh session — the connection has no
     request session. Never raises (billing must not crash teardown)."""
     from ai_api.db import get_sessionmaker
-    from ai_api.services.pricing import calculate_unit_cost, lookup_price_for_call
+    from ai_api.services.pricing import calculate_unit_cost
     from ai_api.services.records import RecordsService
 
     outcome = _outcome_for_close(sess.close_reason)
     try:
         async with get_sessionmaker()() as s:
-            price = await lookup_price_for_call(
-                s,
-                provider=sess.provider,
-                model=sess.upstream_model.split("/", 1)[-1],
-                call_time=sess.started_at,
-            )
+            price = await sess.billing.price(s, sess.started_at)
             # Bill in the price's unit (second from litellm, or minute); default to
             # second (litellm's native unit) when unpriced so the quantity is honest.
             unit = price.price_unit if (price and price.price_unit in ("second", "minute")) else "second"
@@ -425,6 +422,7 @@ async def _bill_session(sess: RealtimeSession) -> None:
                 quantity=quantity,
                 unit=unit,
                 cost_usd=cost,
+                supplier_id=sess.billing.supplier_id,
                 error_message=(
                     "allocation revoked mid-connection" if sess.close_reason == "revoked"
                     else "monthly cost cap reached mid-connection" if sess.close_reason == "cost_exceeded"
@@ -534,11 +532,7 @@ async def handle_realtime(
         # Phase 33: capture the cost cap + point-in-time price for the in-connection
         # cost watch (a connection already over cap is rejected by preflight above).
         cost_cap = result.allocation.quota_cost_usd_per_month
-        from ai_api.services.pricing import lookup_price_for_call
-        _price = await lookup_price_for_call(
-            s, provider=result.provider,
-            model=result.upstream_model.split("/", 1)[-1], call_time=started_at,
-        )
+        _price = await result.billing.price(s, started_at)
         price_unit = _price.price_unit if _price is not None else None
         price_per_unit = _price.price_per_unit if _price is not None else None
 
@@ -548,7 +542,7 @@ async def handle_realtime(
         subject=subject,
         resource_model=result.canonical_model,
         upstream_model=result.upstream_model,
-        provider=result.provider,
+        billing=result.billing,
         request_id=request_id,
         started_at=started_at,
         cost_cap=cost_cap,

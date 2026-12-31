@@ -83,7 +83,7 @@ async def test_disconnect_while_recording_bills_exactly_once(
     app = app_client._transport.app  # type: ignore[attr-defined]
     with (
         patch(f"ai_api.proxy.upstream.{upstream_fn}", new=fake_upstream),
-        patch(f"ai_api.proxy.{module}.lookup_price_for_call", new=slow_price),
+        patch("ai_api.services.pricing.lookup_price_for_call", new=slow_price),
     ):
         await asyncio.wait_for(app(scope, receive, send), 3)
         await asyncio.sleep(0.6)  # let any detached write finish

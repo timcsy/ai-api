@@ -18,7 +18,7 @@ OWNER = {
     "oauth_config device_authorization",
     "organization": "organization group access_control",
     "allowance": "budget",
-    "catalog": "model_catalog price_list provider_credential",
+    "catalog": "model_catalog price_list provider_credential supplier",
     "access": "allocation credential_allocation",
     "ledger": "call_record stored_response",
     "notify": "notification",
@@ -30,7 +30,7 @@ SERVICE = {
     "organization": "organizations org_rules groups join_codes join_rules rule_writer access_control",
     "allowance": "org_budget budget budget_gate budget_math group_allowance quota",
     "catalog": "model_catalog model_access model_kind model_roles pricing provider_credentials "
-    "litellm_registry responses_support model_test catalog_estimates",
+    "litellm_registry suppliers responses_support model_test catalog_estimates",
     "access": "access allocations",
     "ledger": "records usage spending habits stored_responses pace upstream_burst_detector key_upkeep",
     "notify": "notifications notifier notifier_email notifier_hook spending_alerts",

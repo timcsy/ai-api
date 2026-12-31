@@ -115,6 +115,9 @@ const EVENT_LABELS: Record<string, string> = {
   org_admin_added: "指定組織管理者",
   org_admin_removed: "取消組織管理者",
   org_budget_alert: "組織預算提醒",
+  supplier_changed: "修改供應商",
+  supplier_alert: "供應商用量或到期提醒",
+  model_source_changed: "模型改接供應商",
   responses_support_overridden: "responses 可用性手動覆寫",
 };
 

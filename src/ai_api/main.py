@@ -23,6 +23,7 @@ from ai_api.api import (
     admin_prices,
     admin_providers,
     admin_self_service,
+    admin_suppliers,
     admin_system,
     allocations,
     auth,
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
     app.include_router(records.router, prefix="/admin", tags=["admin"])
     app.include_router(admin_members.router, prefix="/admin", tags=["admin-members"])
     app.include_router(admin_providers.router, prefix="/admin", tags=["admin-providers"])
+    app.include_router(admin_suppliers.router, prefix="/admin", tags=["admin-suppliers"])
     app.include_router(admin_groups.router, prefix="/admin", tags=["admin-groups"])
     app.include_router(admin_organizations.router, prefix="/admin", tags=["admin-organizations"])
     app.include_router(admin_org_rules.router, prefix="/admin", tags=["admin-organizations"])

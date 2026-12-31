@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_api.api.deps import get_db_session, require_admin_token
 from ai_api.config import get_settings
 from ai_api.models import ProviderCredential, ProviderCredentialStatus
+from ai_api.services import suppliers
 from ai_api.services.provider_credentials import (
     AlreadyDisabledError,
     CannotRotateError,
@@ -29,6 +30,7 @@ class CreateProviderRequest(BaseModel):
     api_key: str = Field(min_length=8)
     base_url: str | None = None
     extra_config: dict[str, Any] | None = None
+    supplier_id: str | None = None  # none → a supplier of its own, named like the key
 
 
 class RotateProviderRequest(BaseModel):
@@ -43,6 +45,7 @@ def _public(c: ProviderCredential) -> dict[str, Any]:
         "fingerprint": c.fingerprint,
         "base_url": c.base_url,
         "extra_config": c.extra_config,
+        "supplier_id": c.supplier_id,
         "status": c.status.value,
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
         "created_at": c.created_at.isoformat(),
@@ -106,6 +109,8 @@ async def create_provider(
                 f"provider '{payload.provider}' is not in ALLOWED_PROVIDERS",
             ),
         )
+    if payload.supplier_id and await suppliers.find(session, "supplier", payload.supplier_id) is None:
+        raise HTTPException(status_code=422, detail=_err("bad_supplier", "找不到這個供應商"))
     service = ProviderCredentialService(session)
     # Pre-check: same fingerprint already exists for this provider → warn (still
     # allowed because admin might intentionally duplicate, but signal it back).
@@ -123,6 +128,7 @@ async def create_provider(
             api_key=payload.api_key,
             base_url=payload.base_url,
             extra_config=payload.extra_config,
+            supplier_id=payload.supplier_id,
         )
     except DuplicateLabelError as exc:
         raise HTTPException(status_code=409, detail=_err("duplicate_label", str(exc))) from exc

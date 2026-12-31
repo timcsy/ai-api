@@ -111,6 +111,10 @@ class AuditEventType(enum.StrEnum):
     org_budget_alert = "org_budget_alert"
     org_rule_changed = "org_rule_changed"
     member_moved = "member_moved"
+    # Spec 070
+    supplier_changed = "supplier_changed"
+    supplier_alert = "supplier_alert"
+    model_source_changed = "model_source_changed"
 
 
 class ActorType(enum.StrEnum):

@@ -33,6 +33,7 @@ from ai_api.models.price_list import PriceList
 from ai_api.models.provider_credential import ProviderCredential, ProviderCredentialStatus
 from ai_api.models.session import Session, SessionStatus
 from ai_api.models.stored_response import StoredResponse
+from ai_api.models.supplier import Supplier, SupplierModel
 
 __all__ = [
     "DEFAULT_ORG_ID",
@@ -85,4 +86,6 @@ __all__ = [
     "SessionStatus",
     "SpendingAlert",
     "StoredResponse",
+    "Supplier",
+    "SupplierModel",
 ]

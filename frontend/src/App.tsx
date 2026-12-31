@@ -20,6 +20,7 @@ import { AdminNotificationsPage } from "@/routes/admin/notifications";
 import { AdminMemberDetailPage } from "@/routes/admin/member-detail";
 import { AdminModelPage } from "@/routes/admin/model";
 import { AdminModelDetailPage } from "@/routes/admin/model-detail";
+import { AdminModelSourcesPage } from "@/routes/admin/model-sources";
 import { AdminPricesPage } from "@/routes/admin/prices";
 import { AdminProvidersPage } from "@/routes/admin/providers";
 import { AdminBudgetPage } from "@/routes/admin/budget";
@@ -88,6 +89,7 @@ export function App() {
                 <Route path="/admin" element={<AdminHomePage />} />
                 <Route path="/admin/model" element={<AdminModelPage />} />
                 <Route path="/admin/model/prices" element={<AdminPricesPage />} />
+                <Route path="/admin/model/sources" element={<AdminModelSourcesPage />} />
                 <Route path="/admin/model/*" element={<AdminModelDetailPage />} />
                 <Route path="/admin/member" element={<AdminMembersPage />} />
                 <Route path="/admin/member/:id" element={<AdminMemberDetailPage />} />

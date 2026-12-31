@@ -21,7 +21,7 @@ from ai_api.proxy import image_trim, upstream
 from ai_api.proxy.auth import parse_bearer_token
 from ai_api.proxy.detached import run_detached
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
-from ai_api.services.pricing import billable, calculate_cost, lookup_price_for_call
+from ai_api.services.pricing import billable, calculate_cost
 from ai_api.services.records import RecordsService
 
 logger = logging.getLogger(__name__)
@@ -184,7 +184,6 @@ async def proxy_chat_completions(
         allocation = result.allocation
         return await record_and_respond(result.code, result.message, result.http_status)
     allocation = result.allocation
-    provider = result.provider
     resolved = result.resolved
     # Record the catalog name, not the short one a client may have sent: limits and
     # reports look calls up by it.
@@ -193,7 +192,7 @@ async def proxy_chat_completions(
     api_key = resolved.api_key
     api_base = resolved.base_url
     api_version = (resolved.extra_config or {}).get("api_version")
-    model_key = requested_model.split("/", 1)[-1]
+    billing = result.billing
     passthrough = {f: body[f] for f in _CHAT_PASSTHROUGH_FIELDS if body.get(f) is not None}
 
     async def _call_upstream(*, stream: bool, stream_options: dict[str, Any] | None) -> Any:
@@ -257,9 +256,7 @@ async def proxy_chat_completions(
 
     async def _bill(session_: AsyncSession, usage_obj: dict[str, Any]) -> None:
         # Point-in-time pricing: the price effective at started_at.
-        price = await lookup_price_for_call(
-            session_, provider=provider, model=model_key, call_time=started_at
-        )
+        price = await billing.price(session_, started_at)
         tokens = billable(usage_obj)
         cost = calculate_cost(price=price, **tokens)
         await RecordsService(session_).record_call(
@@ -276,6 +273,7 @@ async def proxy_chat_completions(
             total_tokens=usage_obj.get("total_tokens"),
             cached_tokens=tokens["cached_tokens"],
             cost_usd=cost,
+            supplier_id=billing.supplier_id,
         )
 
     await release(session)

@@ -2,7 +2,6 @@ api/admin_budget.py BudgetConfig
 api/admin_catalog.py Allocation
 api/admin_catalog.py Member
 api/admin_catalog.py ModelCatalog
-api/admin_catalog.py ProviderCredential
 api/admin_diagnose.py Member
 api/admin_diagnose.py ModelCatalog
 api/admin_members.py Allocation

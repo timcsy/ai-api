@@ -295,7 +295,25 @@ def _render_slowed_email(event: NotificationEvent) -> tuple[str, str]:
     return f"[AI API] 有 {len(members)} 位用得太快，已自動放慢", body
 
 
+def _render_supplier_email(event: NotificationEvent) -> tuple[str, str]:
+    d = event.details or {}
+    name, step = str(d.get("name")), int(d.get("step") or 0)
+    if d.get("kind") == "used":
+        what = "已經用完" if step >= 100 else f"已用掉 {step}%"
+    else:
+        what = "已經到期" if step == 0 else f"剩不到 {step} 天就到期"
+    body = (
+        "管理員您好，\n\n"
+        f"供應商「{name}」{what}。平台不會自動換供應商。\n\n"
+        "還在用它的模型，可以在這裡切換到別家，使用者不必做任何事：\n"
+        f"{_public_base_url()}/admin/model/sources\n\n"
+        "— AI API Manager\n"
+    )
+    return f"[AI API] 供應商「{name}」{what}", body
+
+
 _EVENT_RENDERERS = {
+    "supplier_alert": _render_supplier_email,
     "members_slowed": _render_slowed_email,
     "org_budget_alert": _render_org_budget_email,
     "budget_state_changed": _render_budget_state_email,
