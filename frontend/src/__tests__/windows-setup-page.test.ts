@@ -82,6 +82,7 @@ describe("Codex helper window", () => {
     await page.ready("使用中・王小明");
     page.press("關閉 Codex 並重新整理外掛商店");
     await vi.waitFor(() => expect(page.sent).toEqual([{ action: "store", close: true }]));
+    await page.ready("正在準備外掛清單…");
     dom!.window.close();
     const own = open({ account: "own" });
     await own.ready("自己的帳號");

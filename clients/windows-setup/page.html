@@ -318,7 +318,7 @@
         p("Codex 不正常時，可以重新登入並恢復成乾淨的設定。你在本平台自己加的設定會清掉，原本的會先備份。", "small"),
         doing(s, "重新設定本平台", "setup", {}, "")] : []),
       ...(s.account === "platform" ? [
-        p("Codex 的外掛商店是空的，或找不到想要的外掛（例如 GitHub、Vercel、Neon）時：", "small"),
+        p("Codex 的外掛首頁不會列出全部，請用搜尋，例如 GitHub、Vercel、Neon。搜尋不到時再按：", "small"),
         doing(s, "重新整理外掛商店", "store", {}, "")] : []),
       ...(s.installed || s.autostart ? [el("div", { className: "row" }, button("解除安裝小幫手…", () => { signOut = null; send("ask-uninstall"); }))] : []),
       p("關掉視窗後，小幫手會留在右下角。要完全結束，在圖示上按右鍵，選「結束」。", "small"),
