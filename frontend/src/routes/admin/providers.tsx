@@ -83,6 +83,15 @@ const rotateSchema = z.object({
 type CreateForm = z.infer<typeof createSchema>;
 type RotateForm = z.infer<typeof rotateSchema>;
 
+/** Seconds and this year's number only make the column wrap. */
+function shortTime(iso: string): string {
+  const at = new Date(iso);
+  return at.toLocaleString("zh-TW", {
+    ...(at.getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+}
+
 export function AdminProvidersPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -229,25 +238,22 @@ export function AdminProvidersPage() {
       <Table className="responsive-table">
         <TableHeader>
           <TableRow>
-            <TableHead>類型</TableHead>
-            <TableHead>標記</TableHead>
+            <TableHead>金鑰</TableHead>
             <TableHead>供應商</TableHead>
-            <TableHead>指紋</TableHead>
             <TableHead>狀態</TableHead>
             <TableHead>最後使用</TableHead>
-            <TableHead>建立時間</TableHead>
             <TableHead className="text-right">動作</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {query.isLoading && (
             <TableRow>
-              <TableCell colSpan={8} className="text-muted-foreground">載入中…</TableCell>
+              <TableCell colSpan={5} className="text-muted-foreground">載入中…</TableCell>
             </TableRow>
           )}
           {visibleRows.length === 0 && !query.isLoading && (
             <TableRow>
-              <TableCell colSpan={8} className="text-muted-foreground">
+              <TableCell colSpan={5} className="text-muted-foreground">
                 {query.data && query.data.length > 0
                   ? "目前無使用中的憑證；勾「含已停用」可看已停用。"
                   : "尚未加入任何供應商憑證；按「新增」開始。"}
@@ -256,12 +262,17 @@ export function AdminProvidersPage() {
           )}
           {visibleRows.map((c) => (
             <TableRow key={c.id}>
-              <TableCell data-label="類型">{c.provider}</TableCell>
-              <TableCell data-label="標記">{c.label}</TableCell>
+              <TableCell data-label="金鑰">
+                <div className="min-w-0">
+                  <div className="font-medium">{c.label}</div>
+                  <div className="text-xs text-muted-foreground">
+                    <span>{c.provider}</span>・<span className="font-mono" title="指紋：用來分辨是哪一把金鑰">{c.fingerprint}</span>
+                  </div>
+                </div>
+              </TableCell>
               <TableCell data-label="供應商">
                 <KeySupplier credentialId={c.id} supplierId={c.supplier_id} />
               </TableCell>
-              <TableCell className="font-mono text-xs" data-label="指紋"><span className="block max-w-[140px] truncate">{c.fingerprint}</span></TableCell>
               <TableCell data-label="狀態">
                 {c.status === "active" ? (
                   <Badge>{statusLabel(c.status)}</Badge>
@@ -269,15 +280,17 @@ export function AdminProvidersPage() {
                   <Badge variant="secondary">{statusLabel(c.status)}</Badge>
                 )}
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground" data-label="最後使用">
-                {c.last_used_at ? new Date(c.last_used_at).toLocaleString() : "從未"}
-              </TableCell>
-              <TableCell className="text-xs text-muted-foreground" data-label="建立時間">
-                {new Date(c.created_at).toLocaleString()}
+              <TableCell className="whitespace-nowrap" data-label="最後使用">
+                <div>
+                  <div>{c.last_used_at ? shortTime(c.last_used_at) : "從未"}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {new Date(c.created_at).toLocaleDateString("zh-TW")} 建立
+                  </div>
+                </div>
               </TableCell>
               <TableCell className="text-right" data-label="動作">
                 {c.status === "active" && (
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="flex justify-end gap-2">
                     <Button
                       size="sm"
                       variant="outline"
@@ -296,7 +309,7 @@ export function AdminProvidersPage() {
                     <Button size="sm" variant="outline" onClick={() => setRotateOpenFor(c)}>
                       重新填寫金鑰
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setDisableConfirmFor(c)}>
+                    <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setDisableConfirmFor(c)}>
                       停用
                     </Button>
                   </div>

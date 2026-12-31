@@ -70,7 +70,7 @@
   }
   table.responsive-table > tbody > tr {
     display: block;
-    border: 1px solid hsl(var(--border));
+    border: 1px solid hsl(var(--border)) !important; /* the last row drops its line on wide screens */
     border-radius: var(--radius);
     margin-bottom: 0.5rem;
     padding: 0.25rem 0.75rem;
