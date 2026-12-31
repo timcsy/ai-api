@@ -21,7 +21,7 @@ from ai_api.org_scope import whole_platform
 from ai_api.proxy import upstream
 from ai_api.proxy.preflight import PreflightRejection, preflight_for_member
 from ai_api.services import model_roles
-from ai_api.services.pricing import calculate_cost, lookup_price_for_call
+from ai_api.services.pricing import billable, calculate_cost, lookup_price_for_call
 from ai_api.services.records import RecordsService
 
 T = TypeVar("T")
@@ -98,7 +98,7 @@ async def _call(session: AsyncSession, ready: Any, messages: list[dict[str, str]
         model=ready.canonical_model.split("/", 1)[-1],
         call_time=started,
     )
-    tokens = {k: usage.get(k) for k in ("prompt_tokens", "completion_tokens")}
+    tokens = billable(usage)
     await RecordsService(session).record_call(
         request_id=str(ULID()),
         allocation_id=ready.allocation.id,
@@ -109,7 +109,9 @@ async def _call(session: AsyncSession, ready: Any, messages: list[dict[str, str]
         outcome=CallOutcome.success,
         total_tokens=usage.get("total_tokens"),
         cost_usd=calculate_cost(price=price, **tokens),
-        **tokens,
+        prompt_tokens=tokens["prompt_tokens"],
+        completion_tokens=tokens["completion_tokens"],
+        cached_tokens=tokens["cached_tokens"],
     )
     # Kept even when the answer turns out to be unusable: it was paid for.
     await session.commit()

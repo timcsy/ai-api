@@ -14,6 +14,7 @@ from ulid import ULID
 
 from ai_api.auth.audit import record as audit_record
 from ai_api.models import ActorType, AuditEventType, ModelCatalog, PriceList
+from ai_api.services import litellm_registry
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Price:
     # Phase 29 ②: non-token unit price. price_unit NULL ⇒ token billing.
     price_unit: str | None = None
     price_per_unit: Decimal | None = None
+    surcharge: dict[str, Any] | None = None  # see PriceList
 
 
 async def lookup_price_for_call(
@@ -55,7 +57,23 @@ async def lookup_price_for_call(
         cached_input_per_1k=row.cached_input_per_1k_tokens_usd,
         price_unit=row.price_unit,
         price_per_unit=row.price_per_unit_usd,
+        surcharge=row.surcharge,
     )
+
+
+def billable(usage: dict[str, Any]) -> dict[str, int | None]:
+    """The token counts that decide the price, from either kind of usage report."""
+    details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
+
+    def first(of: dict[str, Any], *names: str) -> int | None:
+        return next((of[n] for n in names if of.get(n) is not None), None)
+
+    return {
+        "prompt_tokens": first(usage, "prompt_tokens", "input_tokens"),
+        "completion_tokens": first(usage, "completion_tokens", "output_tokens"),
+        "cached_tokens": first(details, "cached_tokens"),
+        "cache_write_tokens": first(details, "cache_write_tokens", "cache_creation_tokens"),
+    }
 
 
 def calculate_cost(
@@ -64,28 +82,31 @@ def calculate_cost(
     prompt_tokens: int | None,
     completion_tokens: int | None,
     cached_tokens: int | None = None,
+    cache_write_tokens: int | None = None,
 ) -> Decimal | None:
     """Compute USD cost. Returns None when no price is available.
 
-    `prompt_tokens` includes `cached_tokens`; cached input is billed at the
-    discounted `cached_input_per_1k` when defined, else at the full input price.
-    `completion_tokens` already includes any reasoning tokens (not added again).
+    `prompt_tokens` includes `cached_tokens` and `cache_write_tokens`; cached input
+    is billed at the discounted `cached_input_per_1k` when defined, else at the full
+    input price. `completion_tokens` already includes any reasoning tokens (not added
+    again). `price.surcharge` says when the provider charges more than listed.
     """
     if price is None:
         return None
-    cached = Decimal(cached_tokens or 0)
     pt = Decimal(prompt_tokens or 0)
-    full_input = pt - cached
-    if full_input < 0:  # defensive: cached can't exceed prompt
-        full_input = Decimal(0)
-        cached = pt
-    ct = Decimal(completion_tokens or 0)
+    cached = min(Decimal(cached_tokens or 0), pt)  # defensive: never more than sent
+    written = min(Decimal(cache_write_tokens or 0), pt - cached)
+    more = price.surcharge or {}
+    long = more.get("long") or {}
+    if not long or pt <= long["over"]:
+        long = {}
+    fresh = pt - cached - written + written * Decimal(more.get("cache_write", 1))
     cached_rate = price.cached_input_per_1k if price.cached_input_per_1k is not None else price.input_per_1k
     return (
-        (full_input / Decimal(1000)) * price.input_per_1k
-        + (cached / Decimal(1000)) * cached_rate
-        + (ct / Decimal(1000)) * price.output_per_1k
-    )
+        fresh * price.input_per_1k * Decimal(long.get("input", 1))
+        + cached * cached_rate * Decimal(long.get("cached", 1))
+        + Decimal(completion_tokens or 0) * price.output_per_1k * Decimal(long.get("output", 1))
+    ) / Decimal(1000)
 
 
 def calculate_unit_cost(quantity: int | None, price_per_unit: Decimal | None) -> Decimal:
@@ -165,6 +186,7 @@ async def list_catalog_prices(db: AsyncSession, now: datetime) -> list[dict[str,
                 if current.price_per_unit_usd is not None
                 else None
             ),
+            "surcharge": current.surcharge,
             "effective_from": current.effective_from.isoformat(),
         }
 
@@ -261,6 +283,7 @@ async def list_history(db: AsyncSession, provider: str, model: str) -> list[dict
             "price_per_unit": (
                 _price_str(v.price_per_unit_usd) if v.price_per_unit_usd is not None else None
             ),
+            "surcharge": v.surcharge,
             "effective_from": v.effective_from.isoformat(),
             "source_note": v.source_note,
             "created_at": v.created_at.isoformat(),
@@ -282,10 +305,15 @@ async def create_version(
     cached_input_per_1k: str | Decimal | None = None,
     price_unit: str | None = None,
     price_per_unit: str | Decimal | None = None,
+    surcharge: dict[str, Any] | None = None,
     source_note: str | None = None,
     created_by: str = "admin",
 ) -> dict[str, Any]:
-    """Append-only price version. Raises InvalidPriceError / DuplicateVersionError."""
+    """Append-only price version. Raises InvalidPriceError / DuplicateVersionError.
+
+    Without a `surcharge` it takes the public one, else that of the version before:
+    nobody who edits a price would notice that it is gone.
+    """
     try:
         inp = Decimal(str(input_per_1k))
         outp = Decimal(str(output_per_1k))
@@ -306,6 +334,14 @@ async def create_version(
     if effective_from.tzinfo is None:
         effective_from = effective_from.replace(tzinfo=UTC)
 
+    if surcharge is None and not price_unit:
+        before = await lookup_price_for_call(
+            db, provider=provider, model=model, call_time=effective_from
+        )
+        surcharge = litellm_registry.surcharge_for(f"{provider}/{model}") or (
+            before.surcharge if before else None
+        )
+
     row = PriceList(
         id=str(ULID()),
         provider=provider,
@@ -315,6 +351,7 @@ async def create_version(
         cached_input_per_1k_tokens_usd=cached,
         price_unit=price_unit or None,
         price_per_unit_usd=per_unit,
+        surcharge=surcharge,
         effective_from=effective_from,
         created_at=datetime.now(UTC),
         created_by=created_by,
@@ -352,6 +389,7 @@ async def create_version(
         "price_per_unit": (
             _price_str(row.price_per_unit_usd) if row.price_per_unit_usd is not None else None
         ),
+        "surcharge": row.surcharge,
         "effective_from": row.effective_from.isoformat(),
         "source_note": row.source_note,
         "created_at": row.created_at.isoformat(),

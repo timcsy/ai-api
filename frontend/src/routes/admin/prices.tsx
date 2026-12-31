@@ -41,10 +41,23 @@ import {
   per1mToPer1k,
 } from "@/lib/price-format";
 
+interface Surcharge {
+  cache_write?: string;
+  long?: { over: number; input: string; output: string };
+}
+/** When the provider charges more than the listed price. */
+function surchargeText({ long, cache_write }: Surcharge): string {
+  const parts = [];
+  if (long) parts.push(`單次輸入超過 ${long.over.toLocaleString("en-US")} tokens 時，整次的輸入 ${long.input} 倍、輸出 ${long.output} 倍`);
+  if (cache_write) parts.push(`寫入快取 ${cache_write} 倍`);
+  return `${parts.join("；")}。`;
+}
+
 interface CurrentPrice {
   input_per_1k: string;
   output_per_1k: string;
   cached_input_per_1k: string | null;
+  surcharge?: Surcharge | null;
   effective_from: string;
 }
 interface CatalogPriceRow {
@@ -165,6 +178,9 @@ export function AdminPricesPage() {
                           <Badge variant="outline" className="text-[10px]">不在目錄</Badge>
                         )}
                       </div>
+                      {row.current?.surcharge && (
+                        <p className="mt-0.5 text-xs text-muted-foreground">{surchargeText(row.current.surcharge)}</p>
+                      )}
                       <button
                         className="mt-0.5 text-xs text-muted-foreground hover:text-foreground hover:underline"
                         onClick={() => setExpanded(expanded === row.slug ? null : row.slug)}

@@ -395,6 +395,7 @@ async def admin_create_model(
             cached_input_per_1k=payload.suggested_price.cached_input_per_1k,
             price_unit=payload.suggested_price.price_unit,
             price_per_unit=payload.suggested_price.price_per_unit,
+            surcharge=litellm_registry.surcharge_for(payload.base_model_key or payload.slug),
             effective_from=now,
             source_note=f"litellm@{litellm_registry.current_version()}",
         )
@@ -592,6 +593,7 @@ async def admin_litellm_apply(
                 input_per_1k=inp,
                 output_per_1k=lp.get("output_per_1k") or "0",
                 cached_input_per_1k=lp.get("cached_input_per_1k"),
+                surcharge=litellm_registry.surcharge_from_entry(entry),
                 effective_from=datetime.now(UTC),
                 source_note=f"litellm@{litellm_registry.current_version()}",
             )

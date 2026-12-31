@@ -30,7 +30,7 @@ from ai_api.proxy.detached import run_detached
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
 from ai_api.proxy.router import _error_payload, _outcome_for_code, classify_upstream_exc
 from ai_api.services import responses_support
-from ai_api.services.pricing import calculate_cost, lookup_price_for_call
+from ai_api.services.pricing import billable, calculate_cost, lookup_price_for_call
 from ai_api.services.records import RecordsService
 from ai_api.services.stored_responses import StoredResponseService
 
@@ -263,12 +263,9 @@ async def _persist_responses_call(
     price = await lookup_price_for_call(
         session, provider=provider, model=model_key, call_time=started_at
     )
-    cost: Decimal | None = calculate_cost(
-        price=price,
-        prompt_tokens=mapped["prompt_tokens"],
-        completion_tokens=mapped["completion_tokens"],
-        cached_tokens=mapped["cached_tokens"],
-    )
+    reported = _as_dict(usage)
+    reported = {**reported, "input_tokens_details": _as_dict(reported.get("input_tokens_details"))}
+    cost: Decimal | None = calculate_cost(price=price, **billable(reported))
     await RecordsService(session).record_call(
         request_id=request_id,
         allocation_id=allocation_id,

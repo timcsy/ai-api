@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from ai_api.services.pricing import Price, calculate_cost, calculate_unit_cost
+from ai_api.services.pricing import Price, billable, calculate_cost, calculate_unit_cost
 
 
 def creds(resolved: Any) -> dict[str, Any]:
@@ -68,7 +68,7 @@ class TokenMeter:
         tt = usage.get("total_tokens")
         if tt is None and pt is not None:
             tt = pt + ct
-        cost = calculate_cost(price=price, prompt_tokens=pt, completion_tokens=ct)
+        cost = calculate_cost(price=price, **billable(usage))
         return Metering(cost, {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt})
 
 

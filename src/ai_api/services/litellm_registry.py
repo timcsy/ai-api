@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import logging
+import re
 from decimal import Decimal
 from typing import Any
 
@@ -159,6 +160,37 @@ def price_from_entry(entry: dict[str, Any]) -> dict[str, str | None] | None:
                 "price_per_unit": per_unit,
             }
     return None
+
+
+_LONG_INPUT = re.compile(r"input_cost_per_token_above_(\d+)k_tokens")
+
+
+def surcharge_from_entry(entry: dict[str, Any]) -> dict[str, Any] | None:
+    """When a call costs more than the listed prices, as factors of them (see PriceList)."""
+
+    def times(high: str, usual: str) -> str | None:
+        if not entry.get(high) or not entry.get(usual):
+            return None
+        return f"{(Decimal(str(entry[high])) / Decimal(str(entry[usual]))).normalize():f}"
+
+    found: dict[str, Any] = {}
+    if write := times("cache_creation_input_token_cost", "input_cost_per_token"):
+        found["cache_write"] = write
+    over = sorted(int(m[1]) for m in map(_LONG_INPUT.fullmatch, entry) if m)
+    if over:
+        above = f"_above_{over[0]}k_tokens"
+        more = times(f"input_cost_per_token{above}", "input_cost_per_token") or "1"
+        found["long"] = {
+            "over": over[0] * 1000,
+            "input": more,
+            "cached": times(f"cache_read_input_token_cost{above}", "cache_read_input_token_cost") or more,
+            "output": times(f"output_cost_per_token{above}", "output_cost_per_token") or "1",
+        }
+    return found or None
+
+
+def surcharge_for(key: str) -> dict[str, Any] | None:
+    return surcharge_from_entry(litellm.model_cost.get(key) or {})
 
 
 def lookup(key: str, registry: dict[str, Any] | None = None) -> dict[str, Any] | None:

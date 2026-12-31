@@ -40,6 +40,17 @@ const ROWS = [
 ];
 
 describe("<AdminPricesPage />", () => {
+  it("says when a call costs more than the listed price", async () => {
+    const surcharge = { cache_write: "1.25", long: { over: 272000, input: "2", cached: "2", output: "1.5" } };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse(200, [{ ...ROWS[0]!, current: { ...ROWS[0]!.current, surcharge } }, ROWS[1]]),
+    );
+    renderPage();
+    expect(
+      await screen.findByText("單次輸入超過 272,000 tokens 時，整次的輸入 2 倍、輸出 1.5 倍；寫入快取 1.25 倍。"),
+    ).toBeInTheDocument();
+  });
+
   it("renders priced rows and 未定價 badge", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, ROWS));
     renderPage();

@@ -21,7 +21,7 @@ from ai_api.proxy import image_trim, upstream
 from ai_api.proxy.auth import parse_bearer_token
 from ai_api.proxy.detached import run_detached
 from ai_api.proxy.preflight import PreflightRejection, run_preflight
-from ai_api.services.pricing import calculate_cost, lookup_price_for_call
+from ai_api.services.pricing import billable, calculate_cost, lookup_price_for_call
 from ai_api.services.records import RecordsService
 
 logger = logging.getLogger(__name__)
@@ -260,11 +260,8 @@ async def proxy_chat_completions(
         price = await lookup_price_for_call(
             session_, provider=provider, model=model_key, call_time=started_at
         )
-        cost = calculate_cost(
-            price=price,
-            prompt_tokens=usage_obj.get("prompt_tokens"),
-            completion_tokens=usage_obj.get("completion_tokens"),
-        )
+        tokens = billable(usage_obj)
+        cost = calculate_cost(price=price, **tokens)
         await RecordsService(session_).record_call(
             request_id=request_id,
             allocation_id=alloc_id,
@@ -277,6 +274,7 @@ async def proxy_chat_completions(
             prompt_tokens=usage_obj.get("prompt_tokens"),
             completion_tokens=usage_obj.get("completion_tokens"),
             total_tokens=usage_obj.get("total_tokens"),
+            cached_tokens=tokens["cached_tokens"],
             cost_usd=cost,
         )
 
