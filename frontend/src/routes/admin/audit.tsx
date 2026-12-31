@@ -15,6 +15,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError, api } from "@/lib/api-client";
+import { PersonName } from "@/components/person-name";
+import { type Named, byName, fullName } from "@/lib/person";
 import { actorLabel, eventLabel } from "@/lib/status-label";
 
 interface AuditRow {
@@ -32,6 +34,20 @@ interface AuditRow {
 }
 
 const ACTOR_TYPES = ["admin", "member", "system", "anonymous"] as const;
+
+/** People the details name besides the actor and the target, such as a key's owner. */
+function aboutIds(r: AuditRow): string[] {
+  const { member_id: one, member_ids: several } = r.details ?? {};
+  const ids = [one, ...(Array.isArray(several) ? several : [])].filter((i): i is string => typeof i === "string");
+  return [...new Set(ids)].filter((i) => i !== r.actor_id && i !== r.target_id);
+}
+
+/** A person by name; anything else, or someone since deleted, by its id. */
+function Who({ id, who }: { id: string | null; who: Record<string, Named> }) {
+  if (!id) return null;
+  const person = who[id];
+  return person ? <PersonName person={person} /> : <div className="break-all font-mono text-muted-foreground">{id}</div>;
+}
 
 export function AdminAuditPage() {
   const [eventType, setEventType] = React.useState<string>("");
@@ -58,10 +74,16 @@ export function AdminAuditPage() {
     return p.toString();
   }, [eventType, actorType, actorId, targetType, targetId, includeRoutine]);
 
-  const query = useQuery<{ rows: AuditRow[]; limit: number; offset: number }, ApiError>({
+  const members = useQuery<(Named & { id: string })[], ApiError>({
+    queryKey: ["admin", "members"],
+    queryFn: () => api("/admin/members"),
+  });
+  const query = useQuery<{ rows: AuditRow[]; people?: Record<string, Named>; limit: number; offset: number }, ApiError>({
     queryKey: ["admin", "audit", params],
     queryFn: () => api(`/admin/audit?${params}`),
   });
+
+  const who = query.data?.people ?? {};
 
   return (
     <div className="container mx-auto py-8 max-w-7xl space-y-4">
@@ -93,8 +115,14 @@ export function AdminAuditPage() {
           </Select>
         </div>
         <div>
-          <Label className="text-xs">Actor ID</Label>
-          <Input className="mt-1" value={actorId} onChange={(e) => setActorId(e.target.value)} />
+          <Label className="text-xs">操作的人</Label>
+          <Select value={actorId || "all"} onValueChange={(v) => setActorId(v === "all" ? "" : v)}>
+            <SelectTrigger className="mt-1"><SelectValue placeholder="全部" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部</SelectItem>
+              {[...(members.data ?? [])].sort(byName).map((m) => <SelectItem key={m.id} value={m.id}>{fullName(m)}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
         <div>
           <Label className="text-xs">Target 型別</Label>
@@ -148,13 +176,14 @@ export function AdminAuditPage() {
               <TableCell className="text-xs" data-label="操作者">
                 <div className="min-w-0">
                   <div>{actorLabel(r.actor_type)}</div>
-                  {r.actor_id && <div className="text-muted-foreground break-all">{r.actor_id}</div>}
+                  <Who id={r.actor_id} who={who} />
                 </div>
               </TableCell>
               <TableCell className="text-xs" data-label="對象">
                 <div className="min-w-0">
                   {r.target_type && <div>{r.target_type}</div>}
-                  {r.target_id && <div className="text-muted-foreground font-mono break-all">{r.target_id}</div>}
+                  <Who id={r.target_id} who={who} />
+                  {aboutIds(r).map((id) => <Who key={id} id={id} who={who} />)}
                 </div>
               </TableCell>
               <TableCell className="text-xs" data-label="細節">

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { PersonName } from "@/components/person-name";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Link } from "react-router-dom";
@@ -86,7 +87,7 @@ interface BudgetResp {
   suggested: Config;
   overview: Overview | null;
   days: BudgetDay[];
-  topups: { member: string; amount_usd: number; purpose: string; created_at: string }[];
+  topups: { id: string; email: string; display_name: string | null; amount_usd: number; purpose: string; created_at: string }[];
   unpriced_models: string[];
 }
 
@@ -447,8 +448,8 @@ export function AdminBudgetPage() {
             </TableHeader>
             <TableBody>
               {q.data.topups.map((t) => (
-                <TableRow key={`${t.member}-${t.created_at}`}>
-                  <TableCell data-label="成員">{t.member}</TableCell>
+                <TableRow key={t.id}>
+                  <TableCell data-label="成員"><PersonName person={t} /></TableCell>
                   <TableCell data-label="金額" className="text-right">{format(t.amount_usd)}</TableCell>
                   <TableCell data-label="用途">{t.purpose}</TableCell>
                   <TableCell data-label="時間">{new Date(t.created_at).toLocaleString("zh-TW")}</TableCell>

@@ -1,3 +1,4 @@
+import { fullName } from "@/lib/person";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -75,7 +76,7 @@ export function AdminOrganizationsPage() {
                   {o.limit_usd !== null && `／${format(o.limit_usd)}`}
                 </TableCell>
                 <TableCell data-label="管理者" className="text-muted-foreground">
-                  {o.admins.length ? o.admins.map((a) => a.display_name || a.email).join("、") : "由平台管理者代管"}
+                  {o.admins.length ? o.admins.map(fullName).join("、") : "由平台管理者代管"}
                 </TableCell>
               </TableRow>
             ))}

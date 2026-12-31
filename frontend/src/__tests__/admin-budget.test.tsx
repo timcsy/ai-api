@@ -103,7 +103,7 @@ it("explains missing setup and too little data", async () => {
 it("turning it on is explicit, warns about unpriced models, and shows top-ups", async () => {
   current = {
     config: { ...SUGGESTED, total_amount: 38400 }, suggested: SUGGESTED, days: [], overview: OVERVIEW,
-    topups: [{ member: "王老師", amount_usd: 4, purpose: "科展資料分析", created_at: "2026-03-01T00:00:00Z" }],
+    topups: [{ id: "t1", email: "w@x.com", display_name: "王老師", amount_usd: 4, purpose: "科展資料分析", created_at: "2026-03-01T00:00:00Z" }],
     unpriced_models: ["azure/new-model"],
   };
   show();

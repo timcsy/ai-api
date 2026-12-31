@@ -47,6 +47,7 @@ async def test_admin_records_by_member_with_cost(app_client: AsyncClient, admin_
     await _seed(aid, "rec1@x.com")
     body = (await app_client.get(f"/admin/records?member_id={mid}", headers=admin_headers)).json()
     assert len(body["items"]) == 2
+    assert all(i["member"] == {"email": "rec1@x.com", "display_name": "rec1@x.com"} for i in body["items"])
     priced = next(i for i in body["items"] if i["request_id"] == "r1")
     assert priced["cost_usd"] == "0.050000" or Decimal(priced["cost_usd"]) == Decimal("0.05")
     unpriced = next(i for i in body["items"] if i["request_id"] == "r2")

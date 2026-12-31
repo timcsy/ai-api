@@ -10,7 +10,7 @@ function jsonResponse(status: number, body: unknown): Response {
 
 const RECORDS = {
   items: [
-    { id: "a", request_id: "r1", subject: "alice@x.com", model: "azure/gpt-4o", started_at: "2026-07-03T01:00:00Z", finished_at: "2026-07-03T01:00:01Z", status_code: 200, outcome: "success", total_tokens: 120, cost_usd: "0.06", quantity: null, unit: null, error_message: null },
+    { id: "a", request_id: "r1", subject: "alice@x.com", member: { email: "alice@x.com", display_name: "艾莉絲" }, model: "azure/gpt-4o", started_at: "2026-07-03T01:00:00Z", finished_at: "2026-07-03T01:00:01Z", status_code: 200, outcome: "success", total_tokens: 120, cost_usd: "0.06", quantity: null, unit: null, error_message: null },
     { id: "b", request_id: "r2", subject: "alice@x.com", model: "azure/gpt-4o", started_at: "2026-07-03T02:00:00Z", finished_at: "2026-07-03T02:00:00Z", status_code: 502, outcome: "upstream_error", total_tokens: 0, cost_usd: null, quantity: null, unit: null, error_message: "boom" },
   ],
   next_before: null,
@@ -37,6 +37,8 @@ describe("<AdminRecordsPage /> (spec 056)", () => {
     // priced row shows $, unpriced shows 未定價
     await waitFor(() => expect(screen.getByText("US$0.0600")).toBeInTheDocument());
     expect(screen.getByText("未定價")).toBeInTheDocument();
+    expect(screen.getByText("艾莉絲")).toBeInTheDocument();
+    expect(screen.getAllByText("alice@x.com")).toHaveLength(2); // under the name, and alone for a deleted person
     expect(screen.getByText(/共 2 筆/)).toBeInTheDocument();
   });
 });

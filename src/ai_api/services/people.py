@@ -14,6 +14,12 @@ async def by_ids(session: AsyncSession, ids: Iterable[str]) -> dict[str, Member]
     return {m.id: m for m in rows}
 
 
+async def labels(session: AsyncSession, ids: Iterable[str | None]) -> dict[str, dict[str, str | None]]:
+    """How admin pages name people: always both, so any page can be matched with another."""
+    found = await by_ids(session, {i for i in ids if i})
+    return {i: {"email": m.email, "display_name": m.display_name} for i, m in found.items()}
+
+
 async def active(session: AsyncSession, org_id: str | None = None) -> list[Member]:
     stmt = select(Member).where(Member.usable_now()).order_by(Member.email)
     if org_id is not None:

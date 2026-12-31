@@ -316,7 +316,7 @@ async def test_admin_sees_topups_members_see_only_their_own(app_client: AsyncCli
     await _day()
     await _topup(ids[A], 2, "科展資料分析")
     [t] = (await app_client.get("/admin/budget", headers=admin_headers)).json()["topups"]
-    assert (t["member"], t["amount_usd"], t["purpose"]) == (A, 2, "科展資料分析")
+    assert (t["email"], t["amount_usd"], t["purpose"]) == (A, 2, "科展資料分析")
     async with get_sessionmaker()() as s:
         mine = (await spending.member_spending(s, ids[A]))["quota"]
         other = (await spending.member_spending(s, ids[B]))["quota"]

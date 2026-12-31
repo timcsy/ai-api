@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import get_db_session, org_admins_too, require_admin_token
 from ai_api.api.schemas import CallRecordOut
+from ai_api.services import people
 from ai_api.services.allocations import AllocationService
 from ai_api.services.records import RecordsService
 
@@ -69,7 +70,10 @@ async def list_records(
     )
     has_more = len(records) > limit
     items = records[:limit]
+    who = await people.labels(session, {r.member_id for r in items})
     return {
-        "items": [_record_out(r) for r in items],
+        "items": [
+            {**_record_out(r).model_dump(mode="json"), "member": who.get(r.member_id or "")} for r in items
+        ],
         "next_before": items[-1].id if has_more and items else None,
     }

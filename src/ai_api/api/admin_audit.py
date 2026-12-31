@@ -10,12 +10,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_api.api.deps import get_db_session, org_admins_too, require_admin_token
 from ai_api.models import ActorType, AuditEventType, AuthAuditLog
+from ai_api.services import people
 
 router = APIRouter(dependencies=[Depends(require_admin_token)])
 
 # High-frequency routine system events that flood the log (the anomaly detector
 # runs every 5 min). Hidden by default; the UI has a "show routine events" toggle.
 ROUTINE_EVENT_TYPES = frozenset({AuditEventType.anomaly_detector_run})
+
+
+def _member_ids(r: AuthAuditLog) -> set[str]:
+    """Everyone a row is about, wherever it names them."""
+    details = r.details or {}
+    several = details.get("member_ids")
+    found = [r.actor_id, r.target_id, details.get("member_id"), *(several if isinstance(several, list) else [])]
+    return {i for i in found if isinstance(i, str)}
 
 
 @router.get("/audit")
@@ -55,8 +64,10 @@ async def list_audit(
     if until is not None:
         stmt = stmt.where(AuthAuditLog.created_at < until)
     rows = list((await session.execute(stmt.limit(limit).offset(offset))).scalars().all())
+    who = await people.labels(session, set().union(*map(_member_ids, rows)))
     return {
         "limit": limit,
+        "people": who,
         "offset": offset,
         "rows": [
             {

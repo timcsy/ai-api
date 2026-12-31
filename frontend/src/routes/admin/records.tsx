@@ -1,8 +1,9 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { byName, fullName } from "@/lib/person";
+import { type Named, byName, fullName } from "@/lib/person";
 import { useMoney } from "@/contexts/money";
+import { PersonName } from "@/components/person-name";
 import { PerCallScatter, type CallPoint } from "@/components/per-call-scatter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ import { presetRange, rangeToIso } from "@/lib/time-range";
 interface Rec extends CallPoint {
   request_id: string;
   subject?: string | null;
+  member?: Named | null; // null once the person was deleted
   prompt_tokens?: number | null;
   completion_tokens?: number | null;
   error_message?: string | null;
@@ -116,7 +118,9 @@ export function AdminRecordsPage() {
           {items.map((r) => (
             <TableRow key={r.id}>
               <TableCell className="text-xs" data-label="時間">{new Date(r.started_at).toLocaleString("zh-TW")}</TableCell>
-              <TableCell className="text-xs" data-label="成員">{r.subject ?? "—"}</TableCell>
+              <TableCell className="text-xs" data-label="成員">
+                {r.member ? <PersonName person={r.member} /> : (r.subject ?? "—")}
+              </TableCell>
               <TableCell data-label="模型">{r.model ?? "—"}</TableCell>
               <TableCell className="text-right" data-label="tokens">{r.total_tokens != null ? fmtInt.format(r.total_tokens) : "—"}</TableCell>
               <TableCell className="text-right" data-label="花費">
